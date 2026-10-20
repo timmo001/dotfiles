@@ -32,6 +32,7 @@ import {
   expandHomePath,
 } from "../lib/paths.js";
 import { hasManualStart, writeManualStart } from "../lib/manualStart.js";
+import { notify } from "../lib/notify.js";
 import { ENV, envString } from "../lib/env.js";
 
 /** Registered unit is unknown or its descriptor cannot be used. */
@@ -189,12 +190,6 @@ const ReportedStatus = Schema.Struct({
   health: ReportedHealth,
   summary: Schema.String,
   updated: Schema.Finite,
-  /**
-   * When a backup job's sources were last known backed up, in epoch
-   * milliseconds. A skip keeps it, so `updated` alone can't hide missed
-   * backups.
-   */
-  lastBackup: Schema.optionalKey(Schema.Finite),
   ...StatusExtras,
 });
 
@@ -365,7 +360,7 @@ export interface ServiceStatus {
   readonly restartLimit?: { readonly count: number; readonly within: number };
   /** Staleness window in milliseconds, when configured. */
   readonly staleAfter?: number;
-  /** Whether failures raise desktop notifications. */
+  /** Whether failures are recorded as notifications in the journal. */
   readonly notify: boolean;
   /** Newest run log, when the job keeps its own logs. */
   readonly latestLog?: { readonly path: string; readonly modified: number };
@@ -753,11 +748,7 @@ const readResults = Effect.fn("Services.readResults")(function* (
 });
 
 /** When the user manager last started or the system last woke from sleep. */
-/**
- * When this machine last booted or woke, in epoch milliseconds, so time asleep
- * or off doesn't count as a missed run.
- */
-export const lastResume = Effect.gen(function* () {
+const lastResume = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   const started = unixMillis(
@@ -935,8 +926,7 @@ function buildRuns(
   return { runs: ordered, restarts: failedRestarts };
 }
 
-/** A descriptor's path, with `$XDG_STATE_HOME`, `$XDG_CONFIG_HOME`, `$HOME` or `~` expanded. */
-export const expandDescriptorPath = (path: string) =>
+const expandDescriptorPath = (path: string) =>
   expandHomePath(
     path
       .replace(/^\$XDG_STATE_HOME(?=\/|$)/, STATE_DIR)
@@ -1497,8 +1487,7 @@ export const collectServiceStatus = Effect.fn("Services.collect")(function* (
   );
 });
 
-/** How often a check runs when its descriptor doesn't say. */
-export const CHECK_EVERY = Duration.minutes(5);
+const CHECK_EVERY = Duration.minutes(5);
 const CHECK_TIMEOUT = Duration.seconds(30);
 
 const CheckRun = Schema.Struct({
@@ -1516,7 +1505,7 @@ const CheckCache = Schema.Struct({
   output: Schema.optionalKey(CheckOutput),
   /** Why the latest run failed, when it did. */
   error: Schema.optionalKey(Schema.String),
-  /** Runs in a row that failed, a failed status included, reset by one that didn't. */
+  /** Runs in a row that failed, reset by one that printed a status. */
   consecutiveFailures: Schema.Int,
   /** Recent runs, newest first. */
   runs: Schema.Array(CheckRun),
@@ -1529,8 +1518,7 @@ const decodeCheckCache = Schema.decodeOption(Schema.fromJsonString(CheckCache));
 const checkCacheFile = (id: string) =>
   join(STATE_DIR, "dot", "services", "checks", `${id}.json`);
 
-/** A check's cached last result, if it has run. */
-export const readCheckCache = Effect.fn("Services.readCheckCache")(function* (
+const readCheckCache = Effect.fn("Services.readCheckCache")(function* (
   id: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -1571,17 +1559,13 @@ const checkHealth = (
   if (staleAfter !== undefined && now - cache.ran > staleAfter)
     return { health: "stale", summary: "No check within the expected window" };
 
-  if (
-    cache.error !== undefined ||
-    !cache.output ||
-    cache.output.health === "failed"
-  )
+  if (cache.error !== undefined || !cache.output)
     return {
       health:
         cache.consecutiveFailures >= (check.descriptor.failAfter ?? 1)
           ? "failed"
           : "degraded",
-      summary: cache.error ?? cache.output?.summary ?? "The check failed",
+      summary: cache.error ?? "The check failed",
     };
 
   return { health: cache.output.health, summary: cache.output.summary };
@@ -1663,7 +1647,7 @@ const runCheck = Effect.fn("Services.runCheck")(function* (
     ...(output !== undefined && { output }),
     ...(error !== undefined && { error }),
     consecutiveFailures:
-      run.result === "failed" ? (previous?.consecutiveFailures ?? 0) + 1 : 0,
+      error === undefined ? 0 : (previous?.consecutiveFailures ?? 0) + 1,
     runs: [run, ...(previous?.runs ?? [])].slice(
       0,
       check.descriptor.history ?? 10,
@@ -1881,7 +1865,7 @@ const decodeServiceLine = Schema.decodeUnknownOption(
  * The services report, from the dot daemon when it runs, so its watchers see
  * the result too; otherwise checked here.
  */
-export const currentReport = Effect.gen(function* () {
+const currentReport = Effect.gen(function* () {
   const viaDaemon = yield* tryDaemon(
     Effect.gen(function* () {
       const client = yield* DaemonClient;
@@ -2537,57 +2521,29 @@ export const servicesInvestigate = Effect.fn("Services.investigate")(function* (
   });
 });
 
-/** Notify about a failed registered job and have the dot daemon check again. */
+/** Notify about a failed registered job. */
 export const servicesNotify = Effect.fn("Services.notify")(function* (
   unit: string,
 ) {
   const registered = yield* findRegistered(unit);
   const [status] = yield* collectServiceStatus([registered]);
 
-  yield* refreshServicesDaemon;
-
   if (!status?.notify || status.health !== "failed") return;
 
   yield* sendFailureNotification(status);
 });
 
-/**
- * Raise the desktop notification for an item that has failed, logging it at
- * error priority too, so Triage keeps it.
- */
+/** Record a failed item in the journal as a notification. */
 const sendFailureNotification = Effect.fn("Services.sendFailureNotification")(
   function* (status: ServiceStatus) {
-    const executor = yield* CommandExecutor;
     const lastFailure = status.runs.find((run) => run.result === "failed");
 
-    const body = [status.summary, lastFailure?.summary ?? lastFailure?.detail]
-      .filter(Boolean)
-      .join(" · ");
-
-    yield* executor.exitCode("logger", [
-      "-t",
-      "dot",
-      "-p",
-      "user.err",
-      "--",
-      `${status.label} failed: ${body.replace(/\s+/g, " ")}`,
-    ]);
-
-    yield* executor.run("omarchy", [
-      "notification",
-      "send",
-      "--app-name",
-      "dot services",
-      "-g",
-      "󰀦",
-      "-u",
-      "critical",
+    yield* notify(
       `${status.label} failed`,
-      body,
-      // A check has no journal for the logs tab to follow.
-      ...(status.kind === "check"
-        ? []
-        : ["--exec", "dot", "services", "logs", status.unit]),
-    ]);
+      [status.summary, lastFailure?.summary ?? lastFailure?.detail]
+        .filter(Boolean)
+        .join(" · "),
+      "critical",
+    );
   },
 );
