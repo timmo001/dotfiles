@@ -10,9 +10,7 @@ import { hostname } from "node:os";
 import { formatRelativeTimeAgo } from "../git/services/relativeTime.js";
 import { isAgent } from "../lib/agent.js";
 import { ENV, envString } from "../lib/env.js";
-import { resolvedOmarchyHost } from "../lib/omarchyHost.js";
 import { CommandError, CommandExecutor } from "../services/CommandExecutor.js";
-import { Config } from "../services/Config.js";
 import { OutputLog } from "../services/OutputLog.js";
 import {
   currentSessionId,
@@ -109,11 +107,7 @@ const upkeepJson = Effect.fn("sessionMove.upkeepJson")(function* <
 });
 
 /** This machine's name as Upkeep is likely to know it, for leaving it out of the picker. */
-const thisHost = Effect.gen(function* () {
-  const config = yield* Config;
-
-  return ((yield* resolvedOmarchyHost(config)) ?? hostname()).toLowerCase();
-});
+const thisHost = Effect.sync(() => hostname().toLowerCase());
 
 /**
  * Without an ID, an agent sends its own session ({@link currentSessionId}); a
