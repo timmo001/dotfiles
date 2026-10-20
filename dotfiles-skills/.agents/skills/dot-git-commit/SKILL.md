@@ -158,9 +158,6 @@ dot git commit -m "<subject>" --push
   plain force): it overwrites the remote branch only when it still matches the
   ref last seen, so a teammate's or bot's newer commit blocks the push instead
   of being clobbered. Only do this on a branch that is safe to rewrite.
-- Before pushing a change to an Omarchy shell plugin's source (an
-  `omarchy-plugin/` folder or a managed plugin repository), apply
-  `omarchy-shell-quickshell` so the dotfiles bump is settled with the push.
 - Upkeep's Shepherd is opt in: a push never hands a new pull request to it.
   Pass `--shepherd` only when the user asks for Shepherd on this pull request;
   it hands the pull request (or the branch, until one opens) over with a copy
