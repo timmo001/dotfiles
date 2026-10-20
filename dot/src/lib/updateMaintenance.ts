@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { Config } from "../services/Config.js";
 import type { DiffRepo } from "../types.js";
-import { listStowFolders, requiresNoFolding } from "./stowFolders.js";
+import { requiresNoFolding, selectedStowFolders } from "./stowFolders.js";
 import { systemBridgeProviderNeedsApply } from "./systemBridgeProvider.js";
 
 /** Ignore active work, while allowing clean submodules awaiting a pinned commit. */
@@ -171,7 +171,7 @@ export const pendingUpdateMaintenance = Effect.fn("Update.pendingMaintenance")(
 
     if (repo.category !== "dotfiles") return pending;
 
-    for (const folder of (yield* listStowFolders(repo.path)).sort()) {
+    for (const folder of (yield* selectedStowFolders(repo.path)).sort()) {
       const flags = ["--simulate", "--verbose"];
 
       if (yield* requiresNoFolding(repo.path, folder))
