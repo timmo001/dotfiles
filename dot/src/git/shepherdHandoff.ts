@@ -226,10 +226,7 @@ export const handToShepherd = Effect.fn("gitCommit.handToShepherd")(
       if (Option.isSome(threadId)) args.push("--thread", threadId.value);
     }
 
-    args.push(
-      "--machine",
-      envString(ENV.OMARCHY_HOST) ?? hostname().split(".")[0] ?? hostname(),
-    );
+    args.push("--machine", hostname().split(".")[0] ?? hostname());
 
     const handed = yield* executor.run("upkeep", args).pipe(
       Effect.map((text) => `[dot git commit] ${text.trim()}\n`),
