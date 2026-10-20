@@ -1,20 +1,19 @@
 ---
 title: Agents
-description: See how OpenCode, the shared skills and the companion harnesses fit together, and what keeps them in step.
+description: See how OpenCode and Pi share skills and guidance on the server.
 search:
   keywords:
     - opencode
     - pi
-    - cursor
     - skills
     - agents.md
     - mcp
     - harness
 ---
 
-Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https://opencode.ai) is the primary harness; Pi and Cursor are thinner companions. Shared skills live in a separate repo. `dot` keeps a checkout detached at the latest `main` and links it into `~/.agents/skills/`.
+Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https://opencode.ai) is the primary harness; Pi is a thinner companion. Shared skills live in a separate repo. `dot` keeps a checkout detached at the latest `main` and links it into `~/.agents/skills/`.
 
-<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi", "/agents/cursor"]} />
+<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi"]} />
 
 ## Shared wiring
 
@@ -25,4 +24,4 @@ Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https:/
 | [`dot skills`](/dot/commands/skills) | Check and apply updates from the skills repo |
 | `~/.agents/skills/` | Shared skills linked from the latest skills repo `main` |
 
-OpenCode owns the full agent, command, and plugin stack. Pi and Cursor reuse skills and/or AGENTS, not that stack. The [agent tools](/dot/agents) page covers how agents reach `dot` itself.
+OpenCode owns the full agent, command, and plugin stack. Pi reuses skills and AGENTS, not that stack. The [agent tools](/dot/agents) page covers how agents reach `dot` itself.
