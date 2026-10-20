@@ -9,53 +9,6 @@ import {
   type HelpDoc,
   type Param,
 } from "effect/cli";
-import {
-  agentScreenClaim,
-  agentScreenBorder,
-  agentScreenFlag,
-  agentScreenGive,
-  agentScreenLabel,
-  agentScreenOff,
-  agentScreenOn,
-  agentScreenOpacity,
-  agentScreenPadding,
-  agentScreenPlace,
-  agentScreenRelease,
-  agentScreenSize,
-  agentScreenStatus,
-  agentScreenTake,
-  agentScreenUnflag,
-  agentScreenView,
-  LABEL_STATES,
-  PLACES,
-  VIEW_MODES as AGENT_SCREEN_VIEW_MODES,
-} from "../commands/AgentScreen.js";
-import {
-  OVERLAY_VIEWS,
-  overlayApp,
-  overlayAspect,
-  overlayBorder,
-  overlayCamera,
-  overlayClose,
-  overlayLabel,
-  overlayMove,
-  overlayMute,
-  overlayNext,
-  overlayOn,
-  overlayOpen,
-  overlayOpacity,
-  overlayPadding,
-  overlayPlace,
-  overlayPlayPause,
-  overlayPrevious,
-  overlayReload,
-  overlaySend,
-  overlaySize,
-  overlayStatus,
-  overlayToggle,
-  overlayView,
-  overlayVolume,
-} from "../commands/Overlay.js";
 import { agentsSync } from "../commands/AgentsSync.js";
 import { agentOxlint } from "../commands/AgentOxlint.js";
 import { agentLint } from "../commands/AgentLint.js";
@@ -74,23 +27,8 @@ import { herdrServerAction, herdrStart } from "../commands/HerdrServer.js";
 import { init } from "../commands/Init.js";
 import { install } from "../commands/Install.js";
 import { isAgentCommand } from "../commands/IsAgent.js";
-import { launchFloatingWebapp } from "../commands/LaunchFloatingWebapp.js";
-import { linkGit } from "../commands/LinkGit.js";
-import { linkNativeHost } from "../commands/LinkNativeHost.js";
-import { linkOpen } from "../commands/LinkOpen.js";
-import { plannotatorInbox } from "../commands/PlannotatorInbox.js";
 import { notesCaptureSync } from "../commands/NotesCaptureSync.js";
-import {
-  omarchyPlugin,
-  OmarchyPluginInput,
-} from "../commands/OmarchyPlugin.js";
-import {
-  updatesRefresh,
-  updatesStatus,
-  updatesWatch,
-} from "../commands/Updates.js";
-import { daemonServe } from "../daemon/Server.js";
-import { workTime } from "../commands/WorkTime.js";
+import { updatesRefresh, updatesStatus } from "../commands/Updates.js";
 import {
   servicesInvestigate,
   servicesLogs,
@@ -119,37 +57,11 @@ import {
 } from "../commands/Backup.js";
 import { gitRefresh, gitWatch } from "../git/commands/Watch.js";
 import { fansRun } from "../commands/Fans.js";
-import {
-  gameLaunch,
-  gameList,
-  gameOff,
-  gameOn,
-  gameRun,
-  gameSync,
-} from "../commands/Game.js";
-import { hdr } from "../commands/Hdr.js";
-import {
-  macropadApply,
-  macropadRead,
-  macropadRender,
-} from "../commands/Macropad.js";
-import {
-  stationDesktopOff,
-  stationDesktopOn,
-  stationDesktopStatus,
-  stationDesktopToggle,
-  stationDesktopWatch,
-  stationScreen,
-} from "../commands/Station.js";
 import { tunnelRun } from "../commands/Tunnel.js";
-import { privatePkgPublish } from "../commands/PrivatePkgPublish.js";
 import { prQueue } from "../commands/PrQueue.js";
 import { reportList, reportRun } from "../commands/Report.js";
 import { prReviews } from "../commands/PrReviews.js";
-import { setupHerdrMachines } from "../commands/SetupHerdrMachines.js";
 import { secretsPush } from "../commands/SecretsPush.js";
-import { setupPrivateRepo } from "../commands/SetupPrivateRepo.js";
-import { setupPublicRepo } from "../commands/SetupPublicRepo.js";
 import { editSkillConsumer, runSkillsMaintenance } from "../commands/Skills.js";
 import { runCommand } from "../commands/Run.js";
 import { httpForward } from "../commands/HttpForward.js";
@@ -186,35 +98,23 @@ import {
 } from "../commands/SessionQueue.js";
 import { sessionWatch } from "../commands/SessionWatch.js";
 import { repos, searchRepos } from "../commands/Repos.js";
-import { up, upCheck } from "../commands/Up.js";
-import { upStage } from "../commands/UpStage.js";
-import { reserveStdout } from "../lib/jsonStdout.js";
-import {
-  update,
-  updateCheck,
-  updateRepositories,
-  UP_GROUPS,
-  UP_STAGES,
-  type UpStage,
-} from "../commands/Update.js";
-import { workspaceRelayout } from "../commands/WorkspaceRelayout.js";
+import { systemUpdate, UPDATE_STEPS } from "../commands/SystemUpdate.js";
+import { update, updateCheck, updateRepositories } from "../commands/Update.js";
 import { RELOAD_PARTS, reload } from "../commands/Reload.js";
-import { workspaceSetup } from "../commands/WorkspaceSetup.js";
 import { configureFirewallRules } from "../lib/firewallSetup.js";
-import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
 import { diffBarJson, diffPanelJson, diffRaw } from "../git/commands/Diff.js";
 import { gitCommitRaw } from "../git/commands/Commit.js";
-import { gitWeb } from "../git/commands/Web.js";
 import { gitLog, gitLogShow } from "../git/commands/Log.js";
+import { pullRequestsQuery } from "../git/commands/PullRequests.js";
+import { issuesQuery } from "../git/commands/Issues.js";
 import {
-  pullRequestsOpenShell,
-  pullRequestsQuery,
-} from "../git/commands/PullRequests.js";
-import { issuesOpenShell, issuesQuery } from "../git/commands/Issues.js";
+  releasesAction,
+  releasesPublish,
+  releasesQuery,
+} from "../git/commands/Releases.js";
 import {
   notificationsBarJson,
   notificationsMarkRead,
-  notificationsOpenShell,
 } from "../git/commands/Notifications.js";
 import { notificationsDismiss } from "../git/commands/NotificationDismiss.js";
 import type { GitNotificationQueryOptions } from "../types.js";
@@ -293,34 +193,20 @@ const initCommand = describe(
   Command.make(
     "init",
     {
-      noninteractive: bool(
-        "noninteractive",
-        "Skip the Hypr host questionnaire for this run",
-      ),
-      interactive: bool(
-        "interactive",
-        "Enable the Hypr host questionnaire when no host is selected",
-      ),
       force: bool("force", "Re-run init even if the machine looks initialised"),
-      host: text("host", "Hypr host to link before stow"),
       log: pathFlag(
         "log",
         "Init log path (default: ~/.local/state/dot/init.log)",
         "file",
       ),
     },
-    (input) =>
-      init({ ...input, host: optional(input.host), log: optional(input.log) }),
+    (input) => init({ force: input.force, log: optional(input.log) }),
   ),
   "Run one-time first-use machine setup",
-  [
-    "dot init --noninteractive",
-    "dot init --host laptop --noninteractive",
-    "dot init --force --noninteractive",
-  ],
+  ["dot init", "dot init --force"],
   {
     description:
-      "Run the one-time first-use setup workflow for a fresh machine. Init prepares repos, stow links, mise tools, packages, and machine hooks, and trusts mise configs in tracked repos. After init completes, reboot so the Omarchy session picks up host env, then run dot doctor. Before the bounded workflow starts, init updates or clones the optional private overlay according to DOT_ALLOW_PRIVATE. Use dot up for ongoing maintenance.",
+      "Run the one-time first-use setup workflow for a fresh machine. Init prepares repos, stow links, mise tools, apt packages, the firewall and the login shell, and trusts mise configs in tracked repos. After init completes, enable lingering so user services run without a login, log in again, then run dot doctor. Before the bounded workflow starts, init updates or clones the optional private overlay according to DOT_ALLOW_PRIVATE. Use dot update for ongoing maintenance.",
   },
 );
 
@@ -333,72 +219,40 @@ const installCommand = describe(
   "Ensure prerequisites, then backup/adopt dotfiles",
 );
 
-const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
-  dotfiles:
-    "Pull the public and private dotfiles and their pinned submodules, and rebuild dot when its source moved",
-  stow: "Generate completions, sync MCP config and skills, and stow",
-  skills:
-    "Move the skills checkout to the latest main, rebuild skill-maintenance and relink skills",
-  repos:
-    "Pull tracked repositories that are behind, leaving any with work in progress alone; name repositories to pull just those",
-  tools: "Install missing mise tools, upgrade the rest and prune removed ones",
-  plugins: "Update the Pi, Plannotator and OpenCode plugins",
-  "first-party":
-    "Upgrade the packages installed from the signed [timmo] repository through dot-first-party-upgrade@<user>.service, which polkit lets you start without a password, then restart the user units whose main process still runs a replaced binary; any other process still on an old binary, such as one inside the compositor's unit, is only reported. The packages' install scripts restart their own services first, so nothing restarts twice. Only [timmo] is refreshed, so it can't become a partial system upgrade. Does nothing until dot init, or ticking System in dot up, installs the unit",
-  containers:
-    "Keep Podman Quadlet containers current: podman auto-update pulls the image of each running container marked AutoUpdate=registry, restarts the units whose image changed and rolls back a unit that fails to start, then podman image prune --all --force removes unused images. Each container updated, rolled back or that failed to update gets its own action. It fails only when every pull failed, so one registry being down warns and is tried again next run. Without Podman or marked containers it changes nothing. Pinned images aren't touched; they change through their Quadlet file, which stow applies",
-  herdr:
-    "Restore pinned Herdr plugins and sync the saved Herdr and hc machines",
-  agents: "Sync agent instructions and reload running agents",
-  shell: "Refresh shell modules, start the doctor check and refresh the bar",
-};
-
-const stageJson = bool(
-  "json",
-  "Print the result as JSON on stdout, with the log on stderr",
-);
-
-const upStageCommand = (stage: UpStage) =>
-  describe(
-    Command.make(
-      stage,
-      {
-        json: stageJson,
-        repos: Argument.String("repo").pipe(
-          Argument.variadic(),
-          Argument.withDescription(
-            stage === "repos"
-              ? "Repository paths to pull, instead of every safe one"
-              : "Not used by this stage",
-          ),
+const systemUpdateCommand = describe(
+  Command.make(
+    "system",
+    {
+      yes: bool("yes", "Select every update without prompting"),
+      step: Flag.Literals("step", UPDATE_STEPS).pipe(
+        Flag.atLeast(0),
+        Flag.withDescription(
+          "Run only this step without prompting; repeat for several",
         ),
-      },
-      ({ json, repos }) =>
-        Effect.suspend(() => {
-          if (stage !== "repos" && repos.length > 0)
-            return Effect.fail(
-              new CliError.InvalidValue({
-                option: "repo",
-                value: repos.join(", "),
-                kind: "argument",
-                expected: "no arguments; only dot up repos takes repositories",
-              }),
-            );
-
-          if (json) reserveStdout();
-
-          return upStage(stage, { repos, json });
-        }),
-    ),
-    `${STAGE_DESCRIPTIONS[stage]}. Never prompts, so it can run in the background.`,
-    stage === "repos"
-      ? ["dot up repos", "dot up repos ~/repos/upkeep", "dot up repos --json"]
-      : [`dot up ${stage}`, `dot up ${stage} --json`],
-  );
+      ),
+      noSelfUpdate: bool(
+        "no-self-update",
+        "Skip dot update's self-update pull when the dotfiles are already pulled",
+      ),
+    },
+    ({ yes, step, noSelfUpdate }) =>
+      systemUpdate({ yes, steps: step, selfUpdate: !noSelfUpdate }),
+  ),
+  "Select and run Dotfiles, apt, and Topgrade updates",
+  [
+    "dot update system",
+    "dot update system --yes",
+    "dot update system --step dotfiles --step github-cli",
+  ],
+  {
+    description:
+      "Select maintenance steps interactively, then run them in order: Dotfiles, apt packages, GitHub CLI extensions, and Topgrade. Interactive runs pre-select Dotfiles, apt packages, and GitHub CLI extensions; extra Topgrade steps start unselected. Non-interactive runs and --yes select every step, and --step runs only the steps given. Cancelling the prompt exits without running updates.",
+  },
+);
 
 const updateCommand = describe(
   Command.make(
-    "up",
+    "update",
     {
       repo: Flag.String("repo").pipe(
         Flag.atLeast(0),
@@ -417,35 +271,11 @@ const updateCommand = describe(
       ),
       check: bool(
         "check",
-        "Report everything dot up would update or install, without changing anything",
-      ),
-      checkRepos: bool(
-        "check-repos",
-        "Report only dotfiles pulls, pending pins and stow changes, skipping local work",
+        "Report dotfiles pulls, pending pins and stow changes, skipping local work",
       ),
       checkAll: bool(
         "check-all",
         "Also check development repos for pulls, skipping local work",
-      ),
-      yes: bool("yes", "Run every group with work without asking"),
-      force: bool("force", "Offer every group, even with nothing pending"),
-      group: Flag.Literals("group", UP_GROUPS).pipe(
-        Flag.atLeast(0),
-        Flag.withDescription(
-          "Internal: the groups picked before a restart handoff",
-        ),
-      ),
-      declined: Flag.Literals("declined", UP_GROUPS).pipe(
-        Flag.atLeast(0),
-        Flag.withDescription(
-          "Internal: the groups offered but not picked before a restart handoff",
-        ),
-      ),
-      changed: Flag.Literals("changed", UP_GROUPS).pipe(
-        Flag.atLeast(0),
-        Flag.withDescription(
-          "Internal: the stages that changed something before a restart handoff",
-        ),
       ),
       noSelfUpdate: bool(
         "no-self-update",
@@ -455,6 +285,10 @@ const updateCommand = describe(
       postHookRepo: Flag.String("post-hook-repo").pipe(
         Flag.atLeast(0),
         Flag.withDescription("Internal post-hook repository"),
+      ),
+      summaryFile: text(
+        "summary-file",
+        "Internal: write the final summary to this file instead of printing it",
       ),
       startedAt: Flag.Int("started-at").pipe(
         Flag.optional,
@@ -468,10 +302,6 @@ const updateCommand = describe(
       changed,
       check,
       checkAll,
-      checkRepos,
-      declined,
-      force,
-      group,
       noSelfUpdate,
       noReload,
       postHookRepo,
@@ -479,21 +309,18 @@ const updateCommand = describe(
       repo,
       startedAt,
       stow: onlyStow,
-      yes,
+      summaryFile,
     }) =>
       Effect.gen(function* () {
         if (repo.length > 0) {
           if (
             check ||
             checkAll ||
-            checkRepos ||
             onlyStow ||
             app ||
             noSelfUpdate ||
             postHookRepo.length > 0 ||
-            group.length > 0 ||
-            declined.length > 0 ||
-            changed.length > 0 ||
+            Option.isSome(summaryFile) ||
             Option.isSome(startedAt)
           )
             return yield* new CliError.InvalidValue({
@@ -507,50 +334,38 @@ const updateCommand = describe(
           return yield* updateRepositories(repo, pull, true);
         }
 
-        if (checkRepos || checkAll)
-          return yield* updateCheck({ all: checkAll });
+        if (check || checkAll) return yield* updateCheck({ all: checkAll });
 
-        if (check) return yield* upCheck;
-
-        const options = {
+        return yield* update({
+          pull,
+          stow: onlyStow,
+          app,
           selfUpdate: !noSelfUpdate,
           reload: !noReload,
           postHookRepos: postHookRepo,
+          summaryFile: optional(summaryFile),
           startedAt: optional(startedAt),
-        };
-
-        if (pull || onlyStow || app)
-          return yield* update({ ...options, pull, stow: onlyStow, app });
-
-        return yield* up({
-          ...options,
-          groups: group,
-          declined,
-          changed,
-          yes,
-          force,
         });
       }),
-  ).pipe(Command.withSubcommands(UP_STAGES.map(upStageCommand))),
-  "Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents, shell), then gh extensions, missing packages and omarchy update; each stage also runs on its own, headless, as `dot up <stage>`. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.",
-  ["dot up", "dot up --check", "dot up --yes", "dot up --stow"],
+  ).pipe(Command.withSubcommands([systemUpdateCommand])),
+  "Self-update, pull repos, stow dotfiles, rebuild. Phase flags are inclusive: passing any of --pull, --stow, or --app runs only the selected phases. Internal --no-self-update, --post-hook-repo and --started-at flags support the active self-update handoff; internal --summary-file lets update system print the summary last.",
+  [],
   {
     description:
-      "dot up checks everything it can update or install: the dotfiles and tracked repositories, the skills checkout, global mise tools, Pi, Plannotator and OpenCode plugins, pending pacman and AUR packages, packages from the public and private lists that aren't installed, Omarchy and gh extensions. It saves the result for the bar, lists it, then asks which groups to run, offering only those with work, all ticked. --yes runs every group with work. Without a terminal, it still checks first and stops when nothing is pending; with work, it reruns itself in a Herdr tab in the dotfiles workspace and prints the pane to follow, or fails when Herdr can't open one. Groups run in order:\n\n1. Stages: dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents and shell, as `dot up <stage>` runs them. First-party offers the pending updates from the [timmo] repository, installing its unit root-owned first, and System takes the rest. Containers is offered when podman auto-update --dry-run finds a pending update. A stage that wasn't offered still runs when an earlier one changed something it applies: stow and Herdr after a dotfiles pull that brings new links or Herdr pins, tools after a dotfiles pull that brings mise changes, plugins after a tools upgrade, agents after a dotfiles pull or changed skills or plugins, and the shell after any change; stow, tools, plugins and Herdr are checked again first. A stage offered and left unticked never runs.\n2. gh extensions: installs missing ones and upgrades the rest.\n3. Missing packages: installs packages from the public and private lists.\n4. System: installs the Omarchy patch hook, the first-party upgrade unit and the LAN-direct routing unit (which sends traffic for networks the machine is on straight there rather than through Tailscale subnet routes) with its systemd-resolved setting for .local names, and on a btrfs root the monthly light balance timer (which keeps unallocated space free so metadata can grow) root-owned, then hands over to omarchy update -y for pacman, AUR and Omarchy updates, skipping its ready prompt and running its later prompts unattended. When a dotfiles patch no longer applies to the pending Omarchy, it holds the system update back and offers a Herdr agent to fix the patch.\n\nIt finishes with a summary of updated repositories, mise tools and every step, then runs dot up --check to report what is still pending. dot up <stage>, the phase flags and --repo end the same way, except with --json.\n\n--check reports everything without changing anything. --check-repos reports only the dotfiles repositories, and --check-all every tracked repository, as the status check uses it. Phase flags (--pull, --stow, --app) run only those dotfiles phases, without the picker.\n\nUse --repo PATH (repeatable) to pull selected repositories, restore their pinned submodules and run configured post-update commands after HEAD changes. Pulled public dotfiles also rebuild dot; stow, agent instructions and the rest of a dotfiles pull are left to dot up, which the closing check lists. Add --pull to only pull and run post-update commands.",
+      "A full update pulls the public dotfiles, installs Bun dependencies, rebuilds and relaunches dot, then scans and pulls tracked repositories, trusting mise configs only in repositories it freshly clones. It moves the dot-managed skills checkout to the latest skills main before rebuilding skill-maintenance. Pulls are fast-forward-only and never stash or rebase: Git refuses an update if local edits would be overwritten or histories have diverged. It regenerates completions, runs the required MCP sync, stows, installs mise tools, restarts pitchfork daemons still running an old mise binary, updates Pi extensions, rebuilds again, runs agents sync, backfills the init marker, reloads agents (as dot reload agents), and starts the doctor check. It finishes with a summary of updated repositories and every completed or skipped step, in order.\n\nPhase flags are inclusive: passing any of --pull, --stow, or --app runs only the selected phases. Scoped runs skip agents sync and init-marker backfill.\n\nUse --repo PATH (repeatable) to pull selected repositories, restore their pinned submodules and run configured post-update commands after HEAD changes. Changed public or private dotfiles also rebuild, stow and sync agent instructions once per batch. Add --pull to only pull and run post-update commands, skipping the dotfiles rebuild and stow. Herdr plugins are refreshed only inside Herdr. --no-reload skips the agent reload and doctor check.",
     sections: [
       {
         title: "Exit codes",
         lines: [
-          "0   Update completed, or nothing to update",
-          "1   Fatal workflow failure, or the system update was held back",
+          "0   Update completed, or no actionable updates were found",
+          "1   Fatal workflow failure",
           "2   Update check could not finish",
-          "10  Update check found work",
-          "11  Legacy Hypr migration is required",
+          "10  Update check found pulls, pending pins or stow changes",
         ],
       },
     ],
   },
-).pipe(Command.withAlias("update"));
+).pipe(Command.withAlias("up"));
 
 const runDuration = (name: string, description: string) =>
   Flag.String(name).pipe(
@@ -711,6 +526,11 @@ const runCommandSpec = describe(
 );
 
 const updateRefreshFlags = {
+  packageFile: pathFlag(
+    "package-file",
+    "Watched package list (default: public dotfiles manifest)",
+    "file",
+  ),
   cacheDir: pathFlag(
     "cache-dir",
     "Status cache directory (default: XDG status-bar cache)",
@@ -750,24 +570,23 @@ const updatesCommand = describe(
           "refresh",
           {
             ...updateRefreshFlags,
-            scheduled: bool("scheduled", "Respect the AUR request backoff"),
-            quick: bool(
-              "quick",
-              "Skip the package and Omarchy checks, keeping their cached status",
+            dotOnly: bool(
+              "dot-only",
+              "Refresh only Dotfiles status, keeping cached package status",
             ),
           },
           (input) =>
             updatesRefresh(
               {
                 ...input,
+                packageFile: optional(input.packageFile),
                 cacheDir: optional(input.cacheDir),
               },
-              input.scheduled,
-              input.quick,
+              input.dotOnly,
             ),
         ),
-        "Refresh the update status and notify the shell",
-        ["dot updates refresh", "dot updates refresh --quick"],
+        "Refresh package, Dotfiles and skills status",
+        ["dot updates refresh", "dot updates refresh --dot-only"],
       ),
       describe(
         Command.make(
@@ -785,21 +604,11 @@ const updatesCommand = describe(
       ),
     ]),
   ),
-  "Check everything dot up updates, for the status bar and OpenCode",
-  ["dot updates status", "dot updates refresh", "dot updates watch"],
+  "Check watched package, Dotfiles and skills updates",
+  ["dot updates status", "dot updates refresh"],
   {
     description:
-      "Refresh checks the dotfiles and dot-managed repositories, the managed skills checkout against timmo001/skills main, outdated and missing mise tools, every pending pacman and AUR update, packages from the public and private lists that aren't installed, Omarchy, and missing gh extensions and their upgrades. When dot daemon is running it keeps the status, refreshes it 15 minutes after the last full check, and answers status and refresh; watch needs it and exits 1 when it can't reach it or the daemon stops. Without the daemon, status reads the cache immediately and starts a background refresh once it is 15 minutes old, and refresh writes the cache atomically under a shared lock. Either way the cache is kept up to date. The bar's updates widget and the OpenCode skill-updates plugin read the daemon's status files ($XDG_RUNTIME_DIR/dot/status/updates-bar.json and updates.json) and run status or status --json while they are missing. status --json and watch --json print the status, its groups and the bar and footer output. Scheduled refreshes respect AUR HTTP-error backoff; manual refreshes retry immediately. Use --cache-dir and --timeout to override defaults; a custom --cache-dir always refreshes without the daemon.",
-  },
-);
-
-const daemonCommand = describe(
-  Command.make("daemon", {}, () => daemonServe),
-  "Serve status checks to the bar, OpenCode and the CLI over a Unix socket",
-  ["dot daemon"],
-  {
-    description:
-      "Run the dot daemon in the foreground, as dot-daemon.service does; dot stow enables that unit, and rebuilding dot through dot up restarts it (after mise run dot:build, restart it with systemctl --user restart dot-daemon.service). It listens on $XDG_RUNTIME_DIR/dot/daemon.sock, mode 0600, and serves over effect/rpc with NDJSON framing: the update status (dot updates status, refresh and watch, and the status dot up saves go through it when it answers), the registered services (dot services status and watch) and the Git panel (dot git watch and refresh). It loads the update status from the cache on start, refreshes it 15 minutes after the last full check and writes the cache after each change; it checks the services and reads the Git panel every minute. It also mirrors each status to $XDG_RUNTIME_DIR/dot/status/ (updates.json, updates-bar.json, services.json and git.json) for the bar and the OpenCode footer to watch; the directory only exists while the daemon runs. SIGINT, SIGTERM and SIGHUP stop it cleanly and remove the socket and the status files.",
+      "Read cached status immediately and refresh it in the background after 15 minutes. Refresh checks watched apt packages, all dot-managed repositories and whether the managed skills checkout is behind timmo001/skills main, and writes the cache atomically under a shared lock. status --json prints the cached sections and the bar and footer output for other readers such as the OpenCode skill-updates plugin. Use --package-file, --cache-dir and --timeout to override defaults.",
   },
 );
 
@@ -1251,281 +1060,6 @@ const fansCommand = describe(
   },
 );
 
-const hdrCommand = describe(
-  Command.make("hdr").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("on", {}, () => hdr("on")),
-        "Switch the primary monitor to HDR",
-        ["dot hdr on"],
-      ),
-      describe(
-        Command.make("off", {}, () => hdr("off")),
-        "Switch the primary monitor back to SDR",
-        ["dot hdr off"],
-      ),
-    ]),
-  ),
-  "Switch the primary monitor between HDR and SDR",
-  ["dot hdr on", "dot hdr off"],
-  {
-    description:
-      "The primary monitor is HDMI-A-2 on the desktop host and the focused monitor elsewhere. On sets 10-bit output with HDR colour management and doubled SDR brightness, and saves the setting so a Hyprland reload keeps it; off restores 8-bit sRGB. Either does nothing when the monitor is already there. The hdr-on and hdr-off scripts wrap these for launchers that take a script path, such as a desktop entry for a video app. Games use dot game, which turns HDR on as part of gaming mode.",
-  },
-);
-
-const macropadCommand = describe(
-  Command.make("macropad").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("read", {}, () => macropadRead),
-        "Show what the macro pad holds now",
-        ["dot macropad read"],
-      ),
-      describe(
-        Command.make("apply", {}, () => macropadApply),
-        "Program the macro pad from macropad/layout.yaml",
-        ["dot macropad apply"],
-      ),
-      describe(
-        Command.make("render", {}, () => macropadRender),
-        "Draw macropad/layout.svg and layout.png from layout.yaml",
-        ["dot macropad render"],
-      ),
-    ]),
-  ),
-  "Program and draw the 12-key, 4-knob macro pad",
-  ["dot macropad read", "dot macropad apply", "dot macropad render"],
-  {
-    description:
-      "macropad/layout.yaml in the public dotfiles lists what each key (in reading order) and knob (small left, small right, medium, big; each turned left, pressed and turned right) sends, as a wonkey command (key, media or mouse) and its value, and what it does. Apply runs wonkey once per action, so the pad needs its USB cable and udev-rules/60-ch57x-macropad.rules; wonkey is the patched copy vendored in macropad/vendor/wonkey, built by mise run macropad:build. Render draws the pad with those labels for the README, then converts it to PNG with rsvg-convert. Hyprland binds the keys' F13-F24, the middle knob's Ctrl+F16-F18 and the big knob's Ctrl+F13-F15.",
-  },
-);
-
-const sdrFlag = bool("sdr", "Leave HDR alone, for games that look wrong in it");
-
-const stationCommand = describe(
-  Command.make("station").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("desktop").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("on", {}, () => stationDesktopOn),
-              "Add the Station desktop and show it on Station",
-              ["dot station desktop on"],
-            ),
-            describe(
-              Command.make("off", {}, () => stationDesktopOff),
-              "Close Moonlight on Station, back to what it showed, and remove the Station desktop",
-              ["dot station desktop off"],
-            ),
-            describe(
-              Command.make("toggle", {}, () => stationDesktopToggle),
-              "Turn the Station desktop off when it's on, otherwise on",
-              ["dot station desktop toggle"],
-              {
-                description:
-                  "The laptop binds it to Super + Alt + S, and the Station Desktop app runs it.",
-              },
-            ),
-            describe(
-              Command.make("status", {}, () => stationDesktopStatus),
-              "Say whether the Station desktop is on and Moonlight is showing it",
-              ["dot station desktop status"],
-            ),
-            describe(
-              Command.make("watch", {}, () => stationDesktopWatch),
-              "Remove the Station desktop once Moonlight on Station closes",
-              ["dot station desktop watch"],
-              {
-                description:
-                  "Run by dot station desktop on as the station-desktop-watch user unit. One SSH connection checks on Station every 2 seconds, since Station's firewall limits new connections; when it drops, it reconnects every 10 seconds rather than taking that as Moonlight closing. Once Station has been unreachable for a minute while this machine was awake, such as when it reboots or shuts down, it removes the desktop too; a suspend here starts the minute again.",
-              },
-            ),
-          ]),
-        ),
-        "Use Station's TV as an extra desktop for this machine",
-        [
-          "dot station desktop on",
-          "dot station desktop off",
-          "dot station desktop toggle",
-        ],
-        {
-          description:
-            "On adds a headless Hyprland output named STATION, whose mode comes from hypr/monitors.lua, makes sure Sunshine is running and can capture the desktop, restarting it when it started before Hyprland at login, and waits for it (it streams the output through output_name = STATION in ~/.config/sunshine/sunshine.conf), then runs dot screen moonlight on Station over SSH, to the destination in the private ~/.config/dot/station-screen.yml (ssh: user@host), at the output's size and refresh rate, with sound on both machines. That shows Moonlight full screen in gamescope instead of Station's desktop or gaming mode, which also takes the TV out of HDR, since the stream is SDR. It also starts a watcher that removes the output when Moonlight closes there, such as when another dot screen command takes the TV, or when Station has been unreachable for a minute. Off runs dot screen last on Station while Moonlight is on its TV, which closes it so the TV goes back to what it showed before, stops the watcher and removes the output, so its workspaces move back; the watcher removes it too. Each shows a notification, as does On when it can't reach Station. SSH calls share one connection, kept for 60 seconds after the last.",
-        },
-      ),
-      describe(
-        Command.make("screen").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("game", {}, () => stationScreen(["game"])),
-              "Show Steam's gaming mode on Station's TV",
-              ["dot station screen game"],
-            ),
-            describe(
-              Command.make("desktop", {}, () => stationScreen(["desktop"])),
-              "Show the Plasma desktop on Station's TV",
-              ["dot station screen desktop"],
-            ),
-            describe(
-              Command.make("off", {}, () => stationScreen(["off"])),
-              "Close whatever is on Station's TV, leaving it headless",
-              ["dot station screen off"],
-            ),
-            describe(
-              Command.make(
-                "moonlight",
-                {
-                  host: Argument.String("host").pipe(
-                    Argument.withDescription("Sunshine host to stream from"),
-                  ),
-                  width: integer("width", "Stream width", 2560),
-                  height: integer("height", "Stream height", 1440),
-                  fps: integer("fps", "Stream frame rate, and the TV's", 60),
-                },
-                ({ host, width, height, fps }) =>
-                  stationScreen([
-                    "moonlight",
-                    host,
-                    "--width",
-                    String(width),
-                    "--height",
-                    String(height),
-                    "--fps",
-                    String(fps),
-                  ]),
-              ),
-              "Show a Moonlight stream full screen on Station's TV",
-              ["dot station screen moonlight desktop.local"],
-              {
-                description:
-                  "For any other stream: dot station desktop on already runs this for the Station desktop, and also watches for it closing.",
-              },
-            ),
-            describe(
-              Command.make("last", {}, () => stationScreen(["last"])),
-              "Switch Station's TV back to what it showed before the latest switch",
-              ["dot station screen last"],
-            ),
-            describe(
-              Command.make("status", {}, () => stationScreen(["status"])),
-              "Say what's on Station's TV and what its next login starts",
-              ["dot station screen status"],
-            ),
-            describe(
-              Command.make("keyboard", {}, () => stationScreen(["keyboard"])),
-              "Show or hide Plasma's on-screen keyboard on Station's TV",
-              ["dot station screen keyboard"],
-            ),
-          ]),
-        ),
-        "Switch what Station's TV shows",
-        ["dot station screen game", "dot station screen status"],
-        {
-          description:
-            "Each runs the matching dot screen command on Station over SSH, to the destination in the private ~/.config/dot/station-screen.yml, sharing the Station desktop's SSH connection.",
-        },
-      ),
-    ]),
-  ),
-  "Work with Station from this machine",
-  [
-    "dot station desktop on",
-    "dot station screen game",
-    "dot station screen status",
-  ],
-);
-
-const gameCommand = describe(
-  Command.make("game").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("on", { sdr: sdrFlag }, (options) => gameOn(options)),
-        "Turn gaming mode on until dot game off",
-        ["dot game on", "dot game on --sdr"],
-      ),
-      describe(
-        Command.make("off", {}, () => gameOff),
-        "Turn gaming mode off now and put everything back",
-        ["dot game off"],
-      ),
-      describe(
-        Command.make(
-          "run",
-          {
-            sdr: sdrFlag,
-            command: Argument.String("command").pipe(
-              Argument.withDescription("The game's executable, after --"),
-            ),
-            args: Argument.String("args").pipe(
-              Argument.variadic(),
-              Argument.withDescription(
-                "Arguments passed unchanged to the game",
-              ),
-            ),
-          },
-          ({ command, args, sdr }) => gameRun(command, args, { sdr }),
-        ),
-        "Run a game's command in gaming mode",
-        ["dot game run -- %command%", "game-run %command%"],
-        {
-          description:
-            "Gaming mode stays on until the command exits, then everything it changed is put back. dot game run exits with the game's exit code; SIGINT, SIGTERM and SIGHUP are passed on to the game's process group. game-run wraps it for launchers: Heroic's wrapper (dot game sync sets it) and Steam's launch options (game-run %command%).",
-        },
-      ),
-      describe(
-        Command.make(
-          "launch",
-          {
-            sdr: sdrFlag,
-            url: Argument.String("url").pipe(
-              Argument.withDescription(
-                "A steam://rungameid/, heroic://launch? or lutris:rungameid/ URL, or app:<desktop id> for a marked app",
-              ),
-            ),
-          },
-          ({ url, sdr }) => gameLaunch(url, { sdr }),
-        ),
-        "Launch a game by its store URL in gaming mode",
-        [
-          "dot game launch steam://rungameid/1086940",
-          'dot game launch "heroic://launch?appName=1495134320&runner=gog"',
-        ],
-        {
-          description:
-            "Steam games are opened through Steam, and gaming mode is held until Steam's reaper process for the app exits; a game that hasn't started within 10 minutes ends it. Heroic games are only opened, since game-run holds gaming mode for them. Lutris games run through lutris with LUTRIS_SKIP_INIT=1 and hold gaming mode until it exits. An app:<desktop id> URL opens a desktop file marked X-Dot-Game-App=true, such as Moonlight's, through uwsm-app and gtk-launch, outside gaming mode. Game desktop files and the Games panel launch through this.",
-        },
-      ),
-      describe(
-        Command.make(
-          "list",
-          { json: bool("json", "Print JSON for the Games panel") },
-          (options) => gameList(options),
-        ),
-        "List game shortcuts, marked apps and whether gaming mode is on",
-        ["dot game list", "dot game list --json"],
-      ),
-      describe(
-        Command.make("sync", {}, () => gameSync),
-        "Make every game shortcut and Heroic game launch in gaming mode",
-        ["dot game sync"],
-        {
-          description:
-            "Rewrites the Steam, Heroic and Lutris game desktop files in ~/.local/share/applications to run dot game launch, keeping the store URL in X-Dot-Game-Url. Sets Heroic's default and per-game wrapper to game-run, and clears hdr-on and hdr-off launch scripts that it replaces. Desktop files marked X-Dot-Game-App=true are left as they are. Only changed files are written. dot-game-sync.path runs it whenever those directories change.",
-        },
-      ),
-    ]),
-  ),
-  "Pause heavy background services and turn on HDR while gaming",
-  ["dot game launch steam://rungameid/1086940", "dot game on", "dot game off"],
-  {
-    description:
-      "Gaming mode stops the user units listed in ~/.config/dot/gaming.yml that are running, waiting up to 15 seconds for them to exit, and turns HDR on unless it already is or --sdr is given. It stays on while anything holds it: each dot game run or dot game launch process, or dot game on until dot game off. When the last holder exits it starts the stopped units again and turns HDR off if it turned it on. Holders that died are dropped on the next call, so a killed wrapper can't keep services stopped. State lives in $XDG_RUNTIME_DIR/dot-game.json.",
-  },
-);
-
 const tunnelCommand = describe(
   Command.make("tunnel").pipe(
     Command.withSubcommands([
@@ -1577,270 +1111,6 @@ const stowCommand = describe(
       }),
   ),
   "Re-stow public/private dotfiles",
-);
-
-const pluginAdd = describe(
-  Command.make(
-    "add",
-    {
-      id: Argument.String("id").pipe(Argument.withDescription("Plugin ID")),
-      url: Argument.String("url").pipe(
-        Argument.withDescription("Plugin Git remote"),
-      ),
-      checkout: Argument.Path("checkout").pipe(
-        Argument.withDescription("Validated live plugin checkout"),
-      ),
-      path: text(
-        "path",
-        "Plugin directory inside the checkout, for repositories that keep the plugin in a subfolder",
-      ),
-      section: Flag.Literals("section", ["left", "center", "right"]).pipe(
-        Flag.optional,
-      ),
-      before: text("before", "Place before this plugin"),
-      after: text("after", "Place after this plugin"),
-    },
-    (input) =>
-      omarchyPlugin(
-        OmarchyPluginInput.add({
-          ...input,
-          path: optional(input.path),
-          section: optional(input.section),
-          before: optional(input.before),
-          after: optional(input.after),
-        }),
-      ),
-  ),
-  "Import a validated plugin checkout",
-);
-
-const pluginUpdate = describe(
-  Command.make(
-    "update",
-    {
-      id: Argument.String("id").pipe(
-        Argument.withDescription("Managed plugin ID"),
-        Argument.optional,
-      ),
-      confirm: Argument.Literals("confirm", ["0", "1"]).pipe(
-        Argument.withDescription("Compatibility confirmation value"),
-        Argument.optional,
-      ),
-      yes: bool("yes", "Update without confirmation"),
-    },
-    ({ confirm, id, yes }) =>
-      omarchyPlugin(
-        OmarchyPluginInput.update({
-          id: optional(id),
-          yes: yes || Option.getOrUndefined(confirm) === "1",
-        }),
-      ),
-  ),
-  "Update one or all managed plugins",
-);
-
-const pluginRemove = describe(
-  Command.make(
-    "remove",
-    {
-      id: Argument.String("id").pipe(
-        Argument.withDescription("Managed plugin ID"),
-      ),
-      confirm: Argument.Literals("confirm", ["0", "1"]).pipe(
-        Argument.withDescription("Compatibility confirmation value"),
-        Argument.optional,
-      ),
-      save: Argument.Literals("save", ["0", "1"]).pipe(
-        Argument.withDescription("Compatibility commit-offer value"),
-        Argument.optional,
-      ),
-      yes: bool("yes", "Remove without confirmation"),
-      noCommitOffer: bool(
-        "no-commit-offer",
-        "Do not offer the optional git commit handoff",
-      ),
-    },
-    ({ confirm, id, noCommitOffer, save, yes }) =>
-      omarchyPlugin(
-        OmarchyPluginInput.remove({
-          id,
-          yes: yes || Option.getOrUndefined(confirm) === "1",
-          offerCommit: !noCommitOffer && Option.getOrUndefined(save) !== "0",
-        }),
-      ),
-  ),
-  "Remove a managed plugin",
-);
-
-const omarchyPluginCommand = describe(
-  Command.make("plugin").pipe(
-    Command.withSubcommands([pluginAdd, pluginUpdate, pluginRemove]),
-  ),
-  "Manage Omarchy plugin submodules. The manage-omarchy-plugin compatibility wrapper may pass trailing 0/1 confirmation and commit-offer values to update and remove.",
-  [
-    "dot omarchy plugin update timmo.clock --yes",
-    "dot omarchy plugin remove timmo.clock",
-  ],
-  {
-    description:
-      "Import, update, or remove Omarchy plugins managed as dotfiles submodules. The Omarchy plugin lifecycle hook calls this command through the manage-omarchy-plugin compatibility wrapper.\n\nFor a repository that keeps its plugin in a subfolder, pass add --path with that folder. The submodule holds the whole repository, and the registry's path entry tells stow and update which folder to validate and deploy.\n\nThe shared panel components come from Groundwork's sync (mise run sync in the groundwork repository), which copies them into omarchy/.config/omarchy/components and each standalone plugin.",
-    sections: [
-      {
-        title: "Exit codes",
-        lines: [
-          "0   Managed operation completed or was skipped",
-          "1   Managed operation failed",
-          "20  Plugin is unmanaged; continue with Omarchy's normal operation",
-        ],
-      },
-    ],
-  },
-);
-
-const omarchyCommand = describe(
-  Command.make("omarchy").pipe(
-    Command.withSubcommands([
-      omarchyPluginCommand,
-      describe(
-        Command.make("shell").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("config", {}, () =>
-                applyOmarchyShellConfig.pipe(Effect.asVoid),
-              ),
-              "Regenerate the Omarchy shell layout",
-              ["dot omarchy shell config"],
-              {
-                description:
-                  "Regenerate ~/.config/omarchy/shell.json from Omarchy's shipped default and the host-specific dotfiles layout without running the full stow flow.",
-              },
-            ),
-          ]),
-        ),
-        "Manage the Omarchy shell",
-      ),
-    ]),
-  ),
-  "Manage Omarchy plugins and the shell layout",
-);
-
-const gitWebCommand = describe(
-  Command.make(
-    "web",
-    {
-      path: text(
-        "path",
-        "Repository directory; defaults to the current directory when no URL is supplied",
-      ),
-      url: text("url", "Web URL; defaults to the repository's GitHub page"),
-      browser: text(
-        "browser",
-        "Override the repository browser with a name from dot-git.yml",
-      ),
-      workTime: bool(
-        "work-time",
-        "Use the work browser during work time, otherwise the desktop default",
-      ),
-      actions: bool("actions", "Open the repository's GitHub Actions page"),
-    },
-    ({ path, url, browser, workTime, actions }) =>
-      gitWeb({
-        path: optional(path),
-        url: optional(url),
-        browser: optional(browser),
-        workTime,
-        actions,
-      }),
-  ),
-  "Open a Git web action using the repository's configured browser",
-  [
-    "dot git web",
-    "dot git web --browser work",
-    "dot git web --url https://github.com/example/project/issues/1",
-  ],
-  {
-    description:
-      "Resolves repository browser settings from dot-git.yml, including linked worktrees. URL-only actions use the GitHub repository in the URL. Named browsers are argument lists under browsers; each repository can select one with browser, or work-time for links.work during work hours and links.personal otherwise. When links is set, links.sites rules come first and unselected links follow the same routing as dot link open. Without links or a selection, uses the desktop default, and --work-time selects the work browser during work hours outside calendar leave. --browser overrides the selection. The Git panel uses --work-time for web actions and --browser work for Alt+Enter and Alt+click.",
-  },
-);
-
-const linkCommand = describe(
-  Command.make("link").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make(
-          "open",
-          {
-            args: Argument.String("args").pipe(
-              Argument.variadic(),
-              Argument.withDescription(
-                "One link, or browser arguments passed after --",
-              ),
-            ),
-            background: bool(
-              "background",
-              "Leave focus and the cursor where they are, for links opened by tools rather than by you",
-            ),
-          },
-          ({ args, background }) => linkOpen(args, background),
-        ),
-        "Open a link in the work or personal browser, or a dot:// link in the Git panel",
-        [
-          "dot link open https://github.com/home-assistant/frontend",
-          "dot link open --background http://localhost:38080/",
-          "dot link open dot://git/issue/timmo001/dotfiles/1076",
-          "dot link open -- --incognito",
-        ],
-        {
-          description:
-            "Routes a single HTTP or HTTPS link using links in dot-git.yml: the first matching links.sites rule, then the browser of the tracked repository a GitHub link belongs to, otherwise links.personal. A site rule or repository can select work-time, which opens links.work during work time outside calendar leave and links.personal otherwise. A site rule can be limited to some OMARCHY_HOST values with hosts, and can set a Hyprland workspace: the link opens in the browser's window there that was focused last, found by its links.window_classes pattern, or in a new window moved there. With --background, a link placed on a workspace leaves focus and the cursor where they were; link-open-background runs this for PLANNOTATOR_BROWSER, so reviews Plannotator opens by itself don't pull focus. Anything else, including no arguments, goes to links.personal unchanged. The link-browser desktop entry runs this as the default web browser, so xdg-open and Omarchy's browser launcher use it. A dot://git/issue/<owner>/<repo>/<number> or dot://git/pull/... link opens that item in the Git panel when the panel lists it, and its GitHub page through the same routing otherwise; the dot-link desktop entry handles the dot:// scheme. Failures are also sent as a desktop notification.",
-        },
-      ),
-      describe(
-        Command.make(
-          "git",
-          {
-            urls: Argument.String("urls").pipe(
-              Argument.variadic({ min: 1 }),
-              Argument.withDescription("GitHub issue or pull request URLs"),
-            ),
-            json: bool("json", "Print JSON (the default under an AI agent)"),
-          },
-          ({ urls, json }) => linkGit({ urls, json }),
-        ),
-        "Print the dot:// links that open GitHub issues and pull requests in the Git panel",
-        [
-          "dot link git https://github.com/timmo001/dotfiles/issues/1079",
-          "dot link git https://github.com/timmo001/dotfiles/pull/1080 --json",
-        ],
-        {
-          description:
-            "Read-only. For each URL, reports the dot://git/<issue|pull>/<owner>/<repo>/<number> link (null when the URL isn't a GitHub issue or pull request), whether the Git panel lists the item, read from the panel's cache, and, when it does, a Markdown icon link to put after the GitHub link. Agents add that icon link wherever they share GitHub issue and pull request links. Prints JSON with --json or when run under an AI agent, otherwise one line per URL.",
-        },
-      ),
-      describe(
-        Command.make(
-          "native-host",
-          {
-            origin: Argument.String("origin").pipe(
-              Argument.variadic(),
-              Argument.withDescription(
-                "The calling extension's origin, which Chromium passes and this ignores",
-              ),
-            ),
-          },
-          () => linkNativeHost,
-        ),
-        "Native messaging host for the dot links Chromium extension",
-        [],
-        {
-          description:
-            "Chromium runs this through the link-native-host wrapper; it isn't for running by hand. Reads one length-prefixed JSON request on stdin: resolve {url} replies with the page's dot:// link, whether the Git panel lists it, counting a pull request's tabs such as /changes, and the name of its tracked checkout, open {url} opens it in the Git panel and fails rather than opening the browser when the panel doesn't list it, review {url} opens a pull request, from any of its tabs, in a Plannotator review through uwsm-app, agent {url} starts an OpenCode agent on an issue or pull request in its tracked checkout through dot herdr repo open, with a prompt that loads the repository's matching skills and differs for items you opened, are assigned or (for issues) own the repository of, and clear-deps queues a run of upkeep's notifications job now instead of waiting for its schedule, and route {url} opens any web link through dot link open, for links clicked in web app windows. dot stow builds the extension in chromium-extension/ and writes the host manifest into each browser in links.extension.user_data_dirs in dot-git.yml.",
-        },
-      ),
-    ]),
-  ),
-  "Route links to the work or personal browser, or to the Git panel",
 );
 
 const gitDiffCommand = describe(
@@ -1954,7 +1224,6 @@ const gitPullRequestsCommand = describe(
         "refresh",
         "Fetch now instead of using the five-minute cache",
       ),
-      open: bool("open", "Open the tracked pull request page in the Git panel"),
       ignore: Flag.Int("ignore").pipe(
         Flag.withDescription(
           "Hide a PR locally from the panel and counters; requires --repo",
@@ -1966,19 +1235,14 @@ const gitPullRequestsCommand = describe(
         "Return enabled repositories and their open pull requests as JSON",
       ),
     },
-    ({ repo, refresh, open, ignore, panelJson }) =>
-      Effect.gen(function* () {
-        if (open && Option.isNone(ignore))
-          return yield* pullRequestsOpenShell(optional(repo));
-
-        return yield* pullRequestsQuery(
-          { repo: optional(repo), refresh, ignore: optional(ignore) },
-          panelJson,
-        );
-      }),
+    ({ repo, refresh, ignore, panelJson }) =>
+      pullRequestsQuery(
+        { repo: optional(repo), refresh, ignore: optional(ignore) },
+        panelJson,
+      ),
   ),
   "Track open pull requests for enabled repositories, independently of GitHub notifications",
-  ["dot pr list --panel-json", "dot pr list --refresh", "dot pr list --open"],
+  ["dot pr list --panel-json", "dot pr list --refresh"],
   {
     description:
       "Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the panel and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are shown in the panel. Queries fetch at most every five minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.",
@@ -1994,28 +1258,186 @@ const gitIssuesCommand = describe(
         "refresh",
         "Fetch now instead of using the five-minute cache",
       ),
-      open: bool("open", "Open the tracked issue page in the Git panel"),
       panelJson: bool(
         "panel-json",
         "Return enabled repositories and their open issues as JSON",
       ),
     },
-    ({ repo, refresh, open, panelJson }) =>
-      Effect.gen(function* () {
-        if (open) return yield* issuesOpenShell(optional(repo));
-
-        return yield* issuesQuery({ repo: optional(repo), refresh }, panelJson);
-      }),
+    ({ repo, refresh, panelJson }) =>
+      issuesQuery({ repo: optional(repo), refresh }, panelJson),
   ),
   "Track open issues for enabled repositories, independently of GitHub notifications",
-  [
-    "dot git issues --panel-json",
-    "dot git issues --refresh",
-    "dot git issues --open",
-  ],
+  ["dot git issues --panel-json", "dot git issues --refresh"],
   {
     description:
       "Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requests and are ordered by latest update. Rules under the top-level issues.exclude list hide matching issues, such as a Dependency Dashboard; each rule matches when every field it sets (title, author, label and optional repo) matches, case-insensitively. Queries fetch at most every five minutes unless --refresh is supplied. Failed fetches retain the last successful list and report an error.",
+  },
+);
+
+const releaseActionFlags = {
+  repo: Flag.String("repo").pipe(
+    Flag.withDescription("Configured repository name or GitHub slug"),
+  ),
+  snapshot: Flag.String("snapshot").pipe(
+    Flag.withDescription(
+      "Exact displayed snapshot ID; stale selections are rejected",
+    ),
+  ),
+  panelJson: bool("panel-json", "Return the updated complete JSON snapshot"),
+};
+
+const gitReleasesCommand = describe(
+  Command.make(
+    "releases",
+    {
+      repo: text("repo", "Select an enabled repository by name or GitHub slug"),
+      scheduled: bool(
+        "scheduled",
+        "Check only in a due cron minute, once per minute",
+      ),
+      refresh: bool("refresh", "Fetch now, bypassing the schedule and cache"),
+      notify: bool(
+        "notify",
+        "Send eligible desktop notifications with review actions",
+      ),
+      panelJson: bool(
+        "panel-json",
+        "Complete JSON review snapshots, including quiet changes and errors",
+      ),
+    },
+    ({ repo, scheduled, refresh, notify, panelJson }) =>
+      releasesQuery(
+        { repo: optional(repo), scheduled, refresh, notify },
+        panelJson,
+      ),
+  ).pipe(
+    Command.withSubcommands([
+      describe(
+        Command.make(
+          "review",
+          {
+            ...releaseActionFlags,
+            findings: Flag.String("finding").pipe(
+              Flag.atLeast(0),
+              Flag.withDescription(
+                "Finding ID, or overall for the current release-relevant comparison (default); repeatable to set several findings at once",
+              ),
+            ),
+            impact: Flag.Literals("impact", [
+              "none",
+              "patch",
+              "minor",
+              "major",
+              "auto",
+            ]).pipe(
+              Flag.withDescription(
+                "Local release impact; auto clears the override",
+              ),
+            ),
+          },
+          ({ repo, snapshot, findings, impact, panelJson }) =>
+            releasesAction(
+              {
+                repo,
+                snapshot,
+                targets: findings.length ? findings : ["overall"],
+                impact,
+              },
+              panelJson,
+            ),
+        ),
+        "Review exact local release evidence without publishing anything",
+      ),
+      describe(
+        Command.make(
+          "publish",
+          {
+            ...releaseActionFlags,
+            interactive: bool(
+              "interactive",
+              "Explain, confirm and run the release in this terminal, with an optional log pager",
+            ),
+            panelJson: bool(
+              "panel-json",
+              "Stream JSON progress and the final plan or release result",
+            ),
+            confirm: text(
+              "confirm",
+              "Execute the exact plan ID returned by the preview",
+            ),
+            notesFile: text(
+              "notes-file",
+              "Markdown file with hand-written release notes, read at preview and again at confirmation",
+            ),
+            notesMode: Flag.Literals("notes-mode", ["prepend", "replace"]).pipe(
+              Flag.optional,
+              Flag.withDescription(
+                "Put --notes-file before the generated notes (prepend, default) or use it alone (replace)",
+              ),
+            ),
+          },
+          ({
+            repo,
+            snapshot,
+            confirm,
+            panelJson,
+            interactive,
+            notesFile,
+            notesMode,
+          }) =>
+            releasesPublish(
+              {
+                repo,
+                snapshot,
+                confirm: optional(confirm),
+                notesFile: optional(notesFile),
+                notesMode: optional(notesMode),
+              },
+              panelJson,
+              interactive,
+            ),
+        ),
+        "Preview version changes, validation, pushes and release notes. --interactive explains and confirms in the terminal; --confirm PLAN executes a reviewed plan with live progress. --notes-file supplies hand-written notes.",
+        [],
+        {
+          description:
+            "Requires an explicit private releases.publish recipe. The preview is read-only. Confirmation binds the reviewed snapshot, version files, commands and target. Preparation runs in an isolated worktree. Only agreed version changes, plus any releases.publish.generated_files the commands regenerate (such as a lockfile), are committed through dot git commit, then the version commit and tag are pushed atomically. GitHub release notes are generated from the previous stable release (or the full history for a first release), unless --notes-file supplies hand-written notes. The file must exist and not be empty; its text is shown in the preview and bound to the plan, so pass the same --notes-file on confirmation and an edited file needs a new preview. --notes-mode prepend (default) puts the file before the generated notes, editing the release straight after creation; replace uses only the file. Progress includes command output and a saved log. Release creation does not wait for GitHub publication jobs; follow the returned Actions URL. Failed preparation is retained for inspection. Refresh and preview again after resolving a failure.",
+        },
+      ),
+    ]),
+  ),
+  "Compare enabled repositories with their latest published stable release, explain impact and retain local reviews.",
+  [
+    "dot git releases",
+    "dot git releases --refresh --panel-json",
+    "dot git releases --scheduled --notify --panel-json",
+    "dot git releases --open --repo example/project",
+    "dot git releases review --repo example/project --snapshot ID --finding FINDING --impact patch",
+    "dot git releases review --repo example/project --snapshot ID --finding ONE --finding TWO --impact none",
+    "dot git releases review --repo example/project --snapshot ID --impact auto",
+    "dot git releases publish --repo example/project --snapshot ID --notes-file notes.md",
+    "dot git releases publish --repo example/project --snapshot ID --notes-file notes.md --notes-mode replace --confirm PLAN",
+  ],
+  {
+    description:
+      "Read the last local snapshot, collecting one on first use. --refresh fetches immutable release and branch refs immediately; --scheduled follows each repository's local-time cron and records attempted minutes. Draft and prerelease releases are excluded. Before the first stable release, the comparison covers the full history with the same quiet rules, and the first version is 0.1.0 (1.0.0 for a major impact), today's CalVer or the upstream fork base. Failed checks retain previous evidence marked stale; with --refresh the output is still printed, then the command exits non-zero naming each repository that could not be refreshed. Quiet changes remain inspectable. Desktop notifications require --notify and honour configured minimum impact and cooldown. --open opens the release review, optionally selected by --repo, without fetching.\n\nLocal reviews require the displayed snapshot ID. Finding overrides follow exact evidence; an overall override follows the release-relevant comparison. Changed evidence invalidates its review. Use --impact auto to clear an override. Extra CI-only commits do not repeat delivery. Incomplete or stale evidence cannot be reviewed.",
+    sections: [
+      {
+        title: "Policy",
+        lines: [
+          "Optional releases config selects oxlint-rules or system-bridge and a watched branch.",
+          "Private overrides precede preset rules; the first match wins for each fact.",
+          "Match paths with globs, change_types, exact dependencies, roles, submodules or explicit subjects regexes.",
+          "Selectors are ANDed; values within each selector are ORed. Explicit path overrides match either rename endpoint.",
+          "Preset rename impact is the highest affected old/new boundary; both endpoints must be quiet for a quiet rename.",
+          "Subject selectors follow surviving source lines or individual structured values, excluding reverted intent.",
+          "Each net fact is classified once; any attributed subject can match the first applicable ordered rule.",
+          "Every override supplies impact (none/patch/minor/major) and a readable reason.",
+          "Dependency versions never imply consumer minor or major changes.",
+          "Notification enabled/minimum_impact/cooldown_minutes are stored for future explicit delivery.",
+        ],
+      },
+    ],
   },
 );
 
@@ -2183,13 +1605,10 @@ const gitNotificationsCommand = describe(
         if (Option.isSome(input.markRead))
           return yield* notificationsMarkRead(input.markRead.value);
 
-        if (input.barJson || options)
-          return yield* notificationsBarJson(options);
-
-        return yield* notificationsOpenShell;
+        return yield* notificationsBarJson(options);
       }),
   ).pipe(Command.withSubcommands([notificationDismissCommand])),
-  "Open the authenticated GitHub notification inbox. Without output, query or action flags, this opens the Omarchy shell panel. --all and --participating return filtered bar JSON.",
+  "Read the authenticated GitHub notification inbox as JSON. --all and --participating filter it.",
   [
     "dot git notifications",
     "dot git notifications --bar-json",
@@ -2210,7 +1629,6 @@ const gitCommand = describe(
     Command.withSubcommands([
       gitDiffCommand,
       gitLogCommand,
-      gitWebCommand,
       gitCommitCommand,
       gitNotificationsCommand,
       gitIssuesCommand,
@@ -2513,7 +1931,7 @@ const simpleCommands = [
   ),
   describe(
     Command.make("doctor", {}, () => doctor),
-    "Run parallel health checks for dependencies, repositories, stow integrity, services, packages, browser configuration, hardware video, firewall rules, and OpenCode/Herdr integration. A timestamped report is always written under ~/.local/state/dot/logs/.",
+    "Run parallel health checks for dependencies, repositories, stow integrity, services, apt packages, firewall rules, and OpenCode/Herdr integration. A timestamped report is always written under ~/.local/state/dot/logs/.",
     [],
     {
       description:
@@ -2524,9 +1942,8 @@ const simpleCommands = [
           lines: [
             "Dependencies and configured gh extensions",
             "Repositories, origin HEAD, git config, and stow integrity",
-            "OpenCode, Herdr, notifications, timers, and UWSM integration",
-            "Omarchy host links, browser flags/extensions, and hardware video",
-            "Public/private packages, pacman hooks, and managed firewall rules",
+            "OpenCode, Herdr, notifications, timers, and registered services",
+            "Public/private apt packages, managed firewall rules, and Syncthing",
           ],
         },
         {
@@ -2612,106 +2029,6 @@ const secretsCommand = describe(
   ),
   "Write other machines' secret files from this desktop",
   ["dot secrets push aidan@arch-station.local"],
-);
-
-const setupCommand = describe(
-  Command.make("setup").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("private").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("repo", {}, () => setupPrivateRepo),
-              "Sync and register the private pacman repository",
-              ["dot setup private repo"],
-              {
-                description:
-                  "Sync the private Arch package repo mirror, write the private pacman repo snippet, and add the Include line to /etc/pacman.conf when it is missing. This repairs Omarchy pacman.conf refreshes that remove local repository includes. Privileged writes prefer pkexec and fall back to sudo.",
-              },
-            ),
-          ]),
-        ),
-        "Set up private package sources",
-      ),
-      describe(
-        Command.make("public").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("repo", {}, () => setupPublicRepo),
-              "Trust and register the public timmo pacman repository",
-              ["dot setup public repo"],
-              {
-                description:
-                  "Download the public signing key, require its pinned full fingerprint, locally sign it in pacman's keyring, and register the signed [timmo] repository before the other package repositories. The command fails before changing trust or pacman configuration when the repository is unavailable or the downloaded fingerprint does not match.",
-              },
-            ),
-          ]),
-        ),
-        "Set up public package sources",
-      ),
-      describe(
-        Command.make("herdr").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("machines", {}, () => setupHerdrMachines),
-              "Save the Herdr SSH machines from the private machine list in Herdr and hc",
-              ["dot setup herdr machines"],
-              {
-                description:
-                  "Write the machines in the private ~/.config/dot/herdr-machines.yml into Herdr's saved-machine catalog (~/.local/state/herdr/client/endpoints.json), in the list's order and with its profile IDs, labels, SSH targets and sessions, so every device has the same machines. A machine whose host is this device's hostname is left out, so a device never lists itself. Herdr keeps the catalog in client state rather than config, so dot stow can't link it. A machine this device already has keeps its enabled state, so toggles survive; enabled in the list only applies when it's added. Machines the list doesn't name are kept after it. Open Herdr clients pick up the change. When the Herdr app's core (hc) is installed, it also adds each listed machine hc doesn't have yet with hc machine add --install, named from its label in lowercase (\"[HA] SSH\" is ha-ssh), and an ssh:// target with a port goes through --via. A machine that can't be reached is tried again next time. dot update runs the same steps and only reports them when they save or add machines or fail, so a device without the list, or whose machines already match, sees nothing. Host keys and remote installs for Herdr stay with Herdr: run herdr machine reconnect <label> once for a new machine.",
-              },
-            ),
-          ]),
-        ),
-        "Set up Herdr",
-      ),
-    ]),
-  ),
-  "Set up package repositories and Herdr machines",
-);
-
-const privatePublishCommand = describe(
-  Command.make(
-    "publish",
-    {
-      packageName: Argument.String("package-name").pipe(
-        Argument.withDescription("Mapped private package name"),
-      ),
-      noGit: bool("no-git", "Skip package repo commit and push"),
-      skipBuild: bool("skip-build", "Publish an existing artifact"),
-      install: bool("install", "Install after publishing"),
-    },
-    ({ install, noGit, packageName, skipBuild }) =>
-      privatePkgPublish({
-        packageName,
-        publishGit: !noGit,
-        buildPackage: !skipBuild,
-        installPackage: install,
-      }),
-  ),
-  "Build and publish a private package",
-  [
-    "dot private pkg publish my-package --install",
-    "dot private pkg publish --skip-build --no-git my-package",
-  ],
-  {
-    description:
-      "Build and publish a mapped private package into the private pacman repo.",
-  },
-);
-
-const privateCommand = describe(
-  Command.make("private").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("pkg").pipe(
-          Command.withSubcommands([privatePublishCommand]),
-        ),
-        "Manage private packages",
-      ),
-    ]),
-  ),
-  "Work with the private package repository",
 );
 
 const skillsValidate = describe(
@@ -3097,8 +2414,8 @@ const repoSearchCommand = describe(
   ),
   "Fuzzy-search tracked repositories and shortcuts",
   [
-    "dot repo search pacman",
-    "dot repo search omarchy clock",
+    "dot repo search dotfiles",
+    "dot repo search home assistant",
     "dot repo search notse --limit 3 --json",
     "dot repo search ha --all",
   ],
@@ -3399,790 +2716,17 @@ const agentToolsCommand = describe(
   },
 );
 
-const agentScreenCommand = describe(
-  Command.make("screen").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("on", {}, () => agentScreenOn),
-        "Add the agent screen that holds new browse windows off-screen",
-        ["dot agent screen on"],
-        {
-          description:
-            "Adds the AGENT headless output that holds new browse windows until a session claims a desk, and switches the agent screen view to the corner overlay, whatever view was left from before.",
-        },
-      ),
-      describe(
-        Command.make(
-          "claim",
-          {
-            session: text(
-              "session",
-              "Who the desk is for (default: $OPENCODE_SESSION_ID)",
-            ),
-          },
-          (input) => agentScreenClaim(optional(input.session)),
-        ),
-        "Give a session a desk of its own and move its new browse window there",
-        ["dot agent screen claim", "dot agent screen claim --session ses_123"],
-        {
-          description:
-            "Run straight after opening the session's first browse tab. The newest window waiting on AGENT moves to the session's desk, a headless output of its own (AGENT-1 to AGENT-6), which is added if needed. A session claiming again moves its next window to the same desk. browse puts every session's tabs in one window, so while another session's window is on a desk, a later session's tabs open there too: claim then says which desk they share and succeeds without moving anything. Who holds each desk is kept in $XDG_RUNTIME_DIR/dot-agent-desks.json.",
-        },
-      ),
-      describe(
-        Command.make(
-          "release",
-          {
-            session: text(
-              "session",
-              "Whose desk to free (default: $OPENCODE_SESSION_ID)",
-            ),
-          },
-          (input) => agentScreenRelease(optional(input.session)),
-        ),
-        "Free a session's desk and remove its output, once its tabs are closed",
-        ["dot agent screen release"],
-      ),
-      describe(
-        Command.make(
-          "flag",
-          {
-            session: text(
-              "session",
-              "Whose desk needs you (default: $OPENCODE_SESSION_ID)",
-            ),
-            message: text("message", "What to do there, for the notification"),
-          },
-          (input) =>
-            agentScreenFlag(optional(input.session), optional(input.message)),
-        ),
-        "Say a session needs you on its desk, such as for a sign-in",
-        [
-          'dot agent screen flag --message "Sign in to GitHub"',
-          "dot agent screen flag --session ses_123",
-        ],
-        {
-          description:
-            "Flags the session's desk (AGENT when it has none): its view grows to twice its size, stops dodging the pointer and takes an accent border, and a notification says what to do. A hidden agent view comes back to show it. Taking the desk over, dot agent screen unflag or the desk emptying clears it, and dot agent screen take with no screen goes to a flagged desk first.",
-        },
-      ),
-      describe(
-        Command.make(
-          "unflag",
-          {
-            session: text(
-              "session",
-              "Whose desk to clear (default: $OPENCODE_SESSION_ID)",
-            ),
-          },
-          (input) => agentScreenUnflag(optional(input.session)),
-        ),
-        "Clear a session's flag once you're no longer needed there",
-        ["dot agent screen unflag"],
-      ),
-      describe(
-        Command.make("off", {}, () => agentScreenOff),
-        "Remove the agent screen and its desks, once nothing is left on them",
-        ["dot agent screen off"],
-      ),
-      describe(
-        Command.make("status", {}, () => agentScreenStatus),
-        "Say which agent screens are on, who holds each desk and what's on it",
-        ["dot agent screen status"],
-      ),
-      describe(
-        Command.make(
-          "view",
-          {
-            mode: Argument.Literals("mode", AGENT_SCREEN_VIEW_MODES).pipe(
-              Argument.withDescription(
-                "overlay, tile, fullscreen or hidden; without it, the next one",
-              ),
-              Argument.optional,
-            ),
-          },
-          (input) => agentScreenView(optional(input.mode)),
-        ),
-        "Show the agent screens in the corner, tiled, full screen, or not at all",
-        [
-          "dot agent screen view",
-          "dot agent screen view overlay",
-          "dot agent screen view tile",
-        ],
-        {
-          description:
-            "overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the opposite place when the pointer reaches them (dot agent screen place sets where); it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Shift + S runs that. When they're off it says so in a notification.",
-        },
-      ),
-      describe(
-        Command.make(
-          "place",
-          {
-            place: Argument.Literals("place", PLACES).pipe(
-              Argument.withDescription(
-                "A corner (top-left, top-right, bottom-left, bottom-right) or the middle of an edge (top, bottom, left, right)",
-              ),
-            ),
-          },
-          (input) => agentScreenPlace(input.place),
-        ),
-        "Move the agent screens' corner views to another place on the monitor",
-        ["dot agent screen place bottom-right", "dot agent screen place top"],
-        {
-          description:
-            "The views sit there, stacked, and move to the opposite place while the pointer is over them. When the media screen's view shares a place with them, they stack together. The shell keeps the place across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "size",
-          {
-            size: Argument.String("size").pipe(
-              Argument.withDescription(
-                "smaller, larger, or a percentage of the monitor's width from 10 to 100, such as 24",
-              ),
-            ),
-          },
-          (input) => agentScreenSize(input.size),
-        ),
-        "Make the agent screens' corner views bigger or smaller",
-        ["dot agent screen size smaller", "dot agent screen size 25"],
-        {
-          description:
-            "Each view is that share of the monitor's width, 30% at first; smaller and larger step through round sizes, every 2% from 10% to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "opacity",
-          {
-            opacity: Argument.String("opacity").pipe(
-              Argument.withDescription(
-                "less, more, or a percentage from 20 (mostly see-through) to 100 (solid), such as 70",
-              ),
-            ),
-          },
-          (input) => agentScreenOpacity(input.opacity),
-        ),
-        "Make the agent screens' corner views more or less see-through",
-        ["dot agent screen opacity less", "dot agent screen opacity 60"],
-        {
-          description:
-            "Sets how solid the corner views are, 70% at first; less and more step it by 10. Tile, full screen, takeover and a flagged view are always solid. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "padding",
-          {
-            padding: Argument.String("padding").pipe(
-              Argument.withDescription(
-                "less, more, or a number of pixels from 0 to 200, such as 24",
-              ),
-            ),
-          },
-          (input) => agentScreenPadding(input.padding),
-        ),
-        "Move the agent screens' corner views further from or nearer the monitor's edges",
-        ["dot agent screen padding more", "dot agent screen padding 48"],
-        {
-          description:
-            "Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "border",
-          {
-            border: Argument.String("border").pipe(
-              Argument.withDescription(
-                "none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2",
-              ),
-            ),
-          },
-          (input) => agentScreenBorder(input.border),
-        ),
-        "Change the border around the agent screens' views, or take it away",
-        ["dot agent screen border none", "dot agent screen border 2"],
-        {
-          description:
-            "Sets the border's width on every agent screen view, corner, full screen and takeover alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. A flagged view still shows its accent border, so it can be seen. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "label",
-          {
-            state: Argument.Literals("state", LABEL_STATES).pipe(
-              Argument.withDescription("on, off, or toggle"),
-            ),
-          },
-          (input) => agentScreenLabel(input.state),
-        ),
-        "Show or hide the desk and session label along the bottom of the agent screens' views",
-        ["dot agent screen label off", "dot agent screen label toggle"],
-        {
-          description:
-            "On at first. Applies to every agent screen view, corner, full screen and takeover alike. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "take",
-          {
-            screen: Argument.String("screen").pipe(
-              Argument.withDescription(
-                "The screen to take over, such as AGENT-1 or OVERLAY (the media screen); without it, the first with windows, or the next while taken over",
-              ),
-              Argument.optional,
-            ),
-          },
-          (input) => agentScreenTake(optional(input.screen)),
-        ),
-        "Take over an agent screen with your own pointer and keyboard",
-        ["dot agent screen take", "dot agent screen take AGENT-1"],
-        {
-          description:
-            "For when an agent hands something over, such as a sign-in or 2FA, or to use what's on the media screen (dot overlay). The pointer and keyboard move onto the screen and focus its newest window, which stays where it is, and the screen shows full screen on the monitor you were on, pointer included. The headless screens sit apart from the real monitors, so the pointer stays there until you give it back. Run again to step to the next screen with windows, the media screen first; after the last it gives it back. Super + Ctrl + S runs it. It also gives it back by itself a moment after the taken screen empties.",
-        },
-      ),
-      describe(
-        Command.make("give", {}, () => agentScreenGive),
-        "Give a taken over agent screen back, and your pointer and view with it",
-        ["dot agent screen give"],
-        {
-          description:
-            "Puts the pointer, focus and agent screen view back where they were before dot agent screen take. The agent's window stays on its desk.",
-        },
-      ),
-    ]),
-  ),
-  "Headless screens where agents' browser windows run without showing",
-  [
-    "dot agent screen on",
-    "dot agent screen claim",
-    "dot agent screen status",
-    "dot agent screen view",
-    "dot agent screen take",
-    "dot agent screen release",
-    "dot agent screen off",
-  ],
-  {
-    description:
-      "On adds a headless Hyprland output named AGENT. A window rule in hypr/monitors.lua sends every new browse window there without focus, since browse opens each one as about:blank; page popups that start blank go there too, unless a Chromium window on one of your own workspaces had focus, which sends the popup back there. Claim then moves a session's window to a desk of its own, AGENT-1 to AGENT-6, each a headless output with one workspace, so sessions stay apart and each can be watched. All are 2560x1440 at scale 1.6, far from the real monitors so the cursor can't reach them. Hyprland draws them like real monitors, so the browser keeps rendering, but nothing shows on a real screen. Status lists each screen, who holds it and what's on it. Each screen with windows shows as a translucent corner view on the focused monitor that moves to the other corner when the pointer reaches it; view switches them to tiled windows, full screen, or nothing (Super + Shift + S steps through them). Take moves your pointer and keyboard onto one, for a sign-in or anything else an agent hands over, without moving its window off the desk (Super + Ctrl + S takes it and gives it back). Release frees a session's desk once its tabs are closed, and off removes them all, but both refuse while windows are left, since Omarchy would move them onto a real monitor.",
-  },
-);
-
 const agentCommand = describe(
   Command.make("agent").pipe(
     Command.withSubcommands([
       agentSyncCommand,
       agentLintCommand,
       agentOxlintCommand,
-      agentScreenCommand,
       agentToolsCommand,
       isAgent,
     ]),
   ),
   "Agent harness tooling: instruction sync, linting, tools and detection",
-);
-
-const overlayCommand = describe(
-  Command.make("overlay").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("on", {}, () => overlayOn),
-        "Turn the media screen on, empty, and show it in its corner",
-        ["dot overlay on"],
-      ),
-      describe(
-        Command.make("toggle", {}, () => overlayToggle),
-        "Show or hide the media screen, turning it on or off when empty",
-        ["dot overlay toggle"],
-        {
-          description:
-            "Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again.",
-        },
-      ),
-      describe(
-        Command.make(
-          "view",
-          {
-            view: Argument.Literals("view", OVERLAY_VIEWS).pipe(
-              Argument.withDescription(
-                "corner, tile, fullscreen or hidden; without it, the next of corner, tile and fullscreen",
-              ),
-              Argument.optional,
-            ),
-          },
-          (input) => overlayView(optional(input.view)),
-        ),
-        "Show the media screen in its corner, tiled, full screen, or not at all",
-        ["dot overlay view", "dot overlay view fullscreen"],
-        {
-          description:
-            "corner shows it at its place on the focused monitor, where it stays put and shows its controls when the pointer reaches it. tile opens a wl-mirror window of it, tiled like any other, as the dot-overlay-mirror user service. fullscreen fills the focused monitor with it until Escape. hidden shows nothing until Super + Alt + O. Super + Alt + V steps corner, tile, fullscreen. Drawn by the timmo.agent-screen Omarchy shell plugin.",
-        },
-      ),
-      describe(
-        Command.make(
-          "place",
-          {
-            place: Argument.Literals("place", PLACES).pipe(
-              Argument.withDescription(
-                "A corner (top-left, top-right, bottom-left, bottom-right) or the middle of an edge (top, bottom, left, right)",
-              ),
-            ),
-          },
-          (input) => overlayPlace(input.place),
-        ),
-        "Move the media screen's view to another place on the monitor",
-        ["dot overlay place bottom-left", "dot overlay place top"],
-        {
-          description:
-            "When the agent screens' views share the place, they stack together. The shell keeps the place across restarts. The ring of arrows on the media screen's view moves it too.",
-        },
-      ),
-      describe(
-        Command.make(
-          "size",
-          {
-            size: Argument.String("size").pipe(
-              Argument.withDescription(
-                "smaller, larger, or a percentage of the monitor's width from 10 to 100, such as 24",
-              ),
-            ),
-          },
-          (input) => overlaySize(input.size),
-        ),
-        "Make the media screen's corner view bigger or smaller",
-        ["dot overlay size larger", "dot overlay size 25"],
-        {
-          description:
-            "The view is that share of the monitor's width, 24% at first; smaller and larger step through round sizes, every 2% from 10% to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest, as its + and − do. The shell keeps the size across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "opacity",
-          {
-            opacity: Argument.String("opacity").pipe(
-              Argument.withDescription(
-                "less, more, or a percentage from 20 (mostly see-through) to 100 (solid), such as 80",
-              ),
-            ),
-          },
-          (input) => overlayOpacity(input.opacity),
-        ),
-        "Make the media screen's corner view more or less see-through",
-        ["dot overlay opacity less", "dot overlay opacity 100"],
-        {
-          description:
-            "Sets how solid the corner view is, 80% at first; less and more step it by 10, as its ○ and ● do. Its controls stay solid, and tile and full screen are always solid. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "padding",
-          {
-            padding: Argument.String("padding").pipe(
-              Argument.withDescription(
-                "less, more, or a number of pixels from 0 to 200, such as 24",
-              ),
-            ),
-          },
-          (input) => overlayPadding(input.padding),
-        ),
-        "Move the media screen's corner view further from or nearer the monitor's edges",
-        ["dot overlay padding less", "dot overlay padding 0"],
-        {
-          description:
-            "Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "border",
-          {
-            border: Argument.String("border").pipe(
-              Argument.withDescription(
-                "none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2",
-              ),
-            ),
-          },
-          (input) => overlayBorder(input.border),
-        ),
-        "Change the border around the media screen's view, or take it away",
-        ["dot overlay border none", "dot overlay border 2"],
-        {
-          description:
-            "Sets the border's width on the media screen's view, in its corner, full screen and taken over alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "label",
-          {
-            state: Argument.Literals("state", LABEL_STATES).pipe(
-              Argument.withDescription("on, off, or toggle"),
-            ),
-          },
-          (input) => overlayLabel(input.state),
-        ),
-        'Show or hide the "Media screen" label along the bottom of its view',
-        ["dot overlay label on", "dot overlay label toggle"],
-        {
-          description:
-            "Off at first. With it on, the controls at the bottom of the corner view sit above it. The shell keeps it across restarts.",
-        },
-      ),
-      describe(
-        Command.make(
-          "aspect",
-          {
-            aspect: Argument.String("aspect").pipe(
-              Argument.withDescription(
-                "fit (the picture in front, edge to edge), default (16:9), or width:height, such as 4:3 or 1824:1440",
-              ),
-            ),
-          },
-          (input) => overlayAspect(input.aspect),
-        ),
-        "Change the media screen's shape to fit what's in front, or to a ratio you give",
-        ["dot overlay aspect fit", "dot overlay aspect 4:3"],
-        {
-          description:
-            "Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the window in front and every view of the media screen take that shape; the corner view keeps about the same area. fit takes a screenshot of the media screen and drops the black bars a player puts around its picture, keeping the player's own controls, such as Kestrel's bar along the bottom, so the picture fills the rest edge to edge at whatever shape that takes; it measures again after each change, up to three times, since the controls don't grow with the screen. When there are no bars it keeps the shape it has. The window keeps its shape while it's in front, the link, file or camera page it shows keeps it for next time, and default goes back to 16:9 and forgets it. Other windows come to the front at their own shape.",
-        },
-      ),
-      describe(
-        Command.make("move", {}, () => overlayMove),
-        "Move the focused window onto the media screen, or back off it",
-        ["dot overlay move"],
-        {
-          description:
-            "Super + O runs it. A window moved there fills the media screen with no bar or gaps, and the media screen shows if it was hidden. While you've taken the media screen over (dot agent screen take), it moves the focused window back to the monitor you came from and gives the screen back.",
-        },
-      ),
-      describe(
-        Command.make(
-          "close",
-          {
-            window: Argument.String("window").pipe(
-              Argument.withDescription(
-                "The address of one window to close, as dot overlay status lists it, or front for the one in front; without it, everything, and the media screen turns off",
-              ),
-              Argument.optional,
-            ),
-          },
-          (input) => overlayClose(optional(input.window)),
-        ),
-        "Close what's on the media screen and turn it off, or close one window",
-        [
-          "dot overlay close",
-          "dot overlay close front",
-          "dot overlay close 0x55d0c0a1b2c0",
-        ],
-        {
-          description:
-            "With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left; the media screen view's close this window button runs it with front. The shell runs dot overlay close by itself once the last window on it closes.",
-        },
-      ),
-      describe(
-        Command.make(
-          "send",
-          {
-            window: Argument.String("window").pipe(
-              Argument.withDescription(
-                "The address of the window to send, as dot overlay status lists it; without it, the one in front",
-              ),
-              Argument.optional,
-            ),
-          },
-          (input) => overlaySend(optional(input.window)),
-        ),
-        "Send a window on the media screen to your desktop",
-        ["dot overlay send", "dot overlay send 0x55d0c0a1b2c0"],
-        {
-          description:
-            "Moves it onto the workspace showing on your focused monitor, or the one you took the media screen over from, as a normal window with focus, and fills the media screen with the newest window left. Unlike dot overlay move it needs no focus on the window. The media screen view's send to desktop button runs it.",
-        },
-      ),
-      describe(
-        Command.make(
-          "reload",
-          {
-            window: Argument.String("window").pipe(
-              Argument.withDescription(
-                "The address of the window to reload; without it, the one in front",
-              ),
-              Argument.optional,
-            ),
-          },
-          (input) => overlayReload(optional(input.window)),
-        ),
-        "Reload what's in front on the media screen",
-        ["dot overlay reload"],
-        {
-          description:
-            "Sends the window F5 through Hyprland, so a page such as a camera whose stream froze loads again. A browser ignores keys while it doesn't have focus, so the window has focus for a moment, then your focus and pointer go back where they were. Players such as mpv ignore it. The media screen view's reload button runs it.",
-        },
-      ),
-      describe(
-        Command.make("status", {}, () => overlayStatus),
-        "Say whether the media screen is on, how it shows and what's on it",
-        ["dot overlay status"],
-      ),
-      describe(
-        Command.make(
-          "open",
-          {
-            target: Argument.String("target").pipe(
-              Argument.withDescription(
-                "A link with its scheme, such as https://, or a file",
-              ),
-            ),
-            maximised: bool(
-              "maximised",
-              "Keep the media screen's bar and gaps instead of filling it",
-            ),
-            by: text(
-              "by",
-              "Who opened it, as dot overlay status shows (default: $OPENCODE_SESSION_ID, or you)",
-            ),
-          },
-          (input) =>
-            overlayOpen(input.target, {
-              maximised: input.maximised,
-              by: optional(input.by),
-            }),
-        ),
-        "Open a link or file on the media screen",
-        [
-          "dot overlay open https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-          "dot overlay open ~/Videos/clip.mkv",
-          "dot overlay open http://localhost:4321",
-        ],
-        {
-          description:
-            "YouTube and Twitch links, and video, audio and picture files, play in mpv, through yt-dlp for links. Anything else, such as a page, a local preview or an HTML file, opens as a web app window. It lands on the media screen without taking focus and fills it, and the media screen shows if it was hidden. Prints the window's address, for dot overlay close.",
-        },
-      ),
-      describe(
-        Command.make(
-          "camera",
-          {
-            camera: Argument.String("camera").pipe(
-              Argument.withDescription(
-                "A Kestrel camera id, such as reolink-front-door/1",
-              ),
-            ),
-            hide: Flag.String("hide").pipe(
-              Flag.withDefault("layout,caption"),
-              Flag.withDescription(
-                'Parts of the camera page to leave out, as a comma list, "all" for just the video, or "" for none',
-              ),
-            ),
-            by: text(
-              "by",
-              "Who opened it (default: $OPENCODE_SESSION_ID, or you)",
-            ),
-          },
-          (input) =>
-            overlayCamera(input.camera, {
-              hide: input.hide,
-              by: optional(input.by),
-            }),
-        ),
-        "Show a Kestrel camera on the media screen",
-        [
-          "dot overlay camera reolink-front-door/1",
-          "dot overlay camera bambu/camera --hide all",
-        ],
-        {
-          description:
-            "Opens Kestrel's camera page from $KESTREL_URL (default http://arch-station.local:7380) as a web app window filling the media screen. A camera already there comes to the front instead. Prints the window's address.",
-        },
-      ),
-      describe(
-        Command.make(
-          "app",
-          {
-            maximised: bool(
-              "maximised",
-              "Keep the media screen's bar and gaps instead of filling it",
-            ),
-            by: text(
-              "by",
-              "Who opened it (default: $OPENCODE_SESSION_ID, or you)",
-            ),
-            command: Argument.String("command").pipe(
-              Argument.withDescription("The app to run, after --"),
-            ),
-            args: Argument.String("args").pipe(
-              Argument.variadic(),
-              Argument.withDescription("Its arguments"),
-            ),
-          },
-          (input) =>
-            overlayApp([input.command, ...input.args], {
-              maximised: input.maximised,
-              by: optional(input.by),
-            }),
-        ),
-        "Launch an app onto the media screen",
-        ["dot overlay app -- btop", "dot overlay app --maximised -- obs"],
-        {
-          description:
-            "Runs it with its window on the media screen, filling it, without taking focus. An app that's already running and opens its window from that process lands where it likes, so this waits 10 seconds and gives up. Prints the window's address.",
-        },
-      ),
-      describe(
-        Command.make("play-pause", {}, () => overlayPlayPause),
-        "Play or pause what's in front on the media screen",
-        ["dot overlay play-pause"],
-        {
-          description:
-            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front gets Space, as Twitch and YouTube take it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. The play button on the media screen's view runs it.",
-        },
-      ),
-      describe(
-        Command.make(
-          "volume",
-          {
-            direction: Argument.Literals("direction", ["up", "down"]).pipe(
-              Argument.withDescription("up or down, by 5%"),
-            ),
-          },
-          (input) => overlayVolume(input.direction),
-        ),
-        "Turn what's in front on the media screen up or down",
-        ["dot overlay volume up"],
-      ),
-      describe(
-        Command.make("mute", {}, () => overlayMute),
-        "Mute or unmute what's in front on the media screen",
-        ["dot overlay mute"],
-        {
-          description:
-            "A web page in front gets M, as Twitch and YouTube take it, through a moment's focus that then goes back. Players have no mute of their own, so muting one sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.",
-        },
-      ),
-      describe(
-        Command.make("next", {}, () => overlayNext),
-        "Bring the next window on the media screen to the front",
-        ["dot overlay next"],
-      ),
-      describe(
-        Command.make("previous", {}, () => overlayPrevious),
-        "Bring the previous window on the media screen to the front",
-        ["dot overlay previous"],
-      ),
-    ]),
-  ),
-  "The media screen: one off-screen screen for videos, cameras, files and apps, shown on your monitor",
-  [
-    "dot overlay toggle",
-    "dot overlay open https://www.twitch.tv/somechannel",
-    "dot overlay camera reolink-front-door/1",
-    "dot overlay move",
-    "dot overlay view",
-    "dot overlay place top-right",
-    "dot overlay status",
-    "dot overlay close",
-  ],
-  {
-    description:
-      "On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; tile, full screen, take over, hide, settings (the Overlays panel) and close; previous and next window, mute, volume and play or pause; and, for the window in front, fit, reload, send to desktop and close. Every button says what it does in a tooltip. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.",
-  },
-);
-
-const floating = describe(
-  Command.make(
-    "webapp",
-    {
-      url: Argument.String("url").pipe(
-        Argument.withDescription("Webapp URL to launch"),
-        Argument.optional,
-      ),
-      monitor: text("monitor", "Target monitor"),
-      workspace: text("workspace", "Target workspace"),
-      width: integer("width", "Window width", 380),
-      height: integer("height", "Window height", 500),
-      rightMargin: integer("right-margin", "Right margin", 16),
-      bottomMargin: integer("bottom-margin", "Bottom margin", 6),
-      address: text("address", "Existing window address"),
-    },
-    (input) =>
-      launchFloatingWebapp({
-        ...input,
-        url: optional(input.url),
-        monitor: optional(input.monitor),
-        workspace: optional(input.workspace),
-        address: optional(input.address),
-      }),
-  ),
-  "Launch one Omarchy webapp and place its new window in the target monitor's bottom-right corner, or reposition an existing window with --address. Width and height must be positive integers; margins must be non-negative.",
-  [],
-  {
-    sections: [
-      {
-        title: "Exit codes",
-        lines: [
-          "0  Window placed and its address printed",
-          "1  Launch detection, Hyprland query, or placement failed",
-          "2  Invalid arguments",
-        ],
-      },
-    ],
-  },
-);
-
-const launchCommand = describe(
-  Command.make("launch").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("floating").pipe(Command.withSubcommands([floating])),
-        "Launch floating windows",
-      ),
-    ]),
-  ),
-  "Launch desktop apps",
-);
-
-const plannotatorCommand = describe(
-  Command.make("plannotator").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make(
-          "inbox",
-          {
-            url: text(
-              "url",
-              "Base address the Inbox window opens instead of the Inbox's own loopback URL",
-            ),
-            thread: text("thread", "Open one thread by its id"),
-          },
-          (input) =>
-            plannotatorInbox({
-              url: optional(input.url),
-              thread: optional(input.thread),
-            }),
-        ),
-        "Open the Plannotator Inbox in its own window, starting it first when it is stopped",
-        [
-          "dot plannotator inbox",
-          "dot plannotator inbox --thread thr_01",
-          "dot plannotator inbox --url https://inbox.plannotator.localhost",
-        ],
-        {
-          description:
-            "Runs plannotator inbox --background, which starts a stopped Inbox detached and prints the running one's loopback URL, then opens that address as an Omarchy web app (omarchy-launch-webapp, a Chromium app window). A running window is raised instead of duplicated. --url opens another base address, such as an HTTPS front in front of the Inbox; without it, the window opens the Inbox's own loopback URL, which needs no login. The Inbox is still started first. --thread shows one thread (the Inbox's #thread= fragment); nothing outside Chromium can navigate an app window, so a new window opens at the thread and takes the running one's place (workspace, tiling slot and tags) before the old one closes. The timmo.plannotator-inbox bar plugin, dot workspace setup and the Plannotator Inbox desktop entry run this. Failures are also sent as a desktop notification.",
-        },
-      ),
-    ]),
-  ),
-  "Plannotator tooling",
 );
 
 const herdrRepoOpenCommand = describe(
@@ -4401,7 +2945,7 @@ const herdrPaneMoveCommand = describe(
 
 const herdrStartCommand = describe(
   Command.make("start", {}, () => herdrStart),
-  "Start the default Herdr server with the desktop autostart launch context",
+  "Start the default Herdr server through herdr.service",
 );
 
 const herdrRestartCommand = describe(
@@ -4732,70 +3276,15 @@ const reloadCommand = describe(
         Argument.variadic(),
         Argument.withDescription("Parts to reload (default: all but agents)"),
       ),
-      noAutoOpen: bool(
-        "no-auto-open",
-        "Do not open auto-open live channels during the upnext recheck",
-      ),
     },
     reload,
   ),
-  "Reload the desktop shell and services, or selected parts",
-  [
-    "dot reload",
-    "dot reload --no-auto-open",
-    "dot reload shell",
-    "dot reload shell updates",
-    "dot reload agents",
-  ],
+  "Reload services, or selected parts",
+  ["dot reload", "dot reload updates", "dot reload agents"],
   {
     description:
-      "Reload parts of the desktop that can go stale after suspend or a change. With no parts, reloads everything except agents. agents reloads the OpenCode service's config and, through Herdr, types /reload-plugins into idle Claude Code sessions and /reload into idle Pi sessions; busy sessions are left alone, and dot update runs it after a full update. keyboard re-arms the keyboard backlight. upnext rechecks Up Next sources, restarting its service if the recheck fails; it runs alongside the other parts because the YouTube check takes several seconds. shell clears a workspace mutation lock left by a dot workspace command stuck on a shell menu, regenerates shell.json, restarts the Omarchy shell and refreshes shell modules. updates refreshes available updates. doctor starts the dot doctor check.",
+      "Reload parts that can go stale after a change. With no parts, reloads everything except agents. agents reloads the OpenCode service's config and, through Herdr, types /reload-plugins into idle Claude Code sessions and /reload into idle Pi sessions; busy sessions are left alone, and dot update runs it after a full update. updates refreshes available updates. doctor starts the dot doctor check.",
   },
-);
-
-const relayout = describe(
-  Command.make(
-    "relayout",
-    { edit: bool("edit", "Capture or overwrite a preset") },
-    workspaceRelayout,
-  ),
-  "Apply or capture a Hyprland workspace layout",
-);
-
-const setupWorkspace = describe(
-  Command.make(
-    "setup",
-    {
-      sleep: Flag.Finite("sleep").pipe(
-        Flag.withDefault(0),
-        Flag.withDescription("Wait before running setup logic"),
-      ),
-      mode: Flag.Literals("mode", ["work", "normal"]).pipe(
-        Flag.optional,
-        Flag.withDescription(
-          "Use the work or normal layout instead of detecting work time",
-        ),
-      ),
-    },
-    ({ mode, sleep }) =>
-      workspaceSetup({
-        startupDelay: sleep,
-        mode: optional(mode),
-      }),
-  ),
-  "Launch or reuse desktop apps and rebuild the workspace layout",
-  [
-    "dot workspace setup",
-    "dot workspace setup --mode=work",
-    "dot workspace setup --mode=normal",
-  ],
-);
-
-const workspaceCommand = describe(
-  Command.make("workspace").pipe(
-    Command.withSubcommands([setupWorkspace, relayout]),
-  ),
-  "Set up and lay out desktop workspaces",
 );
 
 function showHelp(names: readonly string[]): Effect.Effect<void> {
@@ -4842,22 +3331,14 @@ export const dotCommand = describe(
       servicesCommand,
       backupCommand,
       fansCommand,
-      hdrCommand,
-      macropadCommand,
-      gameCommand,
-      stationCommand,
       tunnelCommand,
       stowCommand,
-      omarchyCommand,
       sessionCommand,
       ...simpleCommands,
       agentCommand,
-      overlayCommand,
       notesCommand,
-      setupCommand,
       secretsCommand,
       gitCommand,
-      linkCommand,
       describe(
         Command.make("mcp", {}, () => mcpServe).pipe(
           Command.withSubcommands([
@@ -4883,18 +3364,14 @@ export const dotCommand = describe(
             "With no subcommand, serve the commands from dot agent tools as MCP tools on stdio. Read commands are read-only tools, commands that always ask in Code Mode are marked destructive, and job-only commands are left out. Each call runs the dot command and returns its exit code, output (parsed JSON for --json commands) and stderr.",
         },
       ),
-      privateCommand,
       skillsCommand,
       completionsCommand,
       repoCommand,
       prCommand,
       reportCommand,
-      launchCommand,
-      plannotatorCommand,
       herdr,
       homeAssistantCommand,
       reloadCommand,
-      workspaceCommand,
       helpCommand,
     ]),
   ),
