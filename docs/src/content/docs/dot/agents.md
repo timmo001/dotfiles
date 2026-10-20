@@ -38,22 +38,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `pr_reviews` | `dot pr reviews` | Read | Read-only |
 | `pr_list` | `dot pr list` | Read | Read-only |
 | `agent_lint` | `dot agent lint` | Read | Read-only |
-| `agent_screen_status` | `dot agent screen status` | Read | Read-only |
-| `agent_screen_on` | `dot agent screen on` | Write | Tool |
-| `agent_screen_claim` | `dot agent screen claim` | Write | Tool |
-| `agent_screen_release` | `dot agent screen release` | Write | Tool |
-| `agent_screen_off` | `dot agent screen off` | Write | Tool |
-| `agent_screen_view` | `dot agent screen view` | Write | Tool |
-| `agent_screen_place` | `dot agent screen place` | Write | Tool |
-| `agent_screen_flag` | `dot agent screen flag` | Write | Tool |
-| `agent_screen_unflag` | `dot agent screen unflag` | Write | Tool |
-| `overlay_status` | `dot overlay status` | Read | Read-only |
-| `overlay_open` | `dot overlay open` | Write | Tool |
-| `overlay_camera` | `dot overlay camera` | Write | Tool |
-| `overlay_app` | `dot overlay app` | Write | Tool |
-| `overlay_view` | `dot overlay view` | Write | Tool |
-| `overlay_place` | `dot overlay place` | Write | Tool |
-| `overlay_close` | `dot overlay close` | Write | Tool |
 | `link_git` | `dot link git` | Read | Read-only |
 | `herdr_context` | `dot herdr context` | Read | Read-only |
 | `herdr_agents` | `dot herdr agents` | Read | Read-only |
