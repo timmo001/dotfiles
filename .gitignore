@@ -19,6 +19,8 @@ dot/node_modules/
 dot/dist/
 # Tear's saved property-test failures
 .tear-failures/
+server/node_modules/
+server/dist/
 /chromium-extension/dist/
 scripts/.local/bin/dot
 scripts/.local/bin/dot*
