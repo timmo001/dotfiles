@@ -1,5 +1,4 @@
 import { Cause, Effect, FileSystem, Schedule, Schema } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { join, resolve } from "path";
 import {
   HcError,
@@ -25,10 +24,6 @@ import {
   resolveOpenCodeExecutable,
   switchHerdrModel,
 } from "./HerdrModel.js";
-
-const READINESS_SCHEDULE = Schedule.recurs(49).pipe(
-  Schedule.addDelay(() => Effect.succeed("100 millis")),
-);
 
 // Qt::KeyboardModifier values passed unchanged by desktop click/key events.
 const SHIFT_MODIFIER = 0x02000000;
@@ -85,14 +80,10 @@ export interface HerdrRepoOpenOptions {
   readonly pickerCache?: string;
 }
 
-/** Runtime controls used to test Herdr client readiness deterministically. */
+/** Runtime controls used to test Herdr client detection deterministically. */
 export interface HerdrRepoOpenRuntime {
-  /** Retry schedule for waiting on the foreground Herdr app window. */
-  readonly readinessSchedule?: Schedule.Schedule<number>;
   /** Probe that reports whether `herdr-app` is reachable. */
   readonly foregroundClientReady?: Effect.Effect<boolean>;
-  /** Start the Herdr desktop app without waiting for it to exit. */
-  readonly launchTerminal?: Effect.Effect<void, HerdrRepoOpenError>;
 }
 
 /** Domain error raised by the Herdr repository opener. */
@@ -209,7 +200,6 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   runtime: HerdrRepoOpenRuntime = {},
 ) {
   const executor = yield* CommandExecutor;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const pickerEntries = yield* readPickerCache(options);
 
   const label =
@@ -325,56 +315,11 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
       ? commandToArgv(command, launcher?.executable, sessionId)
       : undefined;
 
-  const clientReady = runtime.foregroundClientReady ?? herdrAppReady;
+  const appReachable = yield* runtime.foregroundClientReady ?? herdrAppReady;
 
-  const launchTerminal =
-    runtime.launchTerminal ??
-    spawner
-      .spawn(
-        ChildProcess.make("uwsm", ["app", "--", "herdr-app"], {
-          stdin: "ignore",
-          stdout: "ignore",
-          stderr: "ignore",
-          detached: true,
-        }),
-      )
-      .pipe(
-        Effect.flatMap((child) => child.unref),
-        Effect.asVoid,
-        Effect.scoped,
-        Effect.mapError(
-          (error) =>
-            new HerdrRepoOpenError({
-              message: `Could not launch herdr-app: ${formatCause(error)}`,
-              exitCode: 1,
-            }),
-        ),
-      );
-
-  const appReachable = yield* clientReady;
-
-  if (!options.noFocus && !appReachable) {
-    yield* launchTerminal;
-
-    yield* clientReady.pipe(
-      Effect.filterOrFail(
-        (ready) => ready,
-        () => new TerminalNotReady(),
-      ),
-      Effect.retry(runtime.readinessSchedule ?? READINESS_SCHEDULE),
-      Effect.mapError(
-        (cause) =>
-          new HerdrRepoOpenError({
-            message: "herdr-app did not become ready",
-            exitCode: 1,
-            cause,
-          }),
-      ),
-    );
-  }
-
-  // Headless background launch when noFocus is set and herdr-app isn't open.
-  if (options.noFocus && !appReachable && argv) {
+  // A server has no desktop to open herdr-app on, so without a reachable app
+  // the terminal starts in the background through hc.
+  if (!appReachable && argv) {
     const started = yield* hcRunBackground({
       cwd: directory,
       argv,
