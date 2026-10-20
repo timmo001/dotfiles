@@ -21,11 +21,6 @@ import { openHerdrRepo } from "./HerdrRepoOpen.js";
 import { ensurePrivateRepo } from "./SetupPrivateRepo.js";
 import { syncRootFirstParty } from "../lib/firstPartyPackages.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
-import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
-import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
-import { syncRootSmartd } from "../lib/smartd.js";
-import { syncRootLidSuspend } from "../lib/lidSuspend.js";
-import { syncRootAgentSystem } from "../lib/agentSystem.js";
 import { patchDrift, syncRootPatches } from "../lib/omarchyPatches.js";
 import { autoUpdate, hasPodman } from "../lib/podman.js";
 import {
@@ -145,7 +140,7 @@ const GROUP_INFO: Record<
   clean: {
     title: "Clean",
     description:
-      "Prune mise and remove old files from the folders in clean.yml",
+      "Prune mise, remove old files from the folders in clean.yml, and warn about full disks",
   },
 };
 
@@ -945,48 +940,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
             ? done("Installed the LAN-direct routing unit")
             : skip("LAN-direct routing unit already current"),
       );
-
-      const btrfsBalance = yield* syncRootBtrfsBalance();
-
-      actions.push(
-        btrfsBalance === null
-          ? warn("Could not install the weekly btrfs balance timer")
-          : btrfsBalance
-            ? done("Installed the weekly btrfs balance timer")
-            : skip("Weekly btrfs balance timer already current or not needed"),
-      );
-
-      const btrfsScrub = yield* syncRootBtrfsScrub();
-
-      actions.push(
-        btrfsScrub === null
-          ? warn("Could not install the monthly btrfs scrub timer")
-          : btrfsScrub
-            ? done("Installed the monthly btrfs scrub timer")
-            : skip("Monthly btrfs scrub timer already current or not needed"),
-      );
-
-      const smartd = yield* syncRootSmartd();
-
-      actions.push(
-        smartd === null
-          ? warn("Could not set up SMART monitoring")
-          : smartd
-            ? done("Set up SMART monitoring")
-            : skip("SMART monitoring already current or not installed"),
-      );
-
-      const lidSuspend = yield* syncRootLidSuspend();
-
-      actions.push(
-        lidSuspend === null
-          ? warn("Could not install the laptop lid-suspend setting")
-          : lidSuspend
-            ? done("Installed the laptop lid-suspend setting")
-            : skip("Laptop lid-suspend setting already current or not needed"),
-      );
-
-      actions.push(...(yield* syncRootAgentSystem()));
 
       actions.push(yield* systemUpdate);
     } else {
