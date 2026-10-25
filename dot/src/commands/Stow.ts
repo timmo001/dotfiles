@@ -9,7 +9,6 @@ import {
   installOpencodePluginDependencies,
 } from "../lib/opencodePlugins.js";
 import { syncSkills } from "../lib/externalSkills.js";
-import { applySyncthingConfig } from "../lib/syncthing.js";
 import { syncSystemBridgeProvider } from "../lib/systemBridgeProvider.js";
 import { enableServerUnits } from "../lib/serverUnits.js";
 import { applySecretFiles } from "../lib/secretFiles.js";
@@ -132,7 +131,6 @@ export const stow = (opts?: {
         actions.push(
           done(`Stowed ${plural(counts.private, "private package")}`),
         );
-        actions.push(...(yield* applySyncthingConfig));
         actions.push(...(yield* applySecretFiles));
       } else {
         yield* log.warn(
