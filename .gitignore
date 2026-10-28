@@ -10,7 +10,6 @@ __pycache__/
 /.mise/
 /.claude/settings.local.json
 /mise/.config/mise/mise.lock
-/plannotator/
 # Herdr app writes editor types into every mod folder.
 /herdr-app/.config/herdr-app/mods/*/jsconfig.json
 /herdr-app/.config/herdr-app/mods/*/*.d.ts
