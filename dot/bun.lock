@@ -9,7 +9,6 @@
         "@opencode/client": "2.6.4",
         "@timmo001/effect-gh": "1.0.2",
         "@timmo001/effect-ha-bridge": "1.11.0",
-        "@timmo001/effect-upnext": "2.3.0",
         "effect": "4.2.2",
         "fuse.js": "7.5.0",
         "semver": "7.8.6",
@@ -87,10 +86,6 @@
     "@timmo001/effect-ha": ["@timmo001/effect-ha@1.11.0", "", { "peerDependencies": { "effect": "^4.1.2" } }, "sha512-nfxqwbfqNbBDdU+7X2IWRBe3FH421tdh8gdR58Hyw1++sKkMl7kIHZtBCAAGZgZRIX2utsxYqrRPWtvi2dq2Rg=="],
 
     "@timmo001/effect-ha-bridge": ["@timmo001/effect-ha-bridge@1.11.0", "", { "dependencies": { "@effect/platform-node-shared": "4.1.7", "@timmo001/effect-ha": "1.11.0" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-HJrzOeSX1AUWmssihwNzXgew9o110z+MnjTvlZTtrXr2VIYgftSUREbGaMfqo4P/IuZvHG9x08klEjcbMIFbjw=="],
-
-    "@timmo001/effect-upnext": ["@timmo001/effect-upnext@2.3.0", "", { "dependencies": { "@effect/platform-node-shared": "4.1.2", "@timmo001/effect-upnext-shared": "2.3.0" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-AUiCtvTynVwqN51aOi09IWerB9/TUQFyI6pZ9w3YzxX2F0fC7snkol0nFg7H739WTwieyUxfHBEQZwZWkrMeIg=="],
-
-    "@timmo001/effect-upnext-shared": ["@timmo001/effect-upnext-shared@2.3.0", "", { "peerDependencies": { "effect": "^4.1.2" } }, "sha512-0qIuktHpffc/dGN4Ky9zOcN4ebPRMTbR5cY4O9I7b6aDeJk64PgemWYRBTcdAPk2PYR6u3/Lvnbz6lL3WPY5zA=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
