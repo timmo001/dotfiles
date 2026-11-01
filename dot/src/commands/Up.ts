@@ -28,7 +28,6 @@ import {
   done,
   logRepoChanges,
   logUpdateSummary,
-  notable,
   warn,
   withStage,
   type MiseToolChange,
