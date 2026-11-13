@@ -1,7 +1,9 @@
 /**
- * @file `dot up`: check everything, pick what to run, then run it in order:
- * dotfiles, mise tools, gh extensions, missing packages, the apt and release
- * package system update and compose up, then the distro branch update.
+ * @file `dot up`: check everything, pick from the groups with work, then run
+ * them in order, ending with the apt and release package system update,
+ * compose up and the distro branch update. A stage the check found no work
+ * for only runs when an earlier stage changed something it applies, such as
+ * stow after a dotfiles pull that brings new links.
  */
 
 import { Extension } from "@timmo001/effect-gh/cli";
@@ -101,12 +103,7 @@ const GROUP_INFO: Record<
   },
   plugins: {
     title: "Agent plugins",
-    description: "Update the Pi, Plannotator and OpenCode plugins",
-  },
-  "first-party": {
-    title: "First-party packages",
-    description:
-      "Upgrade the packages from the signed [timmo] repository without a password, and restart what still runs an old binary",
+    description: "Update the Pi and OpenCode plugins",
   },
   containers: {
     title: "Podman containers",
@@ -123,8 +120,8 @@ const GROUP_INFO: Record<
       "Sync agent instructions, and reload running agents when skills or plugins changed",
   },
   shell: {
-    title: "Shell",
-    description: "Refresh shell modules and start the doctor check",
+    title: "Doctor",
+    description: "Start the doctor check",
   },
   gh: {
     title: "gh extensions",
@@ -160,7 +157,6 @@ const isHerdrPinLine = (line: string) =>
 const groupWork = (
   groups: readonly PendingGroup[],
   repoPulls: readonly RepoPull[],
-  firstParty: readonly string[],
   containers: readonly string[],
 ) => {
   const byId = new Map(groups.map((group) => [group.id, group]));
@@ -185,7 +181,6 @@ const groupWork = (
     stow: dotfiles.filter(isStowLine),
     tools: lines("tools"),
     plugins: lines("plugins"),
-    "first-party": firstParty,
     containers,
     herdr: dotfiles.filter(isHerdrPinLine),
     agents: [],
@@ -201,8 +196,8 @@ const groupWork = (
  * Whether a stage the check found no work for still needs to run, because a
  * stage before it changed something it applies: a dotfiles pull can bring
  * stow links, mise config, Herdr pins and agent instructions; a mise upgrade
- * can move the Plannotator CLI its plugins follow; changed skills or plugins
- * need running agents reloaded; and the shell refreshes after any change.
+ * can move the runtimes its plugins follow; changed skills or plugins need
+ * running agents reloaded; and the doctor check starts after any change.
  * Stow, tools, plugins and Herdr are checked again before they run.
  */
 const followsOn = (
@@ -587,12 +582,11 @@ const CHECK_SOURCES: Partial<Record<UpGroup, readonly PendingGroup["id"][]>> = {
   stow: ["dotfiles"],
   tools: ["tools"],
   plugins: ["plugins"],
-  "first-party": ["packages"],
   containers: [],
   herdr: ["dotfiles"],
   gh: ["gh"],
   packages: ["packages"],
-  system: ["packages", "omarchy"],
+  system: ["packages", "releases"],
 };
 
 /**
@@ -622,12 +616,7 @@ const checkOverview = Effect.gen(function* () {
   const pulls = repoPulls(repos, status.dot.pending);
   const groups = pendingGroups(status);
 
-  const work = groupWork(
-    groups,
-    pulls,
-    status.packages.firstParty ?? [],
-    containers,
-  );
+  const work = groupWork(groups, pulls, containers);
 
   const failed = new Set(
     groups.filter((group) => group.unknown).map((group) => group.id),
@@ -690,8 +679,8 @@ export const upCheck = Effect.gen(function* () {
 }).pipe(Effect.withSpan("Up.check"));
 
 /**
- * Pick the groups to run, all with work ticked. gh extensions and compose
- * have no dry run, so they are always offered.
+ * Pick the groups to run from those with work, all ticked. Compose has no dry
+ * run, so it is always offered when a compose config exists.
  */
 const pickGroups = Effect.fn("Up.pick")(function* (
   work: Record<UpGroup, readonly string[]>,
@@ -704,9 +693,7 @@ const pickGroups = Effect.fn("Up.pick")(function* (
     .pipe(Effect.orElseSucceed(() => false));
 
   const offered: UpGroup[] = UP_GROUPS.filter((group) =>
-    group === "compose"
-      ? compose
-      : opts.force || group === "gh" || work[group].length > 0,
+    group === "compose" ? compose : opts.force || work[group].length > 0,
   );
 
   if (opts.yes) return { offered, picked: offered };
@@ -875,7 +862,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
   }
 
   const picked = new Set(groups);
-  const ran = new Set<UpGroup>();
   const updatedRepos: UpdatedRepo[] = [];
   const miseToolChanges: MiseToolChange[] = [];
   const actions: RecapEntry[] = [];
@@ -910,8 +896,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
         ? GROUP_INFO[group].description
         : `${GROUP_INFO[group].description}, to apply what changed`,
     );
-    ran.add(group);
-
     // Group this stage's recap entries under its title.
     const recapFrom = actions.length;
 
@@ -923,10 +907,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
       );
 
     if (isUpStage(group)) {
-      // The stage itself never asks for a password, so set up the unit it
-      // starts first, while there's a terminal to ask in.
-      if (group === "first-party") actions.push(yield* firstPartyRootSync);
-
       // Stages never prompt, so a spinner can hold the bottom line throughout.
       const result: UpStageResult = yield* log.withSpinner(
         GROUP_INFO[group].title,
@@ -936,9 +916,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
           refreshStatus: false,
         }),
       );
-
-      // The restarted binary carries on with the picked groups.
-      if (result === "restarted") return;
 
       updatedRepos.push(...result.updatedRepos);
       miseToolChanges.push(...result.miseTools);
@@ -970,6 +947,7 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
           ...[...changed].flatMap((next) => ["--changed", next]),
           ...(opts.yes ? ["--yes"] : []),
           ...(opts.reload === false ? ["--no-reload"] : []),
+          ...(opts.branch === false ? ["--no-branch"] : []),
           "--started-at",
           String(startedAt),
         ]);
@@ -996,17 +974,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
 
     stampRecap();
   }
-
-  const refreshExitCode = yield* executor.exitCode("dot", [
-    "updates",
-    "refresh",
-  ]);
-
-  actions.push(
-    refreshExitCode === 0
-      ? done("Refreshed the update status")
-      : warn(`Update status refresh failed (exit ${refreshExitCode})`),
-  );
 
   actions.push(yield* updateBranches(opts));
 
