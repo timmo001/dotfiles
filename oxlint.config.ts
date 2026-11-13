@@ -31,11 +31,6 @@ export default defineConfig({
   ],
   overrides: [
     {
-      // Herdr app mods keep strictNullChecks off in their generated jsconfig.json.
-      files: ["herdr-app/.config/herdr-app/mods/**/*.js"],
-      rules: { "typescript/no-useless-default-assignment": "off" },
-    },
-    {
       // Tear hosts set up and observe synchronously, outside any Effect runtime.
       files: ["dot/tests/tear/**/*.ts"],
       rules: { "timmo-effect/prefer-platform-services": "off" },
