@@ -15,7 +15,6 @@ import { jobsNamespace } from "./lib/cli-tools/jobs";
 import { denialMessage } from "./lib/cli-tools/denial-message";
 import { mayWrapCommand, type Steer, wrapperVerdict } from "./lib/cli-tools/env-permission";
 import { miseNamespace } from "./lib/cli-tools/mise";
-import { notesNamespace } from "./lib/cli-tools/notes";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
 import {
   aubeNamespace,
@@ -40,7 +39,14 @@ import {
   runCliOutput,
   strictToolInput,
 } from "./lib/cli-tools/tool";
-import { triageNamespace } from "./lib/cli-tools/triage";
+
+/** A tool result's content with a note for the agent added at the end. */
+const withNote = (content: Tool.Result["content"], note: string) =>
+  Array.isArray(content)
+    ? [...content, { type: "text" as const, text: note }]
+    : Schema.is(Schema.String)(content)
+      ? `${content}\n\n${note}`
+      : note;
 
 /** CLIs, besides dot, whose Code Mode tools come from their own `agent tools --json`. */
 const manifestCommands = [
@@ -86,8 +92,6 @@ export default Plugin.define({
           tools: Result.isSuccess(dotTools) ? dotTools.success.tools : [],
         },
         ...manifestNamespaces.map((entry) => entry.namespace),
-        haBridgeNamespace,
-        systemBridgeNamespace,
         systemdNamespace,
         pitchforkNamespace,
         miseNamespace,
@@ -98,7 +102,6 @@ export default Plugin.define({
         yarnNamespace,
         gitNamespace,
         opencode2Namespace,
-        skillMaintenanceNamespace,
       ];
 
       const namespaces: readonly Namespace[] = [
