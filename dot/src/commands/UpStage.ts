@@ -1,14 +1,12 @@
 /**
  * @file The stages of `dot up`, each runnable on its own as `dot up <stage>`:
- * dotfiles, skills, repos, stow, tools, plugins, first-party, containers,
- * herdr, agents, shell, gh, packages, system, clean, disk and health. A
+ * dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents
+ * and shell. A
  * stage never prompts or opens Herdr, so a background runner such as Upkeep can
  * call it, and with `--json` it prints one result saying what changed.
  */
-import { Extension } from "@timmo001/effect-gh/cli";
-import { Clock, Duration, Effect, FileSystem, Result, Schema } from "effect";
-import { release } from "os";
-import { basename, join } from "path";
+import { Clock, Effect } from "effect";
+import { basename } from "path";
 import { DotDiff } from "../git/services/DotDiff.js";
 import { syncNotesRemotes } from "../git/notesRemote.js";
 import { mcpSync } from "../mcp/commands/McpSync.js";
@@ -16,28 +14,9 @@ import {
   reloadAgents,
   updateGlobalOpencodePlugins,
   updatePiExtensions,
-  updatePlannotatorPlugins,
 } from "../lib/agentRuntime.js";
 import { syncSkills } from "../lib/externalSkills.js";
-import { checkDisks } from "../lib/diskCheck.js";
-import {
-  syncRootFirstParty,
-  upgradeFirstParty,
-} from "../lib/firstPartyPackages.js";
-import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
-import { syncRootLanDirect } from "../lib/lanDirect.js";
-import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
-import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
-import { syncRootSmartd } from "../lib/smartd.js";
-import { installMissingArchPackages } from "../lib/packageSetup.js";
-import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
-import {
-  CONFIG_DIR,
-  DATA_DIR,
-  displayPath,
-  expandHomePath,
-} from "../lib/paths.js";
 import { ensureInitCompleteMarker } from "../lib/initState.js";
 import { printJson } from "../lib/jsonStdout.js";
 import {
@@ -80,19 +59,16 @@ import type {
 } from "../lib/updateSummary.js";
 import type { DiffRepo } from "../types.js";
 import { agentsSync } from "./AgentsSync.js";
-import { healthStage } from "./HealthStage.js";
 import { syncHcMachines, syncHerdrKnownHosts } from "./SetupHerdrMachines.js";
-import { ensurePrivateRepo } from "./SetupPrivateRepo.js";
 import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { stow as runStow } from "./Stow.js";
 import {
-  haltOnLegacyHyprRepo,
   notifyUpdated,
-  refreshShellModules,
   refreshTools,
   reportPendingUpdates,
   runRepoPostUpdate,
   safePull,
+  startDoctorCheck,
   updatePinnedSubmodules,
   updateRepositories,
   type UpStage,
@@ -141,19 +117,10 @@ export interface UpStageOptions {
   readonly reload?: boolean;
   /** Whether the shell stage refreshes the update status; `dot up` does a full one after. */
   readonly refreshStatus?: boolean;
-  /**
-   * Whether nobody is there to answer a prompt, as under `--json` or without a
-   * terminal. The packages stage then skips without passwordless sudo.
-   */
-  readonly unattended?: boolean;
 }
 
 const changedBy = (actions: readonly RecapEntry[]) =>
   actions.some((entry) => entry.notable === true);
-
-class StageError extends Schema.TaggedError<StageError>()("StageError", {
-  message: Schema.String,
-}) {}
 
 /**
  * Pull both dotfiles and their pinned submodules, rebuilding dot when its
@@ -375,28 +342,12 @@ const reposStage = (paths: readonly string[]) =>
 
 /** Generate completions and sync MCP config, skills and stow links. */
 const stowStage = Effect.gen(function* () {
-  const config = yield* Config;
-
-  if (yield* haltOnLegacyHyprRepo(config))
-    return yield* new StageError({
-      message: "The legacy omarchy-hypr clone needs migrating first",
-    });
-
   yield* mcpSync;
   yield* syncNotesRemotes;
   const result = yield* runStow();
 
-  const actions = [
-    done("Synced MCP config"),
-    ...result.actions,
-    yield* syncSshAuthorizedKeys,
-  ];
-
-  if (result.shellChanged)
-    actions.push(notable("Omarchy shell applied its changes live"));
-
   return {
-    actions,
+    actions: [done("Synced MCP config"), ...result.actions],
     skillsChanged: changedBy(result.actions),
   } satisfies StageOutcome;
 });
@@ -408,12 +359,11 @@ const toolsStage = Effect.gen(function* () {
 });
 
 /**
- * Update the Pi, Plannotator and global OpenCode plugins.
+ * Update the Pi and global OpenCode plugins.
  */
 const pluginsStage = Effect.gen(function* () {
   const actions = [
     yield* updatePiExtensions,
-    yield* updatePlannotatorPlugins,
     yield* updateGlobalOpencodePlugins,
   ];
 
@@ -421,14 +371,6 @@ const pluginsStage = Effect.gen(function* () {
     actions,
     pluginsChanged: changedBy(actions),
   } satisfies StageOutcome;
-});
-
-/**
- * Upgrade the packages installed from [timmo] without a password, then
- * restart what's still running a replaced binary.
- */
-const firstPartyStage = Effect.gen(function* () {
-  return { actions: yield* upgradeFirstParty } satisfies StageOutcome;
 });
 
 /**
@@ -490,333 +432,6 @@ const containersStage = Effect.gen(function* () {
   } satisfies StageOutcome;
 });
 
-/**
- * Install the missing gh extensions and upgrade the rest. A dry run says
- * which will move, and the upgrade's own output is captured, so with
- * `--json` stdout stays the result alone.
- */
-const ghStage = Effect.gen(function* () {
-  yield* installGhExtensionsUnattended;
-
-  const pending = yield* Extension.checkUpgrades({ timeout: null }).pipe(
-    Effect.orElseSucceed(() => []),
-  );
-
-  const failure = yield* Extension.upgradeAll({ timeout: null }).pipe(
-    Effect.as(null),
-    Effect.catchTag("GhCommandError", (error) => Effect.succeed(error)),
-  );
-
-  const failed =
-    failure === null
-      ? []
-      : Extension.parseUpgrades(failure.stdout).filter(
-          (extension) => extension.status === "failed",
-        );
-
-  const actions: RecapEntry[] = [
-    ...pending.flatMap((extension) =>
-      extension.status === "upgraded" &&
-      !failed.some((other) => other.name === extension.name)
-        ? [
-            notable(
-              `Upgraded gh ${extension.name} from ${extension.from} to ${extension.to}`,
-            ),
-          ]
-        : [],
-    ),
-    ...failed.map((extension) =>
-      warn(`Could not upgrade gh ${extension.name}: ${extension.reason}`),
-    ),
-  ];
-
-  if (actions.length === 0)
-    actions.push(skip("gh extensions already up to date"));
-
-  return {
-    actions,
-    ...(failure !== null && {
-      error: `gh extension upgrade exited ${failure.exitCode}`,
-    }),
-  } satisfies StageOutcome;
-});
-
-/**
- * Install the packages from the public and private lists that aren't
- * installed: public ones through omarchy-pkg-aur-add (yay --noconfirm), private
- * ones through pacman --noconfirm. Unattended,
- * without passwordless sudo, it skips rather than open a password or polkit
- * prompt nobody can answer, and with it every elevated step runs as `sudo -n`.
- */
-const packagesStage = (unattended: boolean) =>
-  Effect.gen(function* () {
-    if (unattended) {
-      const executor = yield* CommandExecutor;
-
-      if ((yield* executor.exitCode("sudo", ["-n", "true"])) !== 0)
-        return {
-          actions: [
-            skip(
-              "sudo needs a password here, so packages can't install unattended, run dot up packages by hand",
-            ),
-          ],
-        } satisfies StageOutcome;
-
-      requireUnattendedElevation();
-    }
-
-    const installed = [
-      ...(yield* installMissingArchPackages({ scope: "public" })),
-    ];
-
-    yield* ensurePrivateRepo;
-    installed.push(
-      ...(yield* installMissingArchPackages({ scope: "private" })),
-    );
-
-    return {
-      actions: [
-        installed.length > 0
-          ? notable(`Installed ${installed.join(", ")}`)
-          : skip("Every listed package is installed"),
-      ],
-    } satisfies StageOutcome;
-  });
-
-/** A root sync's outcome as a recap entry. */
-const rootSyncEntry = (synced: boolean | null, label: string) =>
-  synced === null
-    ? warn(`Could not install ${label}`)
-    : synced
-      ? done(`Installed ${label}`)
-      : skip(
-          `${label.charAt(0).toUpperCase()}${label.slice(1)} already current`,
-        );
-
-/**
- * The System group, headless: upgrade every package with
- * `pacman -Syu --noconfirm`, after the first-party and LAN-direct units.
- * Everything goes through `sudo -n`. An Omarchy machine updates through
- * `omarchy update`, which snapshots, runs migrations and can restart the
- * session and prompt, and a machine without passwordless sudo can't ask, so
- * the stage skips on either, leaving it to `dot up`'s System group.
- */
-const systemStage = Effect.gen(function* () {
-  const config = yield* Config;
-  const fs = yield* FileSystem.FileSystem;
-  const executor = yield* CommandExecutor;
-  const log = yield* OutputLog;
-
-  if (config.omarchy.enabled)
-    return {
-      actions: [
-        skip(
-          "Omarchy updates through omarchy update, which can't run unattended, run dot up and tick System by hand",
-        ),
-      ],
-    } satisfies StageOutcome;
-
-  if ((yield* executor.exitCode("sudo", ["-n", "true"])) !== 0)
-    return {
-      actions: [
-        skip(
-          "sudo needs a password here, so the system can't upgrade unattended, run dot up and tick System by hand",
-        ),
-      ],
-    } satisfies StageOutcome;
-
-  requireUnattendedElevation();
-
-  const actions: RecapEntry[] = [];
-
-  actions.push(
-    rootSyncEntry(yield* syncRootFirstParty(), "the first-party upgrade unit"),
-    rootSyncEntry(yield* syncRootLanDirect(), "the LAN-direct routing unit"),
-    rootSyncEntry(
-      yield* syncRootBtrfsBalance(),
-      "the weekly btrfs balance timer",
-    ),
-    rootSyncEntry(yield* syncRootBtrfsScrub(), "the monthly btrfs scrub timer"),
-    rootSyncEntry(yield* syncRootSmartd(), "SMART monitoring"),
-  );
-
-  yield* ensurePrivateRepo;
-
-  const run = yield* executor
-    .run("sudo", ["-n", "pacman", "-Syu", "--noconfirm"], {
-      mergeStderr: true,
-    })
-    .pipe(Effect.result);
-
-  const output = Result.isSuccess(run)
-    ? run.success
-    : (run.failure.stdout ?? run.failure.stderr ?? "");
-
-  for (const line of output.trimEnd().split("\n"))
-    if (line) yield* log.info(line);
-
-  if (Result.isFailure(run))
-    return {
-      actions: [...actions, warn("System upgrade failed")],
-      error: `pacman -Syu exited ${run.failure.exitCode}`,
-    } satisfies StageOutcome;
-
-  const upgraded = Number(/^Packages \((\d+)\)/m.exec(output)?.[1] ?? 0);
-
-  actions.push(
-    upgraded > 0
-      ? notable(`Upgraded ${plural(upgraded, "package")}`)
-      : skip("System packages already up to date"),
-  );
-
-  // A kernel upgrade removes the running kernel's modules, so new hardware
-  // and some services fail until a reboot.
-  if (!(yield* fs.exists(join("/usr/lib/modules", release(), "kernel"))))
-    actions.push(warn("A reboot is required for the new kernel"));
-
-  return { actions } satisfies StageOutcome;
-});
-
-/** Optional extra folders for `dot up clean`, with how old their files must be. */
-const CLEAN_CONFIG = join(CONFIG_DIR, "dot", "clean.yml");
-
-const CleanConfig = Schema.Struct({
-  folders: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({
-        path: Schema.String,
-        olderThan: Schema.DurationFromString,
-      }),
-    ),
-  ),
-});
-
-const readCleanConfig = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-
-  if (!(yield* fs.exists(CLEAN_CONFIG))) return [];
-
-  const config = yield* fs.readFileString(CLEAN_CONFIG).pipe(
-    Effect.flatMap((text) => Effect.try(() => Bun.YAML.parse(text))),
-    Effect.flatMap((parsed) =>
-      Schema.decodeUnknownEffect(CleanConfig)(parsed, {
-        onExcessProperty: "error",
-      }),
-    ),
-    Effect.mapError(
-      (error) =>
-        new StageError({ message: `${CLEAN_CONFIG}: ${String(error)}` }),
-    ),
-  );
-
-  return config.folders ?? [];
-}).pipe(Effect.withSpan("UpStage.readCleanConfig"));
-
-const formatBytes = (bytes: number) => {
-  const units = ["B", "kB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit++;
-  }
-
-  return `${unit > 0 && value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
-};
-
-/**
- * Free space without sudo: prune mise and remove old files from the folders in
- * `~/.config/dot/clean.yml`, leaving the folders.
- */
-const cleanStage = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
-  const actions: RecapEntry[] = [];
-  let freed = 0;
-
-  const miseData = join(DATA_DIR, "mise");
-
-  const directoryBytes = executor.run("du", ["-sb", miseData]).pipe(
-    Effect.map((output) => Number(output.split("\t")[0]) || 0),
-    Effect.orElseSucceed(() => 0),
-  );
-
-  const miseBefore = yield* directoryBytes;
-  const pruned = yield* executor.exitCode("mise", ["prune", "--yes"]);
-  const miseFreed = Math.max(0, miseBefore - (yield* directoryBytes));
-
-  freed += miseFreed;
-
-  actions.push(
-    pruned !== 0
-      ? warn(`mise prune exited ${pruned}`)
-      : miseFreed > 0
-        ? done(`Pruned old mise versions (${formatBytes(miseFreed)})`)
-        : skip("No mise versions to prune"),
-  );
-
-  // Never the whole of ~/.cache: it holds agent worktrees and scratch, and
-  // pnpm's hard links keep their store's old times, so age alone isn't safe.
-  const targets = yield* readCleanConfig;
-
-  for (const target of targets) {
-    const path = expandHomePath(target.path);
-    const minutes = Math.floor(Duration.toMillis(target.olderThan) / 60_000);
-
-    // -type f leaves the folders, -xdev stays on one disk, and without -L
-    // symlinks aren't followed. A permission error still reports what went.
-    const output = yield* executor
-      .run("find", [
-        path,
-        "-xdev",
-        "-type",
-        "f",
-        "-mmin",
-        `+${minutes}`,
-        "-printf",
-        "%s\\n",
-        "-delete",
-      ])
-      .pipe(
-        Effect.catchTag("CommandError", (error) =>
-          Effect.succeed(error.stdout ?? ""),
-        ),
-      );
-
-    const sizes = output
-      .split("\n")
-      .filter(Boolean)
-      .map((size) => Number(size) || 0);
-
-    const bytes = sizes.reduce((total, size) => total + size, 0);
-
-    freed += bytes;
-
-    actions.push(
-      sizes.length > 0
-        ? done(
-            `Removed ${plural(sizes.length, "file")} older than ${Duration.format(target.olderThan)} from ${displayPath(path)} (${formatBytes(bytes)})`,
-          )
-        : skip(
-            `No files older than ${Duration.format(target.olderThan)} in ${displayPath(path)}`,
-          ),
-    );
-  }
-
-  actions.push(
-    freed > 0
-      ? notable(`Freed ${formatBytes(freed)}`)
-      : skip("Nothing to clean"),
-  );
-
-  return { actions } satisfies StageOutcome;
-});
-
-/** Rate every disk against this machine's limits. */
-const diskStage = Effect.gen(function* () {
-  return { actions: yield* checkDisks } satisfies StageOutcome;
-});
-
 /** Sync SSH keys and saved `hc` machines. */
 const herdrStage = Effect.gen(function* () {
   return {
@@ -846,7 +461,7 @@ const agentsStage = (reload: boolean) =>
 const shellStage = (refreshStatus: boolean) =>
   Effect.gen(function* () {
     const executor = yield* CommandExecutor;
-    const refreshed = yield* refreshShellModules;
+    const refreshed = yield* startDoctorCheck;
 
     if (!refreshStatus) return { actions: [refreshed] } satisfies StageOutcome;
 
@@ -881,8 +496,6 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
         return yield* toolsStage;
       case "plugins":
         return yield* pluginsStage;
-      case "first-party":
-        return yield* firstPartyStage;
       case "containers":
         return yield* containersStage;
       case "herdr":
@@ -891,18 +504,6 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
         return yield* agentsStage(opts.reload ?? true);
       case "shell":
         return yield* shellStage(opts.refreshStatus ?? true);
-      case "gh":
-        return yield* ghStage;
-      case "packages":
-        return yield* packagesStage(opts.unattended ?? false);
-      case "system":
-        return yield* systemStage;
-      case "clean":
-        return yield* cleanStage;
-      case "disk":
-        return yield* diskStage;
-      case "health":
-        return yield* healthStage;
     }
   });
 
@@ -958,10 +559,6 @@ export const upStage = Effect.fn("UpStage.command")(function* (
   const result = yield* runUpStage(stage, {
     ...opts,
     refreshStatus: opts.json,
-    unattended:
-      opts.json ||
-      process.stdin.isTTY !== true ||
-      process.stdout.isTTY !== true,
   });
 
   if (result.failed) process.exitCode = 1;
