@@ -902,7 +902,7 @@ _dot_with_mcp_bearers() {
   local github_token bin
   bin="$(whence -p "$1")" || return $?
   shift
-  github_token="$(gh auth token 2>/dev/null)" || return $?
+  github_token="$(gh auth token)" || return $?
   env DOT_GH_MCP_BEARER="$github_token" "$bin" "$@"
 }
 
