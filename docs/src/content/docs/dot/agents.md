@@ -46,7 +46,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `pr_reviews` | `dot pr reviews` | Read | Read-only |
 | `pr_list` | `dot pr list` | Read | Read-only |
 | `agent_lint` | `dot agent lint` | Read | Read-only |
-| `link_git` | `dot link git` | Read | Read-only |
 | `herdr_context` | `dot herdr context` | Read | Read-only |
 | `herdr_agents` | `dot herdr agents` | Read | Read-only |
 | `git_issues` | `dot git issues` | Read | Read-only |
@@ -66,9 +65,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `git_shepherd` | `dot git shepherd` | Write | Tool |
 | `agent_oxlint` | `dot agent oxlint` | Read | Read-only |
 | `herdr_repo_open` | `dot herdr repo open` | Write | Tool |
-| `omarchy_plugin_add` | `dot omarchy plugin add` | Write | Tool |
-| `omarchy_plugin_update` | `dot omarchy plugin update --yes` | Write | Tool |
-| `omarchy_plugin_remove` | `dot omarchy plugin remove --yes --no-commit-offer` | Write, always asks | Destructive |
 | `services_schedule_check` | `dot services schedule check` | Read | Read-only |
 | `homeassistant_status` | `dot homeassistant status` | Read | Read-only |
 | `homeassistant_logs` | `dot homeassistant logs` | Read | Read-only |
@@ -100,6 +96,3 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `reload` | `dot reload` | Write | Tool |
 | `skills_consumers_add` | `dot skills consumers add` | Write | Tool |
 | `skills_consumers_remove` | `dot skills consumers remove` | Write, always asks | Destructive |
-| `omarchy_shell_config` | `dot omarchy shell config` | Write | Tool |
-| `git_notifications_dismiss_dependencies` | `dot git notifications dismiss dependencies` | Write | Tool |
-| `git_notifications_dismiss_remaining` | `dot git notifications dismiss remaining` | Write, always asks | Destructive |
