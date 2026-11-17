@@ -109,9 +109,7 @@
     "alt-x y": { "command": "terminal.open", "args": { "argv": ["yazi"], "place": "right" } },
     "alt-x shift-y": { "command": "terminal.open", "args": { "argv": ["yazi"], "place": "tab", "name": "yazi" } },
     "alt-x s": "mod.open:dot-repos",
-    "alt-x shift-m": "mod.open:dot-tasks",
-    "alt-x shift-v": "mod.open:dot-plannotator",
-    "alt-x shift-a": "mod.open:dot-plannotator"
+    "alt-x shift-m": "mod.open:dot-tasks"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",

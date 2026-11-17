@@ -82,13 +82,6 @@ minimum_release_age = "0s"
 version = "latest"
 minimum_release_age = "0s"
 
-# Plannotator itself is installed via https://plannotator.ai/install.sh into
-# ~/.local/bin/plannotator so its built-in self-updater works. plannotator-tui
-# is a separate repository and stays managed by mise.
-[tools."github:plannotator/plannotator-tui"]
-version = "latest"
-minimum_release_age = "0s"
-
 [tools."github:Vysp3r/ProtonPlus"]
 version = "latest"
 asset_pattern = "ProtonPlus-*-anylinux-x86_64.AppImage"
