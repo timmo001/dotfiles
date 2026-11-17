@@ -40,5 +40,6 @@
 --ignore=^/btrfs-scrub
 --ignore=^/smartd
 --ignore=^/lid-suspend
+--ignore=^/station
 --ignore=^/avahi
 --ignore=^/agent-system
