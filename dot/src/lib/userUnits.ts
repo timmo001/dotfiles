@@ -40,6 +40,8 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   // Empties /tmp/opencode of scratch older than 2 days, per the stowed
   // user-tmpfiles.d rule.
   { unit: "systemd-tmpfiles-clean.timer" },
+  // Station's always-on System Bridge, stowed over the package's session unit.
+  { unit: "system-bridge.service" },
 ];
 
 /**
