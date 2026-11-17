@@ -23,6 +23,7 @@ moonlight-qt
 openssh
 pacman-contrib
 pkgconf
+plasma-keyboard
 repo-notes-git
 smem
 starship
