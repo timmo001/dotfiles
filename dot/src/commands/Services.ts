@@ -16,6 +16,7 @@ import { DaemonClient, tryDaemon } from "../daemon/Client.js";
 import type { ServicesReport } from "../daemon/Rpcs.js";
 import { formatCause } from "../lib/schema.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
+import { notify } from "../lib/notify.js";
 import { Config } from "../services/Config.js";
 import {
   managedGitRepoForGitHub,
@@ -2551,43 +2552,24 @@ export const servicesNotify = Effect.fn("Services.notify")(function* (
   yield* sendFailureNotification(status);
 });
 
-/**
- * Raise the desktop notification for an item that has failed, logging it at
- * error priority too, so Triage keeps it.
- */
+/** Notify that an item has failed, through Station's journal and notify-send. */
 const sendFailureNotification = Effect.fn("Services.sendFailureNotification")(
   function* (status: ServiceStatus) {
-    const executor = yield* CommandExecutor;
     const lastFailure = status.runs.find((run) => run.result === "failed");
 
-    const body = [status.summary, lastFailure?.summary ?? lastFailure?.detail]
-      .filter(Boolean)
-      .join(" · ");
-
-    yield* executor.exitCode("logger", [
-      "-t",
-      "dot",
-      "-p",
-      "user.err",
-      "--",
-      `${status.label} failed: ${body.replace(/\s+/g, " ")}`,
-    ]);
-
-    yield* executor.run("omarchy", [
-      "notification",
-      "send",
-      "--app-name",
-      "dot services",
-      "-g",
-      "󰀦",
-      "-u",
-      "critical",
+    yield* notify(
       `${status.label} failed`,
-      body,
-      // A check has no journal for the logs tab to follow.
-      ...(status.kind === "check"
-        ? []
-        : ["--exec", "dot", "services", "logs", status.unit]),
-    ]);
+      [
+        status.summary,
+        lastFailure?.summary ?? lastFailure?.detail,
+        // A check has no journal for dot services logs to follow.
+        status.kind === "check"
+          ? `dot services act ${status.id} logs`
+          : `dot services logs ${status.unit}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      "critical",
+    );
   },
 );
