@@ -38,4 +38,5 @@
 --ignore=^/lan-direct
 --ignore=^/btrfs-balance
 --ignore=^/lid-suspend
+--ignore=^/station
 --ignore=^/avahi
