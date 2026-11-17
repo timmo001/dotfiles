@@ -34,6 +34,8 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   // Starts OpenCode's service at login, which Upkeep's worker on this machine
   // carries to the server.
   { unit: "opencode-service.service" },
+  // Station's always-on System Bridge, stowed over the package's session unit.
+  { unit: "system-bridge.service" },
 ];
 
 /**
