@@ -20,7 +20,6 @@ import { SKILLS_CHECKOUT } from "../lib/skillsMaintenance.js";
 import { formatCause } from "../lib/schema.js";
 import { installGhExtensions } from "../lib/ghExtensions.js";
 import { openHerdrRepo } from "./HerdrRepoOpen.js";
-import { branchUpdate } from "./BranchUpdate.js";
 import { COMPOSE_CONFIG, composeUp } from "./Compose.js";
 import { installMissingPackages } from "../lib/packageSetup.js";
 import { autoUpdate, hasPodman } from "../lib/podman.js";
@@ -43,7 +42,6 @@ import {
   logRepoChanges,
   logUpdateSummary,
   notable,
-  skip,
   warn,
   withStage,
   type MiseToolChange,
@@ -531,7 +529,6 @@ const handOffToHerdr = Effect.fn("Up.handOffToHerdr")(function* (
     ...(opts.yes ? ["--yes"] : []),
     ...(opts.selfUpdate === false ? ["--no-self-update"] : []),
     ...(opts.reload === false ? ["--no-reload"] : []),
-    ...(opts.branch === false ? ["--no-branch"] : []),
   ].join(" ");
 
   const opened = yield* openHerdrRepo({
@@ -799,12 +796,6 @@ const installPackages = Effect.gen(function* () {
   );
 }).pipe(Effect.withSpan("Up.packages"));
 
-/** Hand behind distro branches to a rebase agent, unless --no-branch. */
-const updateBranches = (opts: UpOptions) =>
-  opts.branch === false
-    ? Effect.succeed(skip("Branch update skipped (--no-branch)"))
-    : branchUpdate;
-
 /**
  * Run `dot up`. A fresh run checks everything and asks which groups to run;
  * a run restarted by the dotfiles self-update carries its groups instead.
@@ -830,11 +821,7 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
 
     pulls = overview.pulls;
 
-    if (!opts.force && !overview.hasWork) {
-      yield* updateBranches(opts);
-
-      return;
-    }
+    if (!opts.force && !overview.hasWork) return;
 
     // Only work that needs prompts answered opens a Herdr tab.
     if (!interactive()) return yield* handOffToHerdr(opts);
@@ -939,7 +926,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
           ...[...changed].flatMap((next) => ["--changed", next]),
           ...(opts.yes ? ["--yes"] : []),
           ...(opts.reload === false ? ["--no-reload"] : []),
-          ...(opts.branch === false ? ["--no-branch"] : []),
           "--started-at",
           String(startedAt),
         ]);
@@ -966,8 +952,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
 
     stampRecap();
   }
-
-  actions.push(yield* updateBranches(opts));
 
   yield* logUpdateSummary(updatedRepos, miseToolChanges, actions, startedAt);
   yield* reportPendingUpdates;
