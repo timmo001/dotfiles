@@ -40,6 +40,7 @@ sysbench
 sysstat
 syncthing
 system-bridge-git
+tailscale
 yay
 zsh
 zsh-autosuggestions
