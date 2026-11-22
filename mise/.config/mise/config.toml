@@ -59,6 +59,12 @@ uv = "latest"
 version = "2.2.3"
 allow_builds = ["@opencode/cli"]
 
+# The NAS's Upkeep worker. No release age: a worker older than the server gets
+# no runs, so its self-update has to take a release straight away.
+[tools."github:timmo001/upkeep"]
+version = "latest"
+minimum_release_age = "0s"
+
 # The Herdr app's core (hc), for desktop clients that add this machine. Released
 # only on releases.herdr.dev, whose manifest has no dates; the desktop installs it with herdr-app.
 [tools."http:herdr-core"]
