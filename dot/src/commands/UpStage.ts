@@ -38,6 +38,7 @@ import {
   displayPath,
   expandHomePath,
 } from "../lib/paths.js";
+import { syncStationSystem } from "../lib/stationSystem.js";
 import { ensureInitCompleteMarker } from "../lib/initState.js";
 import { printJson } from "../lib/jsonStdout.js";
 import {
@@ -627,7 +628,7 @@ const systemStage = Effect.gen(function* () {
 
   requireUnattendedElevation();
 
-  const actions: RecapEntry[] = [];
+  const actions: RecapEntry[] = [...(yield* syncStationSystem)];
 
   actions.push(
     rootSyncEntry(yield* syncRootFirstParty(), "the first-party upgrade unit"),
