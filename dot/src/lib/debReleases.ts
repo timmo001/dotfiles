@@ -1,4 +1,5 @@
 import { Release } from "@timmo001/effect-gh";
+import { Release as ReleaseCli } from "@timmo001/effect-gh/cli";
 import { Console, Effect, FileSystem, Schema } from "effect";
 import { join } from "path";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -102,7 +103,7 @@ export const updateDebReleases = Effect.gen(function* () {
       prefix: "dot-deb-release-",
     });
 
-    yield* Release.download({
+    yield* ReleaseCli.download({
       repo: entry.repository,
       tag: release.tagName,
       patterns: [asset.name],
