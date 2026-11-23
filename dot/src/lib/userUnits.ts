@@ -42,6 +42,8 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   { unit: "systemd-tmpfiles-clean.timer" },
   // Station's always-on System Bridge, stowed over the package's session unit.
   { unit: "system-bridge.service" },
+  // Starts Station's OpenCode server at boot, for Home Assistant's Assist.
+  { unit: "opencode-service.service" },
 ];
 
 /**
