@@ -54,6 +54,11 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `overlay_view` | `dot overlay view` | Write | Tool |
 | `overlay_place` | `dot overlay place` | Write | Tool |
 | `overlay_close` | `dot overlay close` | Write | Tool |
+| `agent_browser_status` | `dot agent browser status` | Read | Read-only |
+| `agent_browser_on` | `dot agent browser on` | Write | Tool |
+| `agent_browser_off` | `dot agent browser off` | Write | Tool |
+| `agent_browser_shot` | `dot agent browser shot` | Read | Read-only |
+| `agent_browser_record` | `dot agent browser record` | Read | Read-only |
 | `link_git` | `dot link git` | Read | Read-only |
 | `herdr_context` | `dot herdr context` | Read | Read-only |
 | `herdr_agents` | `dot herdr agents` | Read | Read-only |

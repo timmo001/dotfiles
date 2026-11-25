@@ -77,6 +77,11 @@ const AGENT_TOOLS = {
   "overlay place": { access: "write" },
   // Agents close only what they opened, so they name the window
   "overlay close": { access: "write", required: ["window"] },
+  "agent browser status": { access: "read" },
+  "agent browser on": { access: "write" },
+  "agent browser off": { access: "write" },
+  "agent browser shot": { access: "read" },
+  "agent browser record": { access: "read", timeout: "12 minutes" },
   "link git": { access: "read" },
   "herdr context": { access: "read", omit: ["watch"] },
   "herdr agents": { access: "read" },
