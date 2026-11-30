@@ -147,6 +147,7 @@ import {
   sessionSend,
   sessionTake,
 } from "../commands/SessionQueue.js";
+import { sessionWatch } from "../commands/SessionWatch.js";
 import { repos, searchRepos } from "../commands/Repos.js";
 import { up, upCheck } from "../commands/Up.js";
 import { upStage } from "../commands/UpStage.js";
@@ -2242,6 +2243,40 @@ const sessionCommand = describe(
         {
           description:
             "Read-only OpenCode 2 session inspection through the configured launcher. Without a session ID it reads the current session: $OPENCODE_SESSION_ID, which OpenCode sets for its shell and Code Mode tools, else the OpenCode session Herdr reports for this pane. It never guesses from the focused pane or working directory. Reports the selected model and variant, supported variants, model limits, latest completed assistant token measurement, its age, the latest completed compaction, and separately labelled cumulative usage and cost. Context tokens include non-cached input, cache reads and writes, output and reasoning, matching OpenCode's display. Input usage includes non-cached and cached input. Pressure uses whichever percentage is higher: context-window usage or input-limit usage. Current usage is unknown after compaction without a new measurement, after a model/variant switch, or with a staged revert. Later tool results and messages are not counted. Looks back through at most 20 messages per type and marks incomplete lookups. --warn-at defaults to 70 percent: a workflow heuristic, not a proven cognitive degradation threshold. The command does not change models, compact or open sessions.",
+        },
+      ),
+      describe(
+        Command.make(
+          "watch",
+          {
+            sessionId: Argument.String("session-id").pipe(
+              Argument.withDescription("OpenCode 2 session ID to show"),
+            ),
+            closeAfter: Flag.Finite("close-after").pipe(
+              Flag.withDefault(5),
+              Flag.filter(
+                (value) => value > 0,
+                () => "Minutes must be greater than 0",
+              ),
+              Flag.withDescription(
+                "Minutes to wait for a key once the session is idle before exiting (default: 5)",
+              ),
+            ),
+          },
+          (options) =>
+            sessionWatch({
+              sessionId: options.sessionId,
+              closeAfter: Duration.minutes(options.closeAfter),
+            }),
+        ),
+        "Show an OpenCode 2 session live and read-only",
+        [
+          "dot session watch ses_example",
+          "dot session watch ses_example --close-after 1",
+        ],
+        {
+          description:
+            "Follows a session through the OpenCode service and prints its prompt, thinking, one line per tool call and each reply as rendered markdown, in the style of OpenCode's log view. It never sends input, so it is safe in a side pane. Once the session is idle it prints how to reopen it with opencode2 --session, then exits on any key or after --close-after minutes; if the session starts working again meanwhile, it carries on showing it. The subagent viewer plugin opens it in a narrow Herdr pane for each subagent.",
         },
       ),
       describe(

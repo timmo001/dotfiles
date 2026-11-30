@@ -2231,6 +2231,36 @@ dot session status ses_example --json
 dot session status ses_example --warn-at 80
 ```
 
+### `dot session watch`
+
+Show an OpenCode 2 session live and read-only
+
+```text
+dot session watch [flags] <session-id>
+```
+
+Follows a session through the OpenCode service and prints its prompt, thinking, one line per tool call and each reply as rendered markdown, in the style of OpenCode's log view. It never sends input, so it is safe in a side pane. Once the session is idle it prints how to reopen it with opencode2 --session, then exits on any key or after --close-after minutes; if the session starts working again meanwhile, it carries on showing it. The subagent viewer plugin opens it in a narrow Herdr pane for each subagent.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--close-after` `<number>` | Minutes to wait for a key once the session is idle before exiting (default: 5) |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<session-id>` | OpenCode 2 session ID to show |
+
+**Examples**
+
+```bash
+dot session watch ses_example
+dot session watch ses_example --close-after 1
+```
+
 ### `dot session send`
 
 Queue a session on the HA box to pick up on another machine
