@@ -131,9 +131,9 @@ const PATTERN_CHROMIUM = "^chromium$";
 // the Inbox prefixes with an unread count such as "(1) ".
 const PATTERN_PLANNOTATOR = "Plannotator Inbox$";
 
-// Upkeep's Attention page as a Chromium web app, whose class is the address's
+// Upkeep's Catch up page as a Chromium web app, whose class is the address's
 // host followed by its path.
-const PATTERN_UPKEEP = "^chrome-.+__attention-";
+const PATTERN_UPKEEP = "^chrome-.+__catch-up-";
 
 const PATTERN_GHOSTTY = "^com\\.mitchellh\\.ghostty$";
 
@@ -483,11 +483,11 @@ const decodeUpkeepWidget = Schema.decodeUnknownOption(
 );
 
 /**
- * Upkeep's Attention page: under $UPKEEP_SERVER, or else under the address the
+ * Upkeep's Catch up page: under $UPKEEP_SERVER, or else under the address the
  * timmo.upkeep bar widget opens, since the Hyprland session doesn't carry the
  * shell's environment.
  */
-const upkeepAttentionUrl = Effect.gen(function* () {
+const upkeepCatchUpUrl = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   const server =
@@ -506,9 +506,8 @@ const upkeepAttentionUrl = Effect.gen(function* () {
 
   if (!server || !URL.canParse(server)) return undefined;
 
-  return new URL("attention", server.endsWith("/") ? server : `${server}/`)
-    .href;
-}).pipe(Effect.withSpan("workspaceSetup.upkeepAttentionUrl"));
+  return new URL("catch-up", server.endsWith("/") ? server : `${server}/`).href;
+}).pipe(Effect.withSpan("workspaceSetup.upkeepCatchUpUrl"));
 
 /** Run the native workspace setup workflow. */
 export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
@@ -914,18 +913,18 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       false,
     );
 
-    const attentionUrl = yield* upkeepAttentionUrl;
+    const catchUpUrl = yield* upkeepCatchUpUrl;
 
-    if (!attentionUrl)
+    if (!catchUpUrl)
       yield* logStep(
         "Skipping Upkeep (no $UPKEEP_SERVER or timmo.upkeep url setting)",
       );
 
-    const upkeep = attentionUrl
+    const upkeep = catchUpUrl
       ? slot(
           TAGS.upkeep,
           PATTERN_UPKEEP,
-          `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${attentionUrl}`,
+          `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${catchUpUrl}`,
           1,
           false,
         )
@@ -1001,12 +1000,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       const discord = yield* addressByTag(TAGS.discord);
       const browser = yield* addressByTag(TAGS.browser);
       const review = yield* addressByTag(TAGS.plannotator);
-      const attention = yield* addressByTag(TAGS.upkeep);
+      const catchUp = yield* addressByTag(TAGS.upkeep);
 
       if (slack && discord && browser && review) {
         yield* logStep("Rebuilding workspace 1 work tree");
 
-        for (const address of [slack, discord, browser, review, attention]) {
+        for (const address of [slack, discord, browser, review, catchUp]) {
           if (address) yield* move(config.temporaryWorkspace, address);
         }
 
@@ -1021,11 +1020,11 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         yield* sleep(0.1);
         yield* move(1, review);
 
-        if (attention) {
+        if (catchUp) {
           yield* focus(review);
           yield* preselect("r");
           yield* sleep(0.1);
-          yield* move(1, attention);
+          yield* move(1, catchUp);
         }
 
         yield* focus(slack);
