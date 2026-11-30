@@ -243,12 +243,34 @@ export const herdrNamespace: ClientNamespace = {
       input: Schema.Struct({
         paneId: Schema.optionalKey(paneId),
         direction: Schema.Literals(["right", "down"]),
+        ratio: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0.1, maximum: 0.9 }))).annotate({
+          description:
+            "The share of the space the existing pane keeps, 0.5 by default; the new pane gets the rest. Use 0.7 to give a small helper, such as a viewer or a log, a narrow pane",
+        }),
         cwd: Schema.optionalKey(Schema.String).annotate({ description: "An absolute directory" }),
         focus: Schema.optionalKey(Schema.Boolean),
       }),
-      summary: (input) => `herdr pane split ${input.paneId ?? ""} ${input.direction}`,
+      summary: (input) =>
+        `herdr pane split ${input.paneId ?? ""} ${input.direction}${input.ratio === undefined ? "" : ` ratio ${input.ratio}`}`,
       run: ({ paneId, ...options }) =>
         withHerdr((herdr) => herdr.panes.split(paneId, { focus: false, ...options })),
+    }),
+    tool({
+      name: "pane_resize",
+      description:
+        "Move the edge of a Herdr pane's split to make it bigger or smaller. The divider moves in the direction given, by amount as a share of the split's space, so amount 0.2 to the right turns a 50/50 split into 70/30.",
+      access: "write",
+      input: Schema.Struct({
+        paneId,
+        direction: Schema.Literals(["left", "right", "up", "down"]),
+        amount: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: 0.01, maximum: 0.8 }))).annotate({
+          description: "How far to move the divider, as a share of the split's space, such as 0.2",
+        }),
+      }),
+      resource: (input) => input.paneId,
+      summary: (input) => `herdr pane resize ${input.paneId} ${input.direction}${input.amount === undefined ? "" : ` ${input.amount}`}`,
+      run: ({ paneId, direction, amount }) =>
+        withHerdr((herdr) => herdr.panes.resize(direction, { paneId, ...(amount !== undefined && { amount }) })),
     }),
     tool({
       name: "pane_rename",
