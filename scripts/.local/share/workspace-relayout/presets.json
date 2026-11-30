@@ -677,6 +677,31 @@
             "b": "w"
           }
         }
+      },
+      {
+        "group": "Portrait",
+        "name": "5 windows",
+        "tree": {
+          "dir": "tb",
+          "ratio": 27.87,
+          "a": {
+            "dir": "lr",
+            "ratio": 50,
+            "a": "w",
+            "b": "w"
+          },
+          "b": {
+            "dir": "tb",
+            "ratio": 49.82,
+            "a": "w",
+            "b": {
+              "dir": "lr",
+              "ratio": 66.99,
+              "a": "w",
+              "b": "w"
+            }
+          }
+        }
       }
     ],
     "6": [
