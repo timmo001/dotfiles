@@ -1,4 +1,4 @@
-import type { Gh } from "@timmo001/effect-gh";
+import type { Gh } from "@timmo001/effect-gh/cli";
 import { Cause, Effect, FileSystem, Option } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { Config } from "../services/Config.js";

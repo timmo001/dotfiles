@@ -4,7 +4,7 @@ import {
   GhCommandError,
   Repository,
   layer as ghLayer,
-} from "@timmo001/effect-gh";
+} from "@timmo001/effect-gh/cli";
 import { Effect, Layer, Option, Result } from "effect";
 import { CliConfig, CliError, Command } from "effect/cli";
 import { join } from "path";
@@ -26,7 +26,7 @@ import { formatCause } from "./lib/schema.js";
 import { offerAgentOnFailure } from "./lib/failureAgent.js";
 import { withStepTimeout, withTimeoutOption } from "./lib/workflowStep.js";
 import { DotDiff } from "./git/services/DotDiff.js";
-import { GitHub } from "./git/services/GitHub.js";
+import { GitHub, lazyGitHubApi } from "./git/services/GitHub.js";
 import { GitNotifications } from "./git/services/GitNotifications.js";
 import { GitPullRequests } from "./git/services/GitPullRequests.js";
 import { GitIssues } from "./git/services/GitIssues.js";
@@ -196,6 +196,7 @@ const CliLayers = Launcher.layer.pipe(
   Layer.provideMerge(GitIssues.layer),
   Layer.provideMerge(GitStaging.layer),
   Layer.provideMerge(GitHub.layer),
+  Layer.provideMerge(lazyGitHubApi),
   Layer.provideMerge(ghLayer()),
   Layer.provideMerge(OutputLog.layer),
   Layer.provideMerge(CommandExecutor.layer),

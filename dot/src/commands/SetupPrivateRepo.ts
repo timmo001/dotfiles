@@ -1,4 +1,4 @@
-import type { Gh } from "@timmo001/effect-gh";
+import type { Gh } from "@timmo001/effect-gh/cli";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { join } from "path";
 import { Config } from "../services/Config.js";

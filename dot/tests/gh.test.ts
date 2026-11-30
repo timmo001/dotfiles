@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { layer } from "@timmo001/effect-gh";
+import { NodeServices } from "@effect/platform-node";
+import { layerHttpClient } from "@timmo001/effect-gh";
+import { layer } from "@timmo001/effect-gh/cli";
 import {
   Deferred,
   Effect,
@@ -7,9 +9,11 @@ import {
   Fiber,
   Layer,
   Predicate,
+  Redacted,
   Sink,
   Stream,
 } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
@@ -24,47 +28,121 @@ import { githubWorkflowScope } from "../src/lib/githubWorkflowScope.js";
 
 const text = (value: string) => Stream.succeed(new TextEncoder().encode(value));
 
-test("workflow permissions distinguish absent OAuth headers from a missing scope", async () => {
-  for (const [headers, expected] of [
-    ["X-OAuth-Scopes: repo, workflow\r\n", "granted"],
-    ["x-oauth-scopes: workflow, repo\r\n", "granted"],
-    ["X-OAuth-Scopes: repo\r\n", "missing"],
-    ["X-OAuth-Scopes: \r\nX-Accepted-OAuth-Scopes: workflow\r\n", "missing"],
-    ["X-Accepted-OAuth-Scopes: workflow\r\n", "unknown"],
-  ] as const) {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const fake = yield* fixture(() => ({
-          stdout: text(`HTTP/2.0 200 OK\r\n${headers}\r\n`),
-        }));
+interface FakeResponse {
+  readonly status?: number;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: unknown;
+}
 
-        expect(
-          yield* githubWorkflowScope().pipe(Effect.provide(fake.sdk)),
-        ).toBe(expected);
-        expect(fake.commands.map((command) => command.args)).toEqual([
-          [
-            "api",
-            "--method",
-            "HEAD",
-            "--hostname=github.com",
-            "--include",
-            "--",
-            "user",
-          ],
-        ]);
-      }),
+/** The effect-gh API over a fake HTTP client that answers with `respond`. */
+const fakeApi = (respond: (method: string, path: string) => FakeResponse) => {
+  const client = HttpClient.make((request, url) =>
+    Effect.sync(() => {
+      const response = respond(
+        request.method,
+        `${url.pathname.replace(/^\//, "")}${url.search}`,
+      );
+
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(JSON.stringify(response.body ?? {}), {
+          status: response.status ?? 200,
+          headers: { ...response.headers },
+        }),
+      );
+    }),
+  );
+
+  return layerHttpClient({ token: Redacted.make("test-token") }).pipe(
+    Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
+    Layer.provide(NodeServices.layer),
+  );
+};
+
+test("workflow permissions distinguish absent OAuth headers from a missing scope", async () => {
+  const cases: ReadonlyArray<
+    readonly [Record<string, string>, "granted" | "missing" | "unknown"]
+  > = [
+    [{ "x-oauth-scopes": "repo, workflow" }, "granted"],
+    [{ "x-oauth-scopes": "workflow, repo" }, "granted"],
+    [{ "x-oauth-scopes": "repo" }, "missing"],
+    [
+      { "x-oauth-scopes": "", "x-accepted-oauth-scopes": "workflow" },
+      "missing",
+    ],
+    [{ "x-accepted-oauth-scopes": "workflow" }, "unknown"],
+  ];
+
+  for (const [headers, expected] of cases) {
+    const requests: string[] = [];
+
+    const scope = await Effect.runPromise(
+      githubWorkflowScope().pipe(
+        Effect.provide(
+          fakeApi((method, path) => {
+            requests.push(`${method} ${path}`);
+
+            return { headers };
+          }),
+        ),
+      ),
     );
+
+    expect(scope).toBe(expected);
+    expect(requests).toEqual(["HEAD user"]);
   }
 });
 
-const quota = { limit: 5000, used: 4990, remaining: 10, reset: 0 };
+const quota = { limit: 5000, used: 4990, remaining: 10, reset: 9_999_999_999 };
 
-const rateLimitJson = JSON.stringify({
+const rateLimitBody = {
   resources: { core: quota, graphql: quota, search: quota },
-});
+};
 
-const isRateLimit = (command: ChildProcess.StandardCommand) =>
-  command.args.includes("rate_limit");
+test("rate-limit retries invalidate the cache and stop at the bound", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const requests: string[] = [];
+
+      const api = fakeApi((_method, path) => {
+        requests.push(path);
+
+        return path === "rate_limit"
+          ? { body: rateLimitBody }
+          : { status: 429, body: { message: "  rate limit exceeded\n" } };
+      });
+
+      const executor = Layer.mock(CommandExecutor, {
+        exitCode: () => Effect.succeed(0),
+      });
+
+      const github = yield* GitHub.pipe(
+        Effect.provide(
+          Layer.effect(GitHub, GitHub.make(null)).pipe(
+            Layer.provide([api, executor]),
+          ),
+        ),
+      );
+
+      const fiber = yield* github
+        .read("user", viewerLogin, { retries: 1 })
+        .pipe(Effect.flip, Effect.forkChild);
+
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("1 second");
+      const error = yield* Fiber.join(fiber);
+      expect(error).toBeInstanceOf(GitHubError);
+      expect(error).toMatchObject({
+        command: "user",
+        exitCode: 429,
+        stderr: "rate limit exceeded",
+        rateLimited: true,
+        retryable: true,
+      });
+      expect(requests).toEqual(["rate_limit", "user", "rate_limit", "user"]);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+});
 
 const fixture = Effect.fn("test.fixture")(function* (
   response: (
@@ -119,55 +197,8 @@ const fixture = Effect.fn("test.fixture")(function* (
     spawned,
     releases: () => releases,
     sdk,
-    github: Layer.effect(GitHub, GitHub.make(null)).pipe(
-      Layer.provide([sdk, executor]),
-    ),
     doctor: Layer.merge(sdk, executor),
   };
-});
-
-test("rate-limit retries invalidate the cache and stop at the bound", async () => {
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const failed = yield* Deferred.make<void>();
-      const stderr = "  rate limit exceeded\n";
-
-      const fake = yield* fixture((command) =>
-        isRateLimit(command)
-          ? { stdout: text(rateLimitJson) }
-          : {
-              stderr: text(stderr),
-              exitCode: Deferred.succeed(failed, undefined).pipe(
-                Effect.as(ChildProcessSpawner.ExitCode(7)),
-              ),
-            },
-      );
-
-      const github = yield* GitHub.pipe(Effect.provide(fake.github));
-
-      const fiber = yield* github
-        .read("user", viewerLogin, { retries: 1 })
-        .pipe(Effect.flip, Effect.forkChild);
-
-      yield* Deferred.await(failed);
-      yield* TestClock.adjust("1 second");
-      const error = yield* Fiber.join(fiber);
-      expect(error).toBeInstanceOf(GitHubError);
-      expect(error).toMatchObject({
-        command: "user",
-        exitCode: 7,
-        stderr: stderr.trim(),
-        rateLimited: true,
-        retryable: true,
-      });
-      expect(
-        fake.commands.map((command) =>
-          isRateLimit(command) ? "rate_limit" : command.args.at(-1),
-        ),
-      ).toEqual(["rate_limit", "user", "rate_limit", "user"]);
-      expect(fake.releases()).toBe(4);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
 });
 
 test("captured clone keeps literal args, noninteractive git settings and domain errors", async () => {

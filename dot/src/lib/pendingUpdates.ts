@@ -4,7 +4,7 @@
  * status bar cache and `dot up` share these checks.
  */
 
-import { Extension } from "@timmo001/effect-gh";
+import { Extension } from "@timmo001/effect-gh/cli";
 import { Clock, Effect, FileSystem, Match, Option, Schema } from "effect";
 import { lines, query, type QueryResult } from "./boundedQuery.js";
 import { HOME_DIR } from "./paths.js";

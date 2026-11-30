@@ -98,9 +98,9 @@ export const checkDependencies = Effect.gen(function* () {
         message: `gh authentication is active (${username})`,
       });
 
-      const scope = yield* githubWorkflowScope().pipe(
-        Effect.orElseSucceed(() => "unavailable" as const),
-      );
+      const scope = yield* github
+        .read("scopes", githubWorkflowScope())
+        .pipe(Effect.orElseSucceed(() => "unavailable" as const));
 
       results.push(
         scope === "granted"

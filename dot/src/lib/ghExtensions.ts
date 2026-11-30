@@ -1,6 +1,6 @@
-import { Extension, type Gh } from "@timmo001/effect-gh";
+import { Extension, type Gh } from "@timmo001/effect-gh/cli";
 import { Effect } from "effect";
-import { toGitHubError } from "../git/services/GitHub.js";
+import { toGhCliError } from "../git/services/GitHub.js";
 import { cliStyler } from "./ansi.js";
 import { join } from "path";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -94,7 +94,7 @@ export const installGhExtensions: Effect.Effect<
 
     yield* Extension.install(repo, { interactive: true, timeout: null }).pipe(
       Effect.catch((error) => {
-        const failure = toGitHubError("gh extension install", error);
+        const failure = toGhCliError("gh extension install", error);
 
         return log.warn(
           `gh extension install ${repo} failed: ${failure.stderr || `exit ${failure.exitCode}`}`,

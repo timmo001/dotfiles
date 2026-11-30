@@ -1,8 +1,8 @@
-import { Repository } from "@timmo001/effect-gh";
 import { Effect, Schema } from "effect";
 import { dirname, resolve } from "node:path";
 import { launchBrowser, resolveLinkBrowser } from "../../lib/linkBrowser.js";
 import { expandHomePath } from "../../lib/paths.js";
+import { currentRepository } from "../../lib/pullRequestReviews.js";
 import { isWorkTime } from "../../lib/workTime.js";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
 import { Config } from "../../services/Config.js";
@@ -63,7 +63,11 @@ export const gitWeb = Effect.fn("gitWeb")(function* (options: {
     options.url ??
     (repo?.github
       ? `https://github.com/${repo.github}`
-      : (yield* Repository.view(undefined, { cwd })).url);
+      : `https://github.com/${yield* currentRepository(cwd).pipe(
+          Effect.mapError(
+            (error) => new GitWebError({ message: error.message }),
+          ),
+        )}`);
 
   const parsed = yield* Effect.try({
     try: () => new URL(url),

@@ -4,7 +4,7 @@ import { Effect, Option } from "effect";
 /** Check the active github.com credential's workflow scope without reading its token. */
 export const githubWorkflowScope = Effect.fn("GitHub.workflowScope")(
   function* () {
-    const scopes = yield* Auth.scopes("github.com", { timeout: 30000 });
+    const scopes = yield* Auth.scopes();
 
     // Fine-grained and installation tokens do not expose classic OAuth scopes.
     if (Option.isNone(scopes)) return "unknown" as const;

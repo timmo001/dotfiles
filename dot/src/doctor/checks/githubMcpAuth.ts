@@ -1,4 +1,4 @@
-import { Auth } from "@timmo001/effect-gh";
+import { Auth } from "@timmo001/effect-gh/cli";
 import { Effect } from "effect";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
 import type { CheckResult } from "../types.js";

@@ -5,7 +5,7 @@
  * pull that brings new links.
  */
 
-import { Extension } from "@timmo001/effect-gh";
+import { Extension } from "@timmo001/effect-gh/cli";
 import { herdrSdkLayerFromOptions } from "@timmo001/effect-herdr";
 import { Cause, Clock, Duration, Effect } from "effect";
 import { Prompt } from "effect/cli";

@@ -1,9 +1,7 @@
-import { Api, PullRequest, type GhError } from "@timmo001/effect-gh";
-import { Effect, Match, Predicate, Schema } from "effect";
+import { Api, PullRequest, type GitHubError } from "@timmo001/effect-gh";
+import { Effect, Match, Schema } from "effect";
+import { gitCurrentBranch, gitRemoteOrigin } from "./git.js";
 import { formatCause } from "./schema.js";
-
-/** gh options shared by pull request commands. */
-export const GH_OPTIONS = { timeout: "2 minutes" } as const;
 
 /** A GitHub actor that may be missing when the account was deleted. */
 export const Login = Schema.NullOr(Schema.Struct({ login: Schema.String }));
@@ -96,20 +94,28 @@ export const quote = (body: string) =>
     .map((line) => (line ? `> ${line}` : ">"))
     .join("\n");
 
-/** One-line description of a gh failure. */
-export const ghErrorMessage = (error: GhError) =>
-  Match.valueTags(error, {
-    GhCommandError: (error) => error.stderr.trim(),
-    GhTimeoutError: (error) => `gh timed out after ${error.timeoutMs}ms`,
-    GhPlatformError: (error) => formatCause(error.cause),
-    GhDecodeError: (error) =>
-      `unexpected gh response: ${formatCause(error.cause)}`,
-    GhOutputLimitError: (error) => `gh output passed ${error.limitBytes} bytes`,
-    GhInvalidOptionsError: (error) =>
-      `invalid gh options: ${formatCause(error.cause)}`,
-  });
+/** One-line description of a GitHub API failure. */
+export const ghErrorMessage = (error: GitHubError) =>
+  Match.value(error).pipe(
+    Match.tags({
+      GitHubHttpError: (error) =>
+        `GitHub answered ${error.status}: ${error.message.trim()}`,
+      GitHubGraphQLError: (error) =>
+        error.errors.map((entry) => entry.message).join("; "),
+      GitHubTimeoutError: (error) =>
+        `GitHub timed out after ${error.timeoutMs}ms`,
+      GitHubNetworkError: (error) =>
+        `GitHub could not be reached: ${formatCause(error.cause)}`,
+      GitHubDecodeError: (error) =>
+        `unexpected GitHub response: ${formatCause(error.cause)}`,
+      GitHubInvalidOptionsError: (error) =>
+        `invalid GitHub options: ${formatCause(error.cause)}`,
+      GitHubFileError: (error) => formatCause(error.cause),
+    }),
+    Match.exhaustive,
+  );
 
-/** Run one GitHub GraphQL query through gh and decode the response. */
+/** Run one GitHub GraphQL query and decode the response. */
 export const graphql = Effect.fn("graphql")(function* <
   S extends Schema.Constraint,
 >(
@@ -122,7 +128,6 @@ export const graphql = Effect.fn("graphql")(function* <
       endpoint: "graphql",
       method: "POST",
       body: { query, variables },
-      options: GH_OPTIONS,
     },
     schema,
   );
@@ -155,19 +160,72 @@ export class PullRequestUrlError extends Schema.TaggedError<PullRequestUrlError>
   { url: Schema.String },
 ) {}
 
-/** Look up a pull request with gh; `undefined` selects the current branch's pull request. */
+/** A pull request that could not be found from the current checkout. */
+export class PullRequestLookupError extends Schema.TaggedError<PullRequestLookupError>()(
+  "PullRequestLookupError",
+  { message: Schema.String },
+) {}
+
+/** The `owner/name` slug of a GitHub remote URL, or `undefined` for any other remote. */
+export const repositoryFromRemote = (url: string) => {
+  const match = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
+    url.trim(),
+  );
+
+  return match?.[1] && match[2] ? `${match[1]}/${match[2]}` : undefined;
+};
+
+/** The GitHub `owner/name` of the current directory's `origin` remote. */
+export const currentRepository = Effect.fn("currentRepository")(function* (
+  cwd: string = process.cwd(),
+) {
+  const slug = repositoryFromRemote(yield* gitRemoteOrigin(cwd));
+
+  if (slug === undefined)
+    return yield* new PullRequestLookupError({
+      message: "the current directory has no GitHub origin remote; pass --repo",
+    });
+
+  return slug;
+});
+
+/** Look up a pull request; `undefined` selects the current branch's pull request, preferring an open one. */
 export const viewPullRequest = Effect.fn("viewPullRequest")(function* (
   selector: number | undefined,
   repo: string | undefined,
 ) {
-  return yield* PullRequest.get(
-    {
-      ...(selector !== undefined && { selector }),
-      ...(repo && { repository: repo }),
+  const repository = repo ?? (yield* currentRepository());
+
+  if (selector !== undefined)
+    return yield* PullRequest.get({
+      selector,
+      repository,
       fields: ["number", "title", "url", "state", "headRefOid"],
-    },
-    GH_OPTIONS,
-  );
+    });
+
+  const branch = yield* gitCurrentBranch(process.cwd());
+
+  if (branch === "" || branch === "HEAD")
+    return yield* new PullRequestLookupError({
+      message: "the current directory is not on a branch; pass a number",
+    });
+
+  const found = (yield* PullRequest.query({
+    repository,
+    head: branch,
+    state: "all",
+    limit: 20,
+    fields: ["number", "title", "url", "state", "headRefOid", "headRefName"],
+  })).filter((pr) => pr.headRefName === branch);
+
+  const pr = found.find((candidate) => candidate.state === "OPEN") ?? found[0];
+
+  if (!pr)
+    return yield* new PullRequestLookupError({
+      message: `no pull request for branch ${branch} in ${repository}`,
+    });
+
+  return pr;
 });
 
 /** Resolve a pull request to its repository and head commit. */
@@ -194,11 +252,21 @@ export const resolvePullRequest = Effect.fn("resolvePullRequest")(function* (
 
 /** One-line description of a pull request lookup failure. */
 export const pullRequestLookupMessage = (
-  error: GhError | PullRequestUrlError,
+  error: GitHubError | PullRequestUrlError | PullRequestLookupError,
 ) =>
-  Predicate.isTagged(error, "PullRequestUrlError")
-    ? `Unrecognised pull request URL: ${error.url}`
-    : `Could not resolve the pull request: ${ghErrorMessage(error)}`;
+  Match.value(error).pipe(
+    Match.tag(
+      "PullRequestUrlError",
+      (error) => `Unrecognised pull request URL: ${error.url}`,
+    ),
+    Match.tag(
+      "PullRequestLookupError",
+      (error) => `Could not resolve the pull request: ${error.message}`,
+    ),
+    Match.orElse(
+      (error) => `Could not resolve the pull request: ${ghErrorMessage(error)}`,
+    ),
+  );
 
 /** A submitted, pending or dismissed pull request review. */
 export const Review = Schema.Struct({

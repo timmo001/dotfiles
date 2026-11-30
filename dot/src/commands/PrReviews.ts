@@ -1,9 +1,8 @@
-import { Repository } from "@timmo001/effect-gh";
 import { Effect, Schema } from "effect";
 import {
+  currentRepository,
   fetchBranchReviews,
   fetchReviews,
-  GH_OPTIONS,
   ghErrorMessage,
   isOpenThread,
   type PullRequestRef,
@@ -36,14 +35,14 @@ const branchReviews = Effect.fn("branchReviews")(function* (
 ) {
   const slug =
     repo ??
-    (yield* Repository.view(undefined, GH_OPTIONS).pipe(
+    (yield* currentRepository().pipe(
       Effect.mapError(
         (error) =>
           new PrReviewsError({
-            message: `Could not resolve the repository: ${ghErrorMessage(error)}`,
+            message: `Could not resolve the repository: ${error.message}`,
           }),
       ),
-    )).nameWithOwner;
+    ));
 
   const [owner, name] = slug.split("/").slice(-2);
 

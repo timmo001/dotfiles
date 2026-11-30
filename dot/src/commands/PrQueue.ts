@@ -1,10 +1,9 @@
-import { Repository } from "@timmo001/effect-gh";
 import { Clock, Effect, Schema } from "effect";
 import {
-  GH_OPTIONS as GH,
   Login,
   ReviewThread,
   authorLogin as author,
+  currentRepository,
   ghErrorMessage,
   graphql,
   isOpenThread,
@@ -461,12 +460,11 @@ const run = Effect.fn("prQueue")(function* (options: PrQueueOptions) {
   const repo =
     options.repo ??
     managed?.github ??
-    (yield* Repository.view(undefined, GH).pipe(
-      Effect.map((result) => result.nameWithOwner),
+    (yield* currentRepository().pipe(
       Effect.mapError(
         (error) =>
           new PrQueueError({
-            message: `Could not resolve the repository; pass --repo: ${ghErrorMessage(error)}`,
+            message: `Could not resolve the repository; pass --repo: ${error.message}`,
           }),
       ),
     ));

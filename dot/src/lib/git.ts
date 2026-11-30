@@ -1,5 +1,5 @@
-import { Repository, type Gh, type GhError } from "@timmo001/effect-gh";
-import { toGitHubError } from "../git/services/GitHub.js";
+import { Repository, type Gh, type GhError } from "@timmo001/effect-gh/cli";
+import { toGhCliError } from "../git/services/GitHub.js";
 import { Duration, Effect, FileSystem, Schedule, Schema } from "effect";
 import { dirname, join } from "path";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -267,7 +267,7 @@ export function ghRepoClone(
 }
 
 function cloneError(command: string, error: GhError): GitCommandError {
-  const failure = toGitHubError(command, error);
+  const failure = toGhCliError(command, error);
 
   return new GitCommandError({
     message: `${command} failed with exit ${failure.exitCode}${failure.stderr ? `: ${failure.stderr}` : ""}`,

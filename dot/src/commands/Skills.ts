@@ -1,7 +1,7 @@
-import { Repository } from "@timmo001/effect-gh";
 import { Effect } from "effect";
 import { join } from "path";
 import { HOME_DIR } from "../lib/paths.js";
+import { currentRepository } from "../lib/pullRequestReviews.js";
 import { skillsAuthoringSource } from "../lib/skillsMaintenance.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 
@@ -34,7 +34,7 @@ export const editSkillConsumer = Effect.fn("Skills.editConsumer")(function* (
   repo: string | undefined,
   args: readonly string[],
 ) {
-  const repository = repo ?? (yield* Repository.view()).nameWithOwner;
+  const repository = repo ?? (yield* currentRepository());
 
   yield* runSkillsMaintenance([
     "consumers",

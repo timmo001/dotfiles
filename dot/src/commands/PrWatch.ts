@@ -11,7 +11,6 @@ import {
 import { dirname, join } from "node:path";
 import { STATE_DIR, displayPath, expandHomePath } from "../lib/paths.js";
 import {
-  GH_OPTIONS as GH,
   authorLogin as author,
   bodyFindings,
   fetchReviews,
@@ -261,15 +260,12 @@ const watchPullRequests = Effect.fn("prWatch")(function* (
       `FAILED ${runLabel(run)}: ${job.name}${steps.length > 0 ? ` (steps: ${steps.join(", ")})` : ""}`,
     );
 
-    const log = yield* Workflow.logs(
-      {
-        repo: target.repo,
-        runId: run.databaseId,
-        job: job.databaseId,
-        failedOnly: true,
-      },
-      GH,
-    ).pipe(
+    const log = yield* Workflow.logs({
+      repo: target.repo,
+      runId: run.databaseId,
+      job: job.databaseId,
+      failedOnly: true,
+    }).pipe(
       Effect.map((output) => formatFailedLog(output, options.logLines)),
       Effect.catch((error) =>
         Effect.succeed(`Log unavailable: ${ghErrorMessage(error)}`),
@@ -284,7 +280,7 @@ const watchPullRequests = Effect.fn("prWatch")(function* (
   });
 
   const pollCi = Effect.fn("prWatch.pollCi")(function* (target: Target) {
-    const pr = yield* viewPullRequest(target.number, options.repo);
+    const pr = yield* viewPullRequest(target.number, target.repo);
 
     if (pr.headRefOid !== target.head) {
       yield* say(
@@ -298,10 +294,11 @@ const watchPullRequests = Effect.fn("prWatch")(function* (
     }
 
     const runs = latestRuns(
-      yield* Workflow.list(
-        { repo: target.repo, commit: target.head, limit: 100 },
-        GH,
-      ),
+      yield* Workflow.list({
+        repo: target.repo,
+        commit: target.head,
+        limit: 100,
+      }),
     );
 
     const pending: string[] = [];
@@ -327,10 +324,10 @@ const watchPullRequests = Effect.fn("prWatch")(function* (
         run.status === "in_progress" ||
         (done && !PASSED.has(run.conclusion ?? ""))
       ) {
-        const jobs = yield* Workflow.jobs(
-          { repo: target.repo, runId: run.databaseId },
-          GH,
-        );
+        const jobs = yield* Workflow.jobs({
+          repo: target.repo,
+          runId: run.databaseId,
+        });
 
         for (const job of jobs) {
           if (
@@ -356,9 +353,10 @@ const watchPullRequests = Effect.fn("prWatch")(function* (
 
     const { checks } = yield* PullRequest.checks(target.number, {
       repository: target.repo,
-      ...GH,
     }).pipe(
-      Effect.catchTag("GhCommandError", () => Effect.succeed({ checks: [] })),
+      Effect.catchTag(["GitHubHttpError", "GitHubGraphQLError"], () =>
+        Effect.succeed({ checks: [] }),
+      ),
     );
 
     for (const check of checks) {
@@ -468,7 +466,7 @@ const watchPullRequests = Effect.fn("prWatch")(function* (
           Effect.catch((error) =>
             say(
               target,
-              `[WARN] Poll failed, retrying: ${ghErrorMessage(error)}`,
+              `[WARN] Poll failed, retrying: ${pullRequestLookupMessage(error)}`,
             ),
           ),
         ),

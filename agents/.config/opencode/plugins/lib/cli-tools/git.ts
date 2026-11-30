@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Tool } from "@opencode/schema/tool";
-import { layer as ghClientLayer, Repository } from "@timmo001/effect-gh";
+import { layer as ghClientLayer, Repository } from "@timmo001/effect-gh/cli";
 import { Duration, Effect, Layer, Schema } from "effect";
 import {
   type ClientNamespace,

@@ -1,11 +1,14 @@
 import {
   Api,
-  Gh,
+  Auth,
+  GitHub as GitHubApi,
+  GitHubNetworkError,
   RateLimit,
   isRateLimited,
   isTransient,
-  type GhError,
+  type GitHubError as ApiError,
 } from "@timmo001/effect-gh";
+import type { GhError } from "@timmo001/effect-gh/cli";
 import {
   Cache,
   Clock,
@@ -15,9 +18,13 @@ import {
   FileSystem,
   Layer,
   Match,
+  Option,
   Schedule,
   Schema,
+  Scope,
+  Stream,
 } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import { NodeServices } from "@effect/platform-node";
 import { join } from "node:path";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
@@ -33,6 +40,8 @@ const log = (msg: string) => {
 };
 
 const DEFAULT_RETRIES = envNonNegativeInt(ENV.DOT_GITHUB_RETRIES, 2);
+
+const GH_OPTIONS = { timeout: "30 seconds" } as const;
 
 const RATE_LIMIT_TTL_MS =
   envNonNegativeInt(ENV.DOT_GITHUB_RATE_LIMIT_TTL_SECONDS, 60) * 1000;
@@ -113,15 +122,15 @@ export interface GitHubService {
    */
   readonly read: <A, R>(
     label: string,
-    operation: Effect.Effect<A, GhError, R>,
+    operation: Effect.Effect<A, ApiError, R>,
     opts?: GitHubCommandOptions,
-  ) => Effect.Effect<A, GitHubError, Exclude<R, Gh>>;
+  ) => Effect.Effect<A, GitHubError, Exclude<R, GitHubApi>>;
   /** Run an effect-gh mutation with a rate-limit check and no retries. */
   readonly write: <A, R>(
     label: string,
-    operation: Effect.Effect<A, GhError, R>,
+    operation: Effect.Effect<A, ApiError, R>,
     opts?: Omit<GitHubCommandOptions, "retries">,
-  ) => Effect.Effect<A, GitHubError, Exclude<R, Gh>>;
+  ) => Effect.Effect<A, GitHubError, Exclude<R, GitHubApi>>;
 }
 
 /** Effect service for {@link GitHubService}. */
@@ -133,11 +142,11 @@ export class GitHub extends Context.Service<GitHub, GitHubService>()("GitHub") {
   static readonly make = (rateLimitFile: string | null) =>
     Effect.gen(function* () {
       const executor = yield* CommandExecutor;
-      const gh = yield* Gh;
+      const gh = yield* GitHubApi;
 
       const rateLimits = yield* RateLimit.cached(
         Duration.millis(RATE_LIMIT_TTL_MS),
-      ).pipe(Effect.provideService(Gh, gh));
+      ).pipe(Effect.provideService(GitHubApi, gh));
 
       const isAvailable = executor
         .exitCode("which", ["gh"])
@@ -171,7 +180,7 @@ export class GitHub extends Context.Service<GitHub, GitHubService>()("GitHub") {
 
       const attempt = <A, R>(
         label: string,
-        operation: Effect.Effect<A, GhError, R>,
+        operation: Effect.Effect<A, ApiError, R>,
         checkRateLimit: boolean,
       ) =>
         (checkRateLimit ? guard(label) : Effect.void).pipe(
@@ -185,7 +194,7 @@ export class GitHub extends Context.Service<GitHub, GitHubService>()("GitHub") {
               ? Cache.invalidate(rateLimits, "core")
               : Effect.void,
           ),
-          Effect.provideService(Gh, gh),
+          Effect.provideService(GitHubApi, gh),
         );
 
       const read: GitHubService["read"] = (label, operation, opts) =>
@@ -217,14 +226,63 @@ export class GitHub extends Context.Service<GitHub, GitHubService>()("GitHub") {
   static readonly layer = Layer.effect(GitHub, GitHub.make(RATE_LIMIT_FILE));
 }
 
+/**
+ * The GitHub API signed in with the gh CLI's token. gh runs on the first
+ * request rather than when the layer builds, so commands that never reach
+ * GitHub don't need gh signed in; a failure to read the token fails each
+ * request with a network error instead.
+ */
+export const lazyGitHubApi = Layer.effect(
+  GitHubApi,
+  Effect.gen(function* () {
+    const scope = yield* Scope.Scope;
+
+    const services = yield* Effect.context<
+      ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+    >();
+
+    const connect = yield* Effect.cached(
+      Layer.buildWithScope(Auth.layerFromGhCli({}, GH_OPTIONS), scope).pipe(
+        Effect.provideContext(services),
+        Effect.map((built) => Context.get(built, GitHubApi)),
+        Effect.mapError((cause) => new GitHubNetworkError({ cause })),
+      ),
+    );
+
+    return GitHubApi.of({
+      send: (request) =>
+        connect.pipe(Effect.flatMap((api) => api.send(request))),
+      rest: (request, schema) =>
+        connect.pipe(Effect.flatMap((api) => api.rest(request, schema))),
+      restPages: (request, page) =>
+        Stream.unwrap(
+          connect.pipe(Effect.map((api) => api.restPages(request, page))),
+        ),
+      graphql: (query, variables, schema, options) =>
+        connect.pipe(
+          Effect.flatMap((api) =>
+            api.graphql(query, variables, schema, options),
+          ),
+        ),
+      upload: (input) =>
+        connect.pipe(Effect.flatMap((api) => api.upload(input))),
+      rateLimit: (resource) =>
+        connect.pipe(
+          Effect.flatMap((api) => api.rateLimit(resource)),
+          Effect.orElseSucceed(() => Option.none()),
+        ),
+    });
+  }),
+);
+
 /** The authenticated user's login. Run it through {@link GitHubService.read}. */
 export const viewerLogin = Api.json(
   { endpoint: "user", method: "GET" },
   Schema.Struct({ login: Schema.String }),
 ).pipe(Effect.map((viewer) => viewer.login));
 
-/** Map an effect-gh failure into the GitHub domain error. */
-export function toGitHubError(label: string, error: GhError): GitHubError {
+/** Map a gh CLI failure into the GitHub domain error. */
+export function toGhCliError(label: string, error: GhError): GitHubError {
   const { exitCode, stderr } = Match.value(error).pipe(
     Match.tag("GhCommandError", (error) => ({
       exitCode: error.exitCode,
@@ -242,6 +300,51 @@ export function toGitHubError(label: string, error: GhError): GitHubError {
       exitCode: 1,
       stderr: formatCause(error.cause),
     })),
+  );
+
+  return new GitHubError({
+    command: label,
+    exitCode,
+    stderr,
+    retryable: false,
+    rateLimited: false,
+  });
+}
+
+/** Map an effect-gh failure into the GitHub domain error. */
+export function toGitHubError(label: string, error: ApiError): GitHubError {
+  const { exitCode, stderr } = Match.value(error).pipe(
+    Match.tags({
+      GitHubHttpError: (error) => ({
+        exitCode: error.status,
+        stderr: error.message.trim(),
+      }),
+      GitHubGraphQLError: (error) => ({
+        exitCode: 1,
+        stderr: error.errors.map((entry) => entry.message).join("; "),
+      }),
+      GitHubTimeoutError: (error) => ({
+        exitCode: 1,
+        stderr: `GitHub timed out after ${error.timeoutMs}ms`,
+      }),
+      GitHubNetworkError: (error) => ({
+        exitCode: 1,
+        stderr: formatCause(error.cause),
+      }),
+      GitHubDecodeError: (error) => ({
+        exitCode: 1,
+        stderr: formatCause(error.cause),
+      }),
+      GitHubInvalidOptionsError: (error) => ({
+        exitCode: 1,
+        stderr: formatCause(error.cause),
+      }),
+      GitHubFileError: (error) => ({
+        exitCode: 1,
+        stderr: formatCause(error.cause),
+      }),
+    }),
+    Match.exhaustive,
   );
 
   return new GitHubError({
