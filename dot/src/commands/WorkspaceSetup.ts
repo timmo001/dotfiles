@@ -1042,10 +1042,11 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       yield* resize(TAGS.slack, 671, 660);
       yield* resize(TAGS.discord, 671, 660);
       yield* resize(TAGS.browser, 1348, 850);
-      // Two thirds of the row for the Inbox, the rest for Upkeep beside it.
+      // About three quarters of the row for the Inbox, enough for its F2 pane
+      // layout, and the rest for Upkeep beside it.
       yield* resize(
         TAGS.plannotator,
-        (yield* addressByTag(TAGS.upkeep)) ? 899 : 1348,
+        (yield* addressByTag(TAGS.upkeep)) ? 1000 : 1348,
         850,
       );
 
