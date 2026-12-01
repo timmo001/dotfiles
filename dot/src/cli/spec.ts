@@ -374,7 +374,7 @@ const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
   packages:
     "Install the packages from the public and private lists that aren't installed, with pacman and yay --noconfirm. Changed lists the packages installed",
   system:
-    "Upgrade Station headless: apply its system settings (passwordless sudo, lid, login manager, boot target, lingering and the rest), the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. Without passwordless sudo it fails rather than prompting, and on an Omarchy machine it refuses, since omarchy update runs from dot up's System group. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group still lets pacman ask",
+    "Upgrade Station headless: apply its system settings (passwordless sudo, lid, login manager, boot target, lingering and the rest), the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. Without passwordless sudo it fails rather than prompting, and on an Omarchy machine it refuses, since omarchy update runs from dot up's System group. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group lists the pending packages before its picker, then runs pacman -Syu --noconfirm through sudo, which can still ask for a password",
   clean:
     "Free space without sudo: mise prune --yes, then remove files unchanged for 30 days from ~/.cache and the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed, and any disk over 95% full is a warning",
 };
