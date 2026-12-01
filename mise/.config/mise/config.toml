@@ -49,9 +49,11 @@ uv = "latest"
 "github:timmo001/ha-bridge" = "latest"
 "github:timmo001/notes" = "latest"
 "github:timmo001/triage" = "latest"
-# Keep the OpenCode 2 packages on one version: tests/opencode/plugin-effect-version.test.ts aligns the plugins' Effect packages with them.
+# OpenCode is an AI tool like the rest: always the latest. Renovate bumps the plugin packages
+# straight away and the anomalyco/opencode tooling drift review keeps the plugins compliant.
 [tools."npm:@opencode/cli"]
-version = "2.2.3"
+version = "latest"
+minimum_release_age = "0s"
 allow_builds = ["@opencode/cli"]
 
 # The NAS's Upkeep worker. No release age: a worker older than the server gets
