@@ -804,14 +804,19 @@ const firstPartyRootSync = Effect.gen(function* () {
 
 /**
  * Station's system step: a plain pacman upgrade, since CachyOS has no
- * `omarchy update`. Ticking System in the picker already confirmed it.
+ * `omarchy update`. The check listed the pending packages before the picker
+ * and ticking System confirmed them, so pacman doesn't ask again.
  */
 const pacmanSystemUpdate = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   yield* ensurePrivateRepo;
 
-  const exitCode = yield* executor.inherit("sudo", ["pacman", "-Syu"]);
+  const exitCode = yield* executor.inherit("sudo", [
+    "pacman",
+    "-Syu",
+    "--noconfirm",
+  ]);
 
   if (exitCode !== 0) {
     process.exitCode = exitCode;
@@ -950,7 +955,7 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
       );
 
     // The system stage is for headless runs, through passwordless sudo; here
-    // there's a terminal, so System keeps its own steps and pacman can ask.
+    // there's a terminal, so System keeps its own steps and sudo can ask.
     if (group === "system") {
       if ((yield* Config).omarchy.enabled) {
         const synced = yield* syncRootPatches();
