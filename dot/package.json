@@ -15,7 +15,7 @@
     "@effect/platform-node": "4.1.7",
     "@opencode/client": "2.4.3",
     "@timmo001/effect-gh": "1.0.1",
-    "@timmo001/effect-ha-bridge": "1.10.1",
+    "@timmo001/effect-ha-bridge": "1.11.0",
     "@timmo001/effect-herdr": "0.9.0-timmo001.6",
     "@timmo001/effect-upnext": "2.3.0",
     "@timmo001/groundwork-report": "0.53.0",
