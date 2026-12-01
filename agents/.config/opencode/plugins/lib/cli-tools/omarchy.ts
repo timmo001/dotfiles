@@ -7,6 +7,7 @@ const Component = Schema.Literals([
   "app",
   "audio",
   "bluetooth",
+  "browser",
   "btop",
   "helix",
   "herdr",
