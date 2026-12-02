@@ -163,9 +163,19 @@ const fixture = Effect.fn("test.fixture")(function* (
         Effect.sync(() => {
           commands.push(command);
 
+          const {
+            exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+            exitStatus = Effect.map(exitCode, (code) => ({
+              _tag: "Exited" as const,
+              code,
+            })),
+            ...overrides
+          } = response(command);
+
           return ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(1),
-            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+            exitCode,
+            exitStatus,
             isRunning: Effect.succeed(false),
             kill: () => Effect.void,
             stdin: Sink.drain,
@@ -175,7 +185,7 @@ const fixture = Effect.fn("test.fixture")(function* (
             getInputFd: () => Sink.drain,
             getOutputFd: () => Stream.empty,
             unref: Effect.succeed(Effect.void),
-            ...response(command),
+            ...overrides,
           });
         }).pipe(Effect.tap(() => Deferred.succeed(spawned, undefined))),
         () =>

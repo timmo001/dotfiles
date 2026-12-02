@@ -12,14 +12,14 @@
     "prepare": "effect-tsgo patch --typescript --force=false"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.7",
+    "@effect/platform-node": "4.2.0",
     "@opencode/client": "2.4.3",
     "@timmo001/effect-gh": "1.0.1",
     "@timmo001/effect-ha-bridge": "1.11.0",
     "@timmo001/effect-herdr": "0.9.500-timmo001.0",
     "@timmo001/effect-upnext": "2.3.0",
     "@timmo001/groundwork-report": "0.53.0",
-    "effect": "4.1.7",
+    "effect": "4.2.0",
     "fuse.js": "7.5.0",
     "semver": "7.8.6",
     "smol-toml": "1.9.1"
