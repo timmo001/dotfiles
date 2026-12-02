@@ -46,7 +46,7 @@ just = "latest"
 # Backups: pinned so every machine runs the same version as the NAS's Kopia server.
 "aqua:kopia/kopia" = "0.23.1"
 # Pre-1.0: plugins track the minor.
-"aqua:neovim/neovim" = "0.12.6"
+"aqua:neovim/neovim" = "0.12.7"
 # AI tooling and the tools Omarchy keeps current: no release delay, as in
 # /etc/mise/conf.d/omarchy-tools.toml. Agent CLIs also update themselves before
 # they run, at most every four hours; gh stays off that as mise's credential helper.
