@@ -90,6 +90,8 @@ export type ManagedFirewallRule = ManagedPortRule | ManagedRouteRule;
  *   AirPlay 2 playback over PTP on UDP 319-320.
  * - Immich serves its web app and API, which the phone app backs up to, on
  *   2283. Away from home it goes through Caddy as photos.timmo.dev.
+ * - The household's Minecraft server takes players on 25565, whichever pack
+ *   is running.
  */
 export const MANAGED_FIREWALL_RULES: readonly ManagedFirewallRule[] = [
   {
@@ -193,6 +195,7 @@ export const MANAGED_FIREWALL_RULES: readonly ManagedFirewallRule[] = [
     protocols: ["udp"],
   },
   { kind: "port", label: "Immich", port: "2283", protocols: ["tcp"] },
+  { kind: "port", label: "Minecraft", port: "25565", protocols: ["tcp"] },
 ];
 
 /**
