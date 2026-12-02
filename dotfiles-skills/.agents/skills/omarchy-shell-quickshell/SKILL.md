@@ -41,6 +41,7 @@ Repo paths below are relative to the dotfiles checkout at `~/.config/dotfiles`.
 - Omarchy watches user-plugin files, but dotfiles requires an explicit restart after edits to verify the final stowed state.
 - From Omarchy 4.6, `omarchy-shell shell rescanPlugins` only adds and drops plugins and never reloads a loaded plugin's code; the `reloadPlugins` IPC (which 4.5 lacks) or a shell restart does.
 - From Omarchy 4.6.0-rc2, an enabled bar widget's QML only compiles once it is placed on the bar, so its QML errors show only after `omarchy bar put` or `omarchy plugin enable --section`. `omarchy agent look plugin <dir>` renders it without placing it.
+- From Omarchy 4.6.0-rc3, the bar fades `bar.barForeground` itself on theme and wallpaper changes. A widget takes that colour as it comes; a `Behavior on color` of its own on it trails behind the rest of the bar.
 - Plugins run unsandboxed in the shell process. Review all plugin code before enabling it.
 
 Each plugin in `~/.config/omarchy/plugins/` is a real directory. A stowed plugin's files are symlinks into dotfiles, so a new stowed plugin is invisible until `dot stow` creates them, and existing files are already live. A managed plugin is a real-file copy that `dot stow` deploys.
