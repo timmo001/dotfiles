@@ -12,7 +12,10 @@ import { Prompt } from "effect/cli";
 import { DotDiff } from "../git/services/DotDiff.js";
 import { isAgent } from "../lib/agent.js";
 import { cliStyler, type Styler } from "../lib/ansi.js";
+import { writeText } from "../git/commands/rows.js";
 import { gitOutput } from "../lib/git.js";
+import { plural } from "../lib/runSummary.js";
+import { renderTable, truncate, type Cell } from "../lib/table.js";
 import { SKILLS_CHECKOUT } from "../lib/skillsMaintenance.js";
 import { ENV, envString } from "../lib/env.js";
 import { formatCause } from "../lib/schema.js";
@@ -55,6 +58,7 @@ import {
   notable,
   skip,
   warn,
+  withStage,
   type MiseToolChange,
   type RecapEntry,
   type UpdatedRepo,
@@ -278,35 +282,101 @@ const stillNeeded = Effect.fn("Up.stillNeeded")(function* <R>(
   return true;
 });
 
-/** Colour a pending work line by its shape, leaving unknown shapes plain. */
-const styleWorkLine = (style: Styler, line: string) => {
+/**
+ * Split a pending work line into its item and change cells by its shape,
+ * leaving unknown shapes as a plain item.
+ */
+const workCells = (style: Styler, line: string): readonly [Cell, Cell] => {
   const blocked = /^Blocked: (.*)$/.exec(line);
 
-  if (blocked) return `${style.error("Blocked:")} ${blocked[1] ?? ""}`;
+  if (blocked)
+    return [
+      { text: blocked[1] ?? "" },
+      { text: "blocked", paint: style.error },
+    ];
 
   const missing = /^(.*) \(missing\)$/.exec(line);
 
   if (missing)
-    return `${style.accent(missing[1] ?? "")} ${style.warn("(missing)")}`;
+    return [
+      { text: missing[1] ?? "", paint: style.accent },
+      { text: "missing", paint: style.warn },
+    ];
 
   const version = /^(\S+) (\S+) -> (\S+)$/.exec(line);
 
   if (version) {
     const [, name = "", from = "", to = ""] = version;
 
-    return `${style.accent(name)} ${style.warn(from)} ${style.dim("->")} ${style.success(to)}`;
+    return [
+      { text: name, paint: style.accent },
+      {
+        text: `${from} -> ${to}`,
+        paint: (text) => {
+          const [old = "", next] = text.split(" -> ");
+
+          return next === undefined
+            ? style.warn(text)
+            : `${style.warn(old)} ${style.dim("->")} ${style.success(next)}`;
+        },
+      },
+    ];
   }
 
   const behind = /^(?:(.+): )?(\d+ (?:commits? )?behind)(.*)$/.exec(line);
 
   if (behind) {
-    const [, name, count = "", rest = ""] = behind;
+    const [, name = "", count = "", rest = ""] = behind;
 
-    return `${name ? `${style.accent(name)}: ` : ""}${style.success(count)}${style.dim(rest)}`;
+    return [
+      { text: name, paint: style.accent },
+      {
+        text: `${count}${rest}`,
+        paint: (text) =>
+          text.startsWith(count)
+            ? `${style.success(count)}${style.dim(text.slice(count.length))}`
+            : style.success(text),
+      },
+    ];
   }
 
-  return line;
+  return [{ text: line }, { text: "" }];
 };
+
+/** A row of the pending table: a work line, or a group's status without one. */
+interface PendingRow {
+  /** The group's title. */
+  readonly group: string;
+  /** A pending work line, split into item and change. */
+  readonly line?: string;
+  /** The change shown when there's no work line. */
+  readonly change?: Cell;
+}
+
+/** A Group, Item and Change table of pending work rows. */
+const pendingTable = (
+  style: Styler,
+  title: string,
+  rows: readonly PendingRow[],
+) =>
+  renderTable({
+    title,
+    groupHeader: "Group",
+    // Versions are worth more than full names, so only items shrink.
+    columns: [{ header: "Item", flex: true }, { header: "Change" }],
+    rows: rows.map((row) => ({
+      group: row.group,
+      cells:
+        row.line === undefined
+          ? ["", row.change ?? ""]
+          : workCells(style, row.line),
+    })),
+    style,
+  });
+
+/** How many items a picker row has pending. */
+const countLabel = (lines: readonly string[]) =>
+  lines.length > 0 ? plural(lines.length, "item") : "nothing pending";
 
 /** A tracked repository outside the dotfiles that only needs pulling. */
 interface RepoPull {
@@ -531,18 +601,21 @@ export const upCheck = Effect.gen(function* () {
     (group) => hasWork(group) || group.blocked.length > 0,
   );
 
-  for (const group of groups) {
-    if (hasWork(group) || group.blocked.length > 0) {
-      yield* log.info(style.label(`${group.title}:`));
+  const rows = groups.flatMap((group): PendingRow[] =>
+    hasWork(group) || group.blocked.length > 0
+      ? groupLines(group).map((line) => ({ group: group.title, line }))
+      : [
+          {
+            group: group.title,
+            change: group.unknown
+              ? { text: "unavailable", paint: style.warn }
+              : { text: "up to date", paint: style.dim },
+          },
+        ],
+  );
 
-      for (const line of groupLines(group))
-        yield* log.info(`  ${styleWorkLine(style, line)}`);
-    } else {
-      yield* log.info(
-        `${style.label(`${group.title}:`)} ${group.unknown ? style.warn("unavailable") : style.dim("up to date")}`,
-      );
-    }
-  }
+  for (const line of pendingTable(style, "Updates", rows))
+    yield* log.info(line);
 
   if (working.length > 0) {
     yield* log.info("Run `dot up` to apply.");
@@ -569,22 +642,33 @@ const pickGroups = Effect.fn("Up.pick")(function* (
 
   if (opts.yes) return { offered, picked: offered };
 
+  // Rows are plain padded columns: the prompt measures and underlines titles
+  // itself, and the pending table above already lists the items.
+  const nameWidth = Math.max(
+    ...offered.map((group) => GROUP_INFO[group].title.length),
+  );
+
+  const countWidth = Math.max(
+    ...offered.map((group) => countLabel(work[group]).length),
+  );
+
+  // Paging marker, checkbox and the gaps between columns.
+  const room = (process.stdout.columns ?? 80) - 8 - nameWidth - countWidth - 4;
+
   const picked = yield* Prompt.run(
     Prompt.MultiSelect({
       message: "Choose updates:",
       choices: offered.map((group) => ({
-        title: GROUP_INFO[group].title,
+        title: `${GROUP_INFO[group].title.padEnd(nameWidth)}  ${countLabel(work[group]).padEnd(countWidth)}  ${truncate(GROUP_INFO[group].description, room)}`,
         value: group,
-        description:
-          work[group].length > 0
-            ? work[group].slice(0, 3).join(", ") +
-              (work[group].length > 3 ? ", ..." : "")
-            : GROUP_INFO[group].description,
         selected: true,
       })),
     }),
   ).pipe(
-    Effect.catchTag("QuitError", () => Effect.succeed(offered.slice(0, 0))),
+    // Quitting leaves the cursor at the end of the last row, so move past it.
+    Effect.catchTag("QuitError", () =>
+      writeText("\n").pipe(Effect.as(offered.slice(0, 0))),
+    ),
     // NodeTerminal retains its raw readline resource for a 10 ms idle window.
     Effect.tap(() => Effect.sleep("20 millis")),
   );
@@ -772,19 +856,19 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
       containers,
     );
 
-    const style = cliStyler();
+    const pending = UP_GROUPS.flatMap((group) =>
+      work[group].map((line) => ({ group: GROUP_INFO[group].title, line })),
+    );
 
-    for (const group of UP_GROUPS) {
-      if (work[group].length === 0) continue;
+    for (const line of pendingTable(cliStyler(), "Pending updates", pending))
+      yield* log.info(line);
 
-      yield* log.info(style.label(`${GROUP_INFO[group].title}:`));
-
-      for (const line of work[group])
-        yield* log.info(`  ${styleWorkLine(style, line)}`);
-
-      if (group === "dotfiles" || group === "repos")
-        yield* logIncoming(status, repos);
-    }
+    if (
+      work.dotfiles.length > 0 ||
+      work.repos.length > 0 ||
+      work.skills.length > 0
+    )
+      yield* logIncoming(status, repos);
 
     if (!opts.force && UP_GROUPS.every((group) => work[group].length === 0)) {
       yield* log.success("Everything is up to date");
@@ -847,6 +931,16 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
     );
     ran.add(group);
 
+    // Group this stage's recap entries under its title.
+    const recapFrom = actions.length;
+
+    const stampRecap = () =>
+      actions.splice(
+        recapFrom,
+        Infinity,
+        ...actions.slice(recapFrom).map(withStage(GROUP_INFO[group].title)),
+      );
+
     if (isUpStage(group)) {
       // The stage itself never asks for a password, so set up the unit it
       // starts first, while there's a terminal to ask in.
@@ -877,6 +971,7 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
           picked.has(next),
         );
 
+        stampRecap();
         yield* logUpdateSummary(
           updatedRepos,
           miseToolChanges,
@@ -939,14 +1034,17 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
 
       actions.push(yield* systemUpdate);
     }
+
+    stampRecap();
   }
 
   if (!ran.has("system") && ran.has("stow")) {
     const synced = yield* syncRootPatches();
+    const stow = withStage(GROUP_INFO.stow.title);
 
-    if (synced) actions.push(done("Installed the Omarchy patch hook"));
+    if (synced) actions.push(stow(done("Installed the Omarchy patch hook")));
     else if (synced === null)
-      actions.push(warn("Could not install the Omarchy patch hook"));
+      actions.push(stow(warn("Could not install the Omarchy patch hook")));
   }
 
   yield* logUpdateSummary(updatedRepos, miseToolChanges, actions, startedAt);
