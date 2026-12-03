@@ -2,7 +2,7 @@
 name: dot-git-commit
 license: Apache-2.0
 compatibility: Requires Git and the dot git commit gateway in a build-capable agent. Working-tree refresh uses the context CLI when injected commit context is unavailable or stale.
-description: Commit workflow using the dot git commit gateway, splitting a reviewed changeset into coherent commits by default. Use only after the user explicitly requests a commit or push, including /commit or /commit-push. Never infer authorisation for later changes; never run raw git commit.
+description: Commit workflow using the dot git commit gateway, splitting a reviewed changeset into coherent commits by default. Use only after the user explicitly requests a commit or push, including /commit or /commit-push, or when the repository's AGENTS.md rollout rule allows one. Never infer authorisation for later changes; never run raw git commit.
 ---
 
 # Git Commit
@@ -19,6 +19,9 @@ staging, and message authoring around it.
 - One request authorises the coherent commit series needed for that changeset.
   It does not authorise a later change, a second changeset, or another push.
   Ask or stop unless the user explicitly requests that follow-up work.
+- A repository whose `AGENTS.md` sets a rollout rule (such as committing and
+  pushing once a change is approved) stands in for the request there: commit
+  and push as that rule says.
 - Run in a build agent. Raw `git commit` is denied in the OpenCode permission
   config; `dot git commit` is the allowed path. If `dot git commit` is denied,
   stop and report that this needs a build agent, do not fall back to `git commit`.
@@ -137,7 +140,8 @@ dot git commit -m "<subject>" --push
   moved-ahead remote fast-forwards, sets the upstream when missing, and never
   force-pushes. On a rebase conflict it aborts and keeps your commit for manual
   integration. Only push when the user asked for this specific push (a
-  `/commit-push` invocation, or explicit "push").
+  `/commit-push` invocation, or explicit "push") or the repository's rollout
+  rule allows it.
 - When a pre-push hook fails, don't ask what to do. Sort each failure by file:
   - In a file the push contains: fix it, commit the fix, and push again.
   - Only in files the push doesn't contain (such as the user's uncommitted

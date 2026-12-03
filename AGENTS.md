@@ -119,6 +119,15 @@ Personal dotfiles: don't aim for coverage and don't add tests. There is no regre
 - Basic health check: `dot doctor`. `mise tasks` lists every task.
 - MCP config sync: `dot mcp sync` renders every harness's MCP config from private `dotfiles-private/mcp.yml`; `dot update` runs it, and a manual sync needs `dot stow` after.
 
+## Rollout
+
+This repository, the private overlay and `~/repos/skills` share one rule: once a change is reviewed and approved, it goes in without asking again. It's lighter than Upkeep, which skips the review too.
+
+- Hand finished work over with `change-review-handoff`, but swap its next-steps question for one approval question, since approving here means commit and push. Any approval counts: Approve in the review, or an approving reply in the Inbox or chat.
+- On approval, commit the session's own changes through `dot git commit`, leaving other sessions' work alone, push, run the matching `dot up` stage below, and say what landed. Notes on an approval are guidance: make the small, clear ones, rerun the checks and push without a second review.
+- Don't ask whether something needs a review or a push. Make a sensible call, then say what you did and why.
+- New branches, pull requests and releases still wait for the user to ask.
+
 ## Applying Changes
 
 - When a change only takes effect on this machine through `dot up`, run the narrowest stage yourself once checks pass, without offering it: `dot up stow` (stow, completions, MCP sync), `dot up tools` (mise), `dot up plugins` (Pi, Plannotator and OpenCode plugins), `dot up herdr` (Herdr plugins and machines) or `dot agent sync` (agent instructions). These stages are headless and apply the local checkout, so they need no commit or push. `mise run dot:build` already installs a rebuilt `dot`.
