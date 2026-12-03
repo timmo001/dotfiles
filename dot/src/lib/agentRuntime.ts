@@ -1,5 +1,5 @@
 import { Api } from "@timmo001/effect-gh";
-import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import { Effect, FileSystem, Option, Result, Schedule, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { basename, dirname, join, resolve } from "path";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -628,9 +628,16 @@ const opencodePluginState = Effect.fn("agentRuntime.opencodePluginState")(
     const executor = yield* CommandExecutor;
 
     const match = /^\s+(\S+) (\S+) \((.+)\)$/m.exec(
-      yield* executor.run(OPENCODE, ["plugin", "check", target], {
-        cwd: HOME_DIR,
-      }),
+      yield* executor
+        .run(OPENCODE, ["plugin", "check", target], { cwd: HOME_DIR })
+        .pipe(
+          // `dot up` checks straight after reloading the service, which can
+          // still be coming back
+          Effect.retry({
+            times: 5,
+            schedule: Schedule.exponential("500 millis"),
+          }),
+        ),
     );
 
     if (!match) return null;
