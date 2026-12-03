@@ -40,7 +40,6 @@ import {
   agentPlugins,
   checkAll,
   groupLines,
-  hasWork,
   pendingGroups,
   tools as checkTools,
   type PendingGroup,
@@ -585,49 +584,117 @@ const handOffToHerdr = Effect.fn("Up.handOffToHerdr")(function* (
   yield* log.info(`Follow it with herdr pane read ${opened}`);
 });
 
-/** Report everything pending, exiting 10 when there is work and 2 when a check failed. */
-export const upCheck = Effect.gen(function* () {
+/**
+ * The checks each `dot up` group's work comes from, so a failed check shows
+ * the groups it feeds as unavailable. Agents and shell have no check of their
+ * own: they only run as follow-ons, so the overview leaves them out.
+ */
+const CHECK_SOURCES: Partial<Record<UpGroup, readonly PendingGroup["id"][]>> = {
+  dotfiles: ["dotfiles"],
+  skills: ["skills"],
+  repos: ["dotfiles"],
+  stow: ["dotfiles"],
+  tools: ["tools"],
+  plugins: ["plugins"],
+  "first-party": ["packages"],
+  containers: [],
+  herdr: ["dotfiles"],
+  gh: ["gh"],
+  packages: ["packages"],
+  system: ["packages", "omarchy"],
+};
+
+/**
+ * Check everything and log one table of every checked `dot up` group, with
+ * its pending items or whether it's up to date, then the incoming commits.
+ * `dot up` and `dot up --check` both open with it, so they always agree.
+ */
+const checkOverview = Effect.gen(function* () {
   const log = yield* OutputLog;
 
-  yield* log.section("Update Check");
+  yield* log.section("Checking For Updates");
 
-  const status = yield* checkAll(CHECK_TIMEOUT);
+  const [status, containers] = yield* log.withSpinner(
+    "Checking everything",
+    Effect.all([checkAll(CHECK_TIMEOUT), pendingContainers], {
+      concurrency: 2,
+    }),
+  );
+
   yield* saveStatus(status).pipe(Effect.ignore);
 
+  // The check has just fetched, so this scan reads the cached upstreams.
+  const repos = yield* (yield* DotDiff)
+    .getAll()
+    .pipe(Effect.orElseSucceed((): readonly DiffRepo[] => []));
+
+  const pulls = repoPulls(repos, status.dot.pending);
   const groups = pendingGroups(status);
+
+  const work = groupWork(
+    groups,
+    pulls,
+    status.packages.firstParty ?? [],
+    containers,
+  );
+
+  const failed = new Set(
+    groups.filter((group) => group.unknown).map((group) => group.id),
+  );
+
   const style = cliStyler();
+  let unavailable = false;
 
-  const working = groups.filter(
-    (group) => hasWork(group) || group.blocked.length > 0,
-  );
+  const rows = UP_GROUPS.flatMap((group): PendingRow[] => {
+    const sources = CHECK_SOURCES[group];
+    const title = GROUP_INFO[group].title;
 
-  const rows = groups.flatMap((group): PendingRow[] =>
-    hasWork(group) || group.blocked.length > 0
-      ? groupLines(group).map((line) => ({ group: group.title, line }))
-      : [
-          {
-            group: group.title,
-            change: group.unknown
-              ? { text: "unavailable", paint: style.warn }
-              : { text: "up to date", paint: style.dim },
-          },
-        ],
-  );
+    if (sources === undefined) return [];
+
+    if (work[group].length > 0)
+      return work[group].map((line) => ({ group: title, line }));
+
+    if (sources.some((id) => failed.has(id))) {
+      unavailable = true;
+
+      return [
+        { group: title, change: { text: "unavailable", paint: style.warn } },
+      ];
+    }
+
+    return [{ group: title, change: { text: "up to date", paint: style.dim } }];
+  });
 
   for (const line of pendingTable(style, "Updates", rows))
     yield* log.info(line);
 
-  if (working.length > 0) {
-    yield* log.info("Run `dot up` to apply.");
-  }
+  const hasWork = UP_GROUPS.some((group) => work[group].length > 0);
+
+  if (
+    work.dotfiles.length > 0 ||
+    work.repos.length > 0 ||
+    work.skills.length > 0
+  )
+    yield* logIncoming(status, repos);
+
+  if (!hasWork && !unavailable) yield* log.success("Everything is up to date");
+
+  return { work, pulls, hasWork, unavailable };
+}).pipe(Effect.withSpan("Up.checkOverview"));
+
+/** Report everything pending, exiting 10 when there is work and 2 when a check failed. */
+export const upCheck = Effect.gen(function* () {
+  const log = yield* OutputLog;
+  const overview = yield* checkOverview;
+
+  if (overview.hasWork) yield* log.info("Run `dot up` to apply.");
 
   yield* Effect.sync(() => {
-    process.exitCode =
-      working.length > 0
-        ? UPDATE_CHECK_AVAILABLE_EXIT
-        : groups.some((group) => group.unknown)
-          ? UPDATE_CHECK_ERROR_EXIT
-          : 0;
+    process.exitCode = overview.hasWork
+      ? UPDATE_CHECK_AVAILABLE_EXIT
+      : overview.unavailable
+        ? UPDATE_CHECK_ERROR_EXIT
+        : 0;
   });
 }).pipe(Effect.withSpan("Up.check"));
 
@@ -816,7 +883,6 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
   const changed = new Set<UpGroup>(opts.changed ?? []);
   const restarted = (opts.groups?.length ?? 0) > 0 || changed.size > 0;
 
-  let status: PendingStatus | null = null;
   let groups: readonly UpGroup[];
   let declined: ReadonlySet<UpGroup> = new Set(opts.declined ?? []);
   let pulls: readonly RepoPull[] = [];
@@ -828,58 +894,16 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
     // the repos stage does not fall through to its unnamed default-branch scan.
     if (groups.includes("repos")) pulls = yield* pendingRepoPulls();
   } else {
-    yield* log.section("Checking For Updates");
+    const overview = yield* checkOverview;
 
-    const [checked, containers] = yield* log.withSpinner(
-      "Checking everything",
-      Effect.all([checkAll(CHECK_TIMEOUT), pendingContainers], {
-        concurrency: 2,
-      }),
-    );
+    pulls = overview.pulls;
 
-    status = checked;
-    yield* saveStatus(status).pipe(Effect.ignore);
-
-    // The check has just fetched, so this scan reads the cached upstreams.
-    const dotDiff = yield* DotDiff;
-
-    const repos = yield* dotDiff
-      .getAll()
-      .pipe(Effect.orElseSucceed((): readonly DiffRepo[] => []));
-
-    pulls = repoPulls(repos, status.dot.pending);
-
-    const work = groupWork(
-      pendingGroups(status),
-      pulls,
-      status.packages.firstParty ?? [],
-      containers,
-    );
-
-    const pending = UP_GROUPS.flatMap((group) =>
-      work[group].map((line) => ({ group: GROUP_INFO[group].title, line })),
-    );
-
-    for (const line of pendingTable(cliStyler(), "Pending updates", pending))
-      yield* log.info(line);
-
-    if (
-      work.dotfiles.length > 0 ||
-      work.repos.length > 0 ||
-      work.skills.length > 0
-    )
-      yield* logIncoming(status, repos);
-
-    if (!opts.force && UP_GROUPS.every((group) => work[group].length === 0)) {
-      yield* log.success("Everything is up to date");
-
-      return;
-    }
+    if (!opts.force && !overview.hasWork) return;
 
     // Only work that needs prompts answered opens a Herdr tab.
     if (!interactive()) return yield* handOffToHerdr(opts);
 
-    const choice = yield* pickGroups(work, opts);
+    const choice = yield* pickGroups(overview.work, opts);
 
     groups = choice.picked;
     declined = new Set(
