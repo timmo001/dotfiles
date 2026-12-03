@@ -6,7 +6,8 @@
 // Modes, set through the `timmo.agent-screen` IPC target (dot agent screen
 // view drives it, and Super + Alt + A steps through them):
 //   overlay     translucent views stacked in the corner of the focused
-//               monitor. Clicks pass through them to whatever is underneath.
+//               monitor. When the pointer reaches them they jump to the
+//               other bottom corner, out of its way.
 //   fullscreen  the same views side by side, filling the focused monitor.
 //               Escape or a click goes back to the overlay.
 //   hidden      nothing, such as while they're tiled wl-mirror windows.
@@ -27,6 +28,9 @@ Item {
   property var manifest: null
 
   property string mode: "overlay"
+  // Which bottom corner the overlay sits in; it swaps when the pointer
+  // reaches it
+  property bool onLeft: false
 
   // How much of the monitor's width a corner view takes at most, and how
   // much shows through it
@@ -175,8 +179,8 @@ Item {
 
     visible: count > 0 && root.targetScreen !== null && root.mode === "overlay"
     screen: root.targetScreen
-    anchors { bottom: true; right: true }
-    margins { bottom: root.margin; right: root.margin }
+    anchors { bottom: true; left: root.onLeft; right: !root.onLeft }
+    margins { bottom: root.margin; left: root.margin; right: root.margin }
     implicitWidth: Math.max(1, Math.round(corner.viewWidth))
     implicitHeight: Math.max(1, Math.round(corner.viewWidth * root.aspect * count + root.gap * Math.max(0, count - 1)))
     color: "transparent"
@@ -184,13 +188,17 @@ Item {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
-    // An empty input region, so every click lands on what's underneath
-    mask: Region {}
-
     Column {
       anchors.fill: parent
       spacing: root.gap
       opacity: root.overlayOpacity
+
+      // Wayland only reports the pointer to a surface that takes input, so
+      // it keeps its input region and gets out of the way as soon as the
+      // pointer arrives, before there's anything to click
+      HoverHandler {
+        onHoveredChanged: if (hovered) root.onLeft = !root.onLeft
+      }
 
       Repeater {
         model: root.busyScreens

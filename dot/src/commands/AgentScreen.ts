@@ -448,7 +448,7 @@ const mirrorUnit = (output: string) =>
 
 const VIEW_MESSAGES: Record<ViewMode, string> = {
   overlay:
-    "Showing each agent screen with windows as a translucent corner view that clicks pass through.",
+    "Showing each agent screen with windows as a translucent corner view that moves to the other corner when the pointer reaches it.",
   tile: "Showing each agent screen with windows in a tiled wl-mirror window.",
   fullscreen:
     "Showing the agent screens full screen. Escape or a click goes back to the corner views.",
