@@ -1,6 +1,6 @@
 import { Api, PullRequest, type GitHubError } from "@timmo001/effect-gh";
 import { Effect, Match, Schema } from "effect";
-import { gitCurrentBranch, gitRemoteOrigin } from "./git.js";
+import { gitCurrentBranch, gitHead, gitRemoteOrigin } from "./git.js";
 import { formatCause } from "./schema.js";
 
 /** A GitHub actor that may be missing when the account was deleted. */
@@ -189,7 +189,78 @@ export const currentRepository = Effect.fn("currentRepository")(function* (
   return slug;
 });
 
-/** Look up a pull request; `undefined` selects the current branch's pull request, preferring an open one. */
+const HeadPull = Schema.Struct({
+  number: Schema.Int,
+  title: Schema.String,
+  url: Schema.String,
+  state: Schema.Literals(["OPEN", "CLOSED", "MERGED"]),
+  headRefOid: Schema.String,
+  headRefName: Schema.String,
+  headRepository: Schema.NullOr(
+    Schema.Struct({ nameWithOwner: Schema.String }),
+  ),
+});
+
+type HeadPull = typeof HeadPull.Type;
+
+const HeadPulls = Schema.Struct({
+  data: Schema.Struct({
+    repository: Schema.Struct({
+      pullRequests: Schema.Struct({ nodes: Schema.Array(HeadPull) }),
+    }),
+  }),
+});
+
+// Search's `head:` qualifier matches branch names that begin with the word, so
+// `fix` also returns `fix-login`, and only the newest page is kept. The
+// connection filter is the branch name itself.
+const HEAD_PULLS_QUERY = `query($owner: String!, $name: String!, $branch: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(
+      headRefName: $branch
+      states: [OPEN, CLOSED, MERGED]
+      first: 20
+      orderBy: { field: UPDATED_AT, direction: DESC }
+    ) {
+      nodes {
+        number title url state headRefOid headRefName
+        headRepository { nameWithOwner }
+      }
+    }
+  }
+}`;
+
+/**
+ * The pull request for this checkout when several share the branch name, such
+ * as GitHub's `patch-1`: this commit's open one, then an open one from this
+ * repository, then any open one, then this commit's closed one.
+ */
+const chooseCurrentPullRequest = (
+  pulls: readonly HeadPull[],
+  branch: string,
+  repository: string,
+  head: string,
+) => {
+  const slug = repository.split("/").slice(-2).join("/");
+  const found = pulls.filter((pr) => pr.headRefName === branch);
+  const open = found.filter((pr) => pr.state === "OPEN");
+  const sha = head.trim();
+  const onOrigin = (pr: HeadPull) => pr.headRepository?.nameWithOwner === slug;
+  const sameCommit = (pr: HeadPull) => sha !== "" && pr.headRefOid === sha;
+
+  return (
+    open.find(sameCommit) ??
+    open.find(onOrigin) ??
+    open[0] ??
+    found.find(sameCommit) ??
+    found[0]
+  );
+};
+
+/**
+ * Look up a pull request. `undefined` selects the current branch's pull
+ * request by its exact head ref name.
+ */
 export const viewPullRequest = Effect.fn("viewPullRequest")(function* (
   selector: number | undefined,
   repo: string | undefined,
@@ -210,15 +281,30 @@ export const viewPullRequest = Effect.fn("viewPullRequest")(function* (
       message: "the current directory is not on a branch; pass a number",
     });
 
-  const found = (yield* PullRequest.query({
-    repository,
-    head: branch,
-    state: "all",
-    limit: 20,
-    fields: ["number", "title", "url", "state", "headRefOid", "headRefName"],
-  })).filter((pr) => pr.headRefName === branch);
+  const [owner, name] = repository.split("/").slice(-2);
 
-  const pr = found.find((candidate) => candidate.state === "OPEN") ?? found[0];
+  if (!owner || !name)
+    return yield* new PullRequestLookupError({
+      message: `unrecognised repository: ${repository}`,
+    });
+
+  const response = yield* graphql(
+    HEAD_PULLS_QUERY,
+    { owner, name, branch },
+    HeadPulls,
+  );
+
+  // A missing commit only drops the "this checkout" preference.
+  const head = yield* gitHead(process.cwd()).pipe(
+    Effect.orElseSucceed(() => ""),
+  );
+
+  const pr = chooseCurrentPullRequest(
+    response.data.repository.pullRequests.nodes,
+    branch,
+    repository,
+    head,
+  );
 
   if (!pr)
     return yield* new PullRequestLookupError({
