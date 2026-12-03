@@ -123,7 +123,8 @@ Personal dotfiles: don't aim for coverage and don't add tests. There is no regre
 
 This repository, the private overlay and `~/repos/skills` share one rule: once a change is reviewed and approved, it goes in without asking again. It's lighter than Upkeep, which skips the review too.
 
-- Hand finished work over with `change-review-handoff`, but swap its next-steps question for one approval question, since approving here means commit and push. Any approval counts: Approve in the review, or an approving reply in the Inbox or chat.
+- Hand finished work over with `change-review-handoff`, but swap its next-steps question for an approval question, since approving here means commit and push. Approve in the review, or an approving reply in the Inbox or chat, both count.
+- An approval covers only the repository it was given for. With several repositories under review, make the question a `:::question-multi` with one tick per repository plus an "Approve all" choice, and push only the ones approved; the rest wait for their own approval.
 - On approval, commit the session's own changes through `dot git commit`, leaving other sessions' work alone, push, run the matching `dot up` stage below, and say what landed. Notes on an approval are guidance: make the small, clear ones, rerun the checks and push without a second review.
 - Don't ask whether something needs a review or a push. Make a sensible call, then say what you did and why.
 - New branches, pull requests and releases still wait for the user to ask.
