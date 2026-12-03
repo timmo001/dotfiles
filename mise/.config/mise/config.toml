@@ -91,7 +91,7 @@ version = "latest"
 minimum_release_age = "0s"
 
 [tools."github:home-assistant/installer"]
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 prerelease = true
 asset_pattern = "Home.Assistant.Installer_*_amd64.AppImage"
 format = "raw"
