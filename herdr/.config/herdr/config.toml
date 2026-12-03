@@ -148,9 +148,32 @@ description = "toggle mascot"
 # when any is on, and otherwise turns on the ones that answer SSH. Probes run in parallel so
 # offline machines stay off, then enables run one at a time: `herdr machine enable` rewrites the
 # whole catalog with no lock, so overlapping enables keep only the last write. Herdr's own status
-# check skips disabled machines, hence the SSH probe.
+# check skips disabled machines, hence the SSH probe. prefix+m leaves the "[HA]" machines off;
+# prefix+ctrl+m turns them on too. Either turns every machine off when any is on.
 [[keys.command]]
 key = "prefix+m"
+type = "shell"
+command = '''
+if herdr machine list --json | jq -e 'any(.enabled)' >/dev/null; then
+  herdr machine list --json | jq -r '.[].id' | while read -r id; do herdr machine disable "$id"; done
+else
+  herdr machine list --json | jq -r '.[] | select(.label | startswith("[HA]") | not) | "\(.id) \(.target)"' | {
+    online=$(mktemp)
+    trap 'rm -f "$online"' EXIT
+    while read -r id target; do
+      { ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$target" true 2>/dev/null && printf '%s\n' "$id" >> "$online"; } &
+    done
+    wait
+    while read -r id; do
+      herdr machine enable "$id"
+    done < "$online"
+  }
+fi
+'''
+description = "toggle saved machines that are online, except Home Assistant"
+
+[[keys.command]]
+key = "prefix+ctrl+m"
 type = "shell"
 command = '''
 if herdr machine list --json | jq -e 'any(.enabled)' >/dev/null; then
@@ -169,7 +192,7 @@ else
   }
 fi
 '''
-description = "toggle saved machines that are online"
+description = "toggle saved machines that are online, including Home Assistant"
 
 [theme]
 name = "tokyo-night"
