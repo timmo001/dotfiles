@@ -102,7 +102,9 @@ const render = (status: PendingStatus) => {
         ].join("\n");
       }
 
-      return `${group.title}: ${group.unknown ? "unavailable" : "up to date"}`;
+      if (!group.unknown) return `${group.title}: up to date`;
+
+      return `${group.title}: unavailable${group.reason ? ` (${group.reason})` : ""}`;
     })
     .join("\n");
 
@@ -196,12 +198,12 @@ export const checkSnapshot = Effect.fn("UpdatesSnapshot.check")(function* (
   const kept = options.quick ? Option.getOrUndefined(previous) : undefined;
 
   if (kept) {
-    const fresh = yield* Effect.all(
+    const { pluginsCheck, ...fresh } = yield* Effect.all(
       {
         dot: dotfiles(options.timeout),
         skills: skills(options.timeout),
         tools: tools(options.timeout),
-        plugins: agentPlugins(options.timeout),
+        pluginsCheck: agentPlugins(options.timeout),
         gh: ghExtensions(),
         ghUpgrades: ghUpgrades(options.timeout),
       },
@@ -209,7 +211,7 @@ export const checkSnapshot = Effect.fn("UpdatesSnapshot.check")(function* (
     );
 
     return yield* snapshotOf(
-      { ...kept.status, ...fresh },
+      { ...kept.status, ...fresh, ...pluginsCheck },
       kept.packagesCheckedAt,
     );
   }

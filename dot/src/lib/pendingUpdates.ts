@@ -6,8 +6,10 @@
 
 import { Extension } from "@timmo001/effect-gh/cli";
 import { Clock, Effect, FileSystem, Match, Option, Schema } from "effect";
+import { basename } from "path";
 import { lines, query, type QueryResult } from "./boundedQuery.js";
 import { HOME_DIR } from "./paths.js";
+import type { CommandError } from "../services/CommandExecutor.js";
 import { missingArchPackages } from "./packageSetup.js";
 import { Config } from "../services/Config.js";
 import {
@@ -93,6 +95,8 @@ export const PendingStatus = Schema.Struct({
   omarchyPatches: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Pi, Plannotator and OpenCode plugins with an update. */
   plugins: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+  /** Why the agent plugins check couldn't run, or null when it ran. */
+  pluginsError: Schema.optionalKey(Schema.NullOr(Schema.String)),
   gh: Schema.NullOr(Schema.Array(Schema.String)),
   /** Installed gh extensions with an upgrade, as `name old -> new`. */
   ghUpgrades: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
@@ -405,14 +409,35 @@ export const ghUpgrades = (timeout: number) =>
     Effect.orElseSucceed(() => null),
   );
 
-/** Pi, Plannotator and OpenCode plugins with an update, or null when the check fails. */
+/** A failed command in one line: the command and its first stderr line. */
+const commandFailure = (error: CommandError) => {
+  const [program = "", ...args] = error.command.split(" ");
+  const [detail] = error.stderr.split("\n", 1);
+
+  return `${[basename(program), ...args].join(" ")} exited ${error.exitCode}${detail ? `: ${detail}` : ""}`;
+};
+
+/**
+ * Pi, Plannotator and OpenCode plugins with an update, or null with the
+ * reason when the check fails.
+ */
 export const agentPlugins = (timeout: number) =>
   pendingAgentPlugins.pipe(
+    Effect.map((plugins) => ({ plugins, pluginsError: null })),
     Effect.timeoutOrElse({
       duration: `${timeout} seconds`,
-      orElse: () => Effect.succeed(null),
+      orElse: () =>
+        Effect.succeed({
+          plugins: null,
+          pluginsError: `timed out after ${timeout}s`,
+        }),
     }),
-    Effect.orElseSucceed(() => null),
+    Effect.catchTag("CommandError", (error) =>
+      Effect.succeed({ plugins: null, pluginsError: commandFailure(error) }),
+    ),
+    Effect.catch((error) =>
+      Effect.succeed({ plugins: null, pluginsError: error.message }),
+    ),
   );
 
 /** One kind of pending work, as the bar, the OpenCode footer and `dot up` show it. */
@@ -432,6 +457,8 @@ export interface PendingGroup {
   readonly blocked: readonly string[];
   /** The check couldn't run. */
   readonly unknown: boolean;
+  /** Why the check couldn't run, when it says. */
+  readonly reason?: string;
 }
 
 const plural = (count: number, word: string) =>
@@ -486,6 +513,7 @@ export const pendingGroups = (
     missing: [],
     blocked: [],
     unknown: status.plugins === null,
+    reason: status.pluginsError ?? undefined,
   },
   {
     id: "packages",
@@ -549,14 +577,14 @@ export const checkAll = Effect.fn("PendingUpdates.checkAll")(function* (
   timeout: number,
   backoff?: AurBackoff,
 ) {
-  const checked = yield* Effect.all(
+  const { pluginsCheck, ...checked } = yield* Effect.all(
     {
       dot: dotfiles(timeout),
       skills: skills(timeout),
       tools: tools(timeout),
       packages: packages(timeout, backoff),
       omarchy: omarchy(timeout),
-      plugins: agentPlugins(timeout),
+      pluginsCheck: agentPlugins(timeout),
       gh: ghExtensions(),
       ghUpgrades: ghUpgrades(timeout),
     },
@@ -565,6 +593,7 @@ export const checkAll = Effect.fn("PendingUpdates.checkAll")(function* (
 
   const status: PendingStatus = {
     ...checked,
+    ...pluginsCheck,
     omarchyPatches: yield* omarchyPatchDrift(checked.omarchy, timeout),
   };
 

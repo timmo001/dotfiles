@@ -273,9 +273,9 @@ const stillNeeded = Effect.fn("Up.stillNeeded")(function* <R>(
   }
 
   if (group === "plugins") {
-    const pending = yield* agentPlugins(CHECK_TIMEOUT);
+    const { plugins } = yield* agentPlugins(CHECK_TIMEOUT);
 
-    return pending === null || pending.length > 0;
+    return plugins === null || plugins.length > 0;
   }
 
   return true;
@@ -348,6 +348,8 @@ interface PendingRow {
   readonly group: string;
   /** A pending work line, split into item and change. */
   readonly line?: string;
+  /** The item shown when there's no work line, such as why a check failed. */
+  readonly item?: Cell;
   /** The change shown when there's no work line. */
   readonly change?: Cell;
 }
@@ -367,7 +369,7 @@ const pendingTable = (
       group: row.group,
       cells:
         row.line === undefined
-          ? ["", row.change ?? ""]
+          ? [row.item ?? "", row.change ?? ""]
           : workCells(style, row.line),
     })),
     style,
@@ -638,8 +640,10 @@ const checkOverview = Effect.gen(function* () {
     containers,
   );
 
-  const failed = new Set(
-    groups.filter((group) => group.unknown).map((group) => group.id),
+  const failed = new Map(
+    groups
+      .filter((group) => group.unknown)
+      .map((group) => [group.id, group.reason]),
   );
 
   const style = cliStyler();
@@ -658,7 +662,14 @@ const checkOverview = Effect.gen(function* () {
       unavailable = true;
 
       return [
-        { group: title, change: { text: "unavailable", paint: style.warn } },
+        {
+          group: title,
+          item: {
+            text: sources.flatMap((id) => failed.get(id) ?? []).join("; "),
+            paint: style.dim,
+          },
+          change: { text: "unavailable", paint: style.warn },
+        },
       ];
     }
 
