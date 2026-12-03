@@ -3,6 +3,7 @@ import { OutputLog } from "../services/OutputLog.js";
 import { cliStyler } from "./ansi.js";
 import { gitOutput } from "./git.js";
 import { completedIn, plural } from "./runSummary.js";
+import { renderTable, type Cell, type Row } from "./table.js";
 import type { CommandExecutor } from "../services/CommandExecutor.js";
 import type { LogLevel } from "../services/OutputLog.js";
 import type { Styler } from "./ansi.js";
@@ -12,9 +13,6 @@ const MAX_COMMITS = 15;
 
 /** Most changed files listed per repository before the rest are counted. */
 const MAX_FILES = 50;
-
-/** Widest file path column before paths stop being padded. */
-const MAX_PATH_COLUMN = 60;
 
 /** A repository moved by `dot update`, with the revisions to compare. */
 export interface UpdatedRepo {
@@ -53,7 +51,14 @@ export interface RecapEntry {
   readonly message: string;
   /** Whether the work is out of the ordinary for a run, shown in bold. */
   readonly notable?: boolean;
+  /** The `dot up` stage it came from, grouping the recap table. */
+  readonly stage?: string;
 }
+
+/** Tag recap entries with the `dot up` stage they came from. */
+export const withStage =
+  (stage: string) =>
+  (entry: RecapEntry): RecapEntry => ({ ...entry, stage });
 
 /** A recap entry for a stage that did routine work. */
 export const done = (message: string): RecapEntry => ({
@@ -84,19 +89,28 @@ export const warn = (message: string): RecapEntry => ({
   message,
 });
 
-const renderRecapEntry = (
-  entry: RecapEntry,
-  style: Styler,
-  line: SummaryLine,
-) => {
-  switch (entry.status) {
-    case "done":
-      return line("success", recapMessage(entry, style));
-    case "skip":
-      return line("info", `${style.dim("○")} ${style.dim(entry.message)}`);
-    case "warn":
-      return line("warn", entry.message);
-  }
+/** A recap entry as a table row: its status mark and message. */
+const recapRow = (entry: RecapEntry, style: Styler): Row => {
+  const message = (paint: (text: string) => string): Cell => ({
+    text: entry.message,
+    paint,
+  });
+
+  const cells = ((): Row["cells"] => {
+    switch (entry.status) {
+      case "done":
+        return [
+          { text: "✓", paint: style.success },
+          message(entry.notable ? style.label : style.dim),
+        ];
+      case "skip":
+        return [{ text: "○", paint: style.dim }, message(style.dim)];
+      case "warn":
+        return [{ text: "!", paint: style.warn }, message(style.warn)];
+    }
+  })();
+
+  return entry.stage === undefined ? { cells } : { group: entry.stage, cells };
 };
 
 interface Commit {
@@ -201,30 +215,49 @@ const readChanges = (repo: UpdatedRepo) =>
     return { from, to, commits, files } satisfies RepoChanges;
   });
 
-const statusColour = (style: Styler, status: string): string => {
-  const label = status.padEnd(2);
-
+const statusCell = (style: Styler, status: string): Cell => {
   switch (status) {
     case "A":
-      return style.success(label);
+      return { text: status, paint: style.success };
     case "D":
-      return style.error(label);
+      return { text: status, paint: style.error };
     case "M":
-      return style.warn(label);
+      return { text: status, paint: style.warn };
     default:
-      return style.accent(label);
+      return { text: status, paint: style.accent };
   }
 };
 
-const lineCounts = (style: Styler, file: FileChange): string => {
-  if (file.added === null || file.deleted === null) return style.dim("binary");
+/** Colour `+n` green and `-n` red, and the other words with `other`. */
+const paintCounts =
+  (style: Styler, other: (text: string) => string = String) =>
+  (text: string) =>
+    text
+      .split(" ")
+      .map((part) =>
+        /^\+\d+$/.test(part)
+          ? style.success(part)
+          : /^-\d+$/.test(part)
+            ? style.error(part)
+            : part === ""
+              ? part
+              : other(part),
+      )
+      .join(" ");
 
-  return [
-    file.added > 0 ? style.success(`+${file.added}`) : "",
-    file.deleted > 0 ? style.error(`-${file.deleted}`) : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+const lineCounts = (style: Styler, file: FileChange): Cell => {
+  if (file.added === null || file.deleted === null)
+    return { text: "binary", paint: style.dim };
+
+  return {
+    text: [
+      file.added > 0 ? `+${file.added}` : "",
+      file.deleted > 0 ? `-${file.deleted}` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    paint: paintCounts(style),
+  };
 };
 
 /** Matches a Conventional Commits prefix such as `fix(dot)!: `. */
@@ -240,11 +273,8 @@ const commitSubject = (style: Styler, subject: string): string => {
   return `${style.accent(type)}${style.dim(scope)}${style.error(breaking)}${style.dim(":")} ${subject.slice(prefix.length)}`;
 };
 
-const repoHeading = (
-  style: Styler,
-  name: string,
-  changes: RepoChanges,
-): string => {
+/** A repository's table title: its name, range, and commit, file and line counts. */
+const repoTitle = (style: Styler, name: string, changes: RepoChanges): Cell => {
   const added = changes.files.reduce((sum, file) => sum + (file.added ?? 0), 0);
 
   const deleted = changes.files.reduce(
@@ -253,12 +283,19 @@ const repoHeading = (
   );
 
   const stats = [
+    `${changes.from} -> ${changes.to}`,
     plural(changes.commits.length, "commit"),
     plural(changes.files.length, "file"),
-    `${style.success(`+${added}`)} ${style.error(`-${deleted}`)}`,
-  ].join(style.dim(" · "));
+    `+${added} -${deleted}`,
+  ].join(" · ");
 
-  return `${style.label(style.accent(name))}  ${style.dim(`${changes.from} -> ${changes.to}`)}  ${stats}`;
+  return {
+    text: `${name}  ${stats}`,
+    paint: (text) =>
+      text.startsWith(name)
+        ? `${style.label(style.accent(name))}${paintCounts(style, style.dim)(text.slice(name.length))}`
+        : style.label(style.accent(text)),
+  };
 };
 
 /** Receives one summary line at its log level. */
@@ -284,50 +321,57 @@ const renderRepoChanges = (
       return;
     }
 
-    yield* line("info", repoHeading(style, repo.name, changes));
+    const more = (count: number): Row["cells"] => [
+      "",
+      { text: `...and ${count} more`, paint: style.dim },
+      "",
+    ];
 
-    if (changes.commits.length > 0) {
-      yield* line("info", `  ${style.label("Commits")}`);
+    const commits: Row[] = changes.commits
+      .slice(0, MAX_COMMITS)
+      .map((commit) => ({
+        cells: [
+          { text: commit.sha, paint: style.warn },
+          {
+            text: commit.subject,
+            paint: (text) => commitSubject(style, text),
+          },
+          "",
+        ],
+      }));
 
-      for (const commit of changes.commits.slice(0, MAX_COMMITS)) {
-        yield* line(
-          "info",
-          `    ${style.warn(commit.sha)} ${commitSubject(style, commit.subject)}`,
-        );
-      }
+    if (changes.commits.length > MAX_COMMITS)
+      commits.push({ cells: more(changes.commits.length - MAX_COMMITS) });
 
-      if (changes.commits.length > MAX_COMMITS) {
-        yield* line(
-          "info",
-          `    ${style.dim(`...and ${changes.commits.length - MAX_COMMITS} more`)}`,
-        );
-      }
+    const files: Row[] = changes.files
+      .slice(0, MAX_FILES)
+      .map((file, index) => ({
+        rule: index === 0,
+        cells: [
+          statusCell(style, file.status),
+          { text: file.path },
+          lineCounts(style, file),
+        ],
+      }));
+
+    if (changes.files.length > MAX_FILES)
+      files.push({ cells: more(changes.files.length - MAX_FILES) });
+
+    const title = repoTitle(style, repo.name, changes);
+
+    if (commits.length === 0 && files.length === 0) {
+      yield* line("info", title.paint?.(title.text) ?? title.text);
+
+      return;
     }
 
-    if (changes.files.length > 0) {
-      yield* line("info", `  ${style.label("Files changed")}`);
-
-      const shown = changes.files.slice(0, MAX_FILES);
-
-      const width = Math.min(
-        MAX_PATH_COLUMN,
-        Math.max(...shown.map((file) => file.path.length)),
-      );
-
-      for (const file of shown) {
-        yield* line(
-          "info",
-          `    ${statusColour(style, file.status)} ${file.path.padEnd(width)}  ${lineCounts(style, file)}`,
-        );
-      }
-
-      if (changes.files.length > MAX_FILES) {
-        yield* line(
-          "info",
-          `    ${style.dim(`...and ${changes.files.length - MAX_FILES} more`)}`,
-        );
-      }
-    }
+    for (const text of renderTable({
+      title,
+      columns: [{}, { flex: true }, { align: "right" }],
+      rows: [...commits, ...files],
+      style,
+    }))
+      yield* line("info", text);
   });
 
 /** Merge repeated pulls of one repository into a single range. */
@@ -344,20 +388,37 @@ const mergeUpdatedRepos = (
   return [...merged.values()];
 };
 
-const miseToolLine = (
-  style: Styler,
-  tool: MiseToolChange,
-  width: number,
-): string => {
-  const name = style.accent(tool.tool.padEnd(width));
+const miseToolRow = (style: Styler, tool: MiseToolChange): Row => {
+  const name: Cell = { text: tool.tool, paint: style.accent };
 
   switch (tool.change) {
     case "installed":
-      return `${style.success("I")}  ${name}  ${style.success(tool.version)}`;
+      return {
+        cells: [
+          name,
+          { text: "installed", paint: style.success },
+          "",
+          { text: tool.version, paint: style.success },
+        ],
+      };
     case "updated":
-      return `${style.warn("U")}  ${name}  ${style.warn(tool.previous)} ${style.dim("->")} ${style.success(tool.version)}`;
+      return {
+        cells: [
+          name,
+          { text: "updated", paint: style.warn },
+          { text: tool.previous, paint: style.warn },
+          { text: tool.version, paint: style.success },
+        ],
+      };
     case "removed":
-      return `${style.error("R")}  ${name}  ${tool.version}`;
+      return {
+        cells: [
+          name,
+          { text: "removed", paint: style.error },
+          tool.version,
+          "",
+        ],
+      };
   }
 };
 
@@ -370,13 +431,19 @@ const renderMiseTools = (
     if (tools.length === 0) return;
 
     yield* line("info", "");
-    yield* line("info", style.label(`Mise tools (${tools.length})`));
 
-    const width = Math.max(...tools.map(({ tool }) => tool.length));
-
-    for (const tool of tools) {
-      yield* line("info", `  ${miseToolLine(style, tool, width)}`);
-    }
+    for (const text of renderTable({
+      title: `Mise tools (${tools.length})`,
+      columns: [
+        { header: "Tool", flex: true },
+        { header: "Change" },
+        { header: "From", flex: true },
+        { header: "To", flex: true },
+      ],
+      rows: tools.map((tool) => miseToolRow(style, tool)),
+      style,
+    }))
+      yield* line("info", text);
   });
 
 const renderUpdateSummary = (
@@ -392,26 +459,32 @@ const renderUpdateSummary = (
 
     yield* line("section", "Summary");
 
-    if (repos.length > 0) {
-      yield* line(
-        "info",
-        style.label(`Updated repositories (${repos.length})`),
-      );
-
-      for (const repo of repos) {
-        yield* line("info", "");
-        yield* renderRepoChanges(repo, style, line);
-      }
+    for (const [index, repo] of repos.entries()) {
+      if (index > 0) yield* line("info", "");
+      yield* renderRepoChanges(repo, style, line);
     }
 
     yield* renderMiseTools(miseTools, style, line);
 
-    yield* line("info", "");
-    yield* line("info", style.label("Recap"));
+    if (actions.length > 0) {
+      if (repos.length > 0 || miseTools.length > 0) yield* line("info", "");
 
-    for (const entry of actions) {
-      yield* renderRecapEntry(entry, style, line);
+      for (const text of renderTable({
+        title: "Recap",
+        columns: [{}, { flex: true }],
+        rows: actions.map((entry) => recapRow(entry, style)),
+        style,
+      }))
+        yield* line("info", text);
     }
+
+    const warnings = actions.filter((entry) => entry.status === "warn").length;
+
+    if (warnings > 0)
+      yield* line(
+        "warn",
+        `${plural(warnings, "step")} ${warnings === 1 ? "needs" : "need"} attention`,
+      );
 
     yield* line("info", "");
     yield* line("info", yield* completedIn(startedAt));
