@@ -291,6 +291,7 @@ export const probeHttp = Effect.fn("Probe.http")(function* (
 
   const http = yield* HttpClient.HttpClient;
   const started = yield* Clock.currentTimeMillis;
+
   const request =
     options.host === undefined ? {} : { headers: { host: options.host } };
 
