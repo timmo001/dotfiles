@@ -508,7 +508,10 @@ export interface PushOutcome {
 
 /**
  * Rebase the current branch onto its upstream before pushing so a remote that
- * moved ahead fast-forwards instead of rejecting the push. Autostashes so a
+ * moved ahead fast-forwards instead of rejecting the push. Keeps merge commits
+ * (`--rebase=merges`): a plain rebase flattens a branch that merged another
+ * branch into rewritten copies of every merged commit, even when the remote
+ * hasn't moved. Autostashes so a
  * scoped commit that left other edits behind still rebases. On any failure it
  * aborts the rebase to restore the pre-pull state and reports an error, keeping
  * the local commit for manual integration. Never force-pushes.
@@ -522,7 +525,7 @@ function rebaseOnUpstream(
 
   return Effect.gen(function* () {
     const code = yield* run(
-      ["pull", "--rebase", "--autostash", "--no-edit"],
+      ["pull", "--rebase=merges", "--autostash", "--no-edit"],
       opts,
     );
 
@@ -533,7 +536,7 @@ function rebaseOnUpstream(
       ok: false,
       text: "",
       error:
-        "Could not rebase on the upstream before pushing; aborted the rebase and kept your local commit. Integrate the remote changes manually with git pull --rebase, then push.",
+        "Could not rebase on the upstream before pushing; aborted the rebase and kept your local commit. Integrate the remote changes manually with git pull --rebase=merges, then push.",
     };
   });
 }

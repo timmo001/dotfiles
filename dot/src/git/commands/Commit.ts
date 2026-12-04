@@ -676,7 +676,7 @@ function reportDryRun(
       } else {
         lines.push(
           hasUpstream
-            ? `[dry-run] Would pull --rebase then push: ${target}`
+            ? `[dry-run] Would pull --rebase=merges then push: ${target}`
             : `[dry-run] Would push: ${target}`,
         );
       }
