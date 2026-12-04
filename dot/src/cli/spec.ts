@@ -1082,23 +1082,29 @@ const servicesCommand = describe(
                     "timeout",
                     "How long the request and the TLS handshake may each take (default: 10 seconds)",
                   ).pipe(Flag.withDefault(10_000)),
+                  host: text(
+                    "host",
+                    "Host header to send instead of the URL's, such as the name a reverse proxy forwards",
+                  ),
                 },
-                ({ url, expect, slow, certWarn, timeout }) =>
+                ({ url, expect, slow, certWarn, timeout, host }) =>
                   probeHttp(url, {
                     expect: expect.length > 0 ? expect : [200],
                     slow: Duration.millis(slow),
                     certWarn: Duration.millis(certWarn),
                     timeout: Duration.millis(timeout),
+                    host: optional(host),
                   }),
               ),
               "Print a URL's status code, response time and certificate as a check status",
               [
                 "dot services probe http https://photos.timmo.dev/api/server/ping",
                 "dot services probe http --expect 302 https://bridge.timmo.dev",
+                "dot services probe http --host plannotator.timmo.dev http://127.0.0.1:43007/",
               ],
               {
                 description:
-                  "Sends a HEAD request, or a GET when HEAD isn't allowed, without following redirects, so a site behind a sign-in can expect its redirect. For HTTPS it also reads the certificate's expiry from the TLS handshake. Failed when the URL can't be reached, answers with a status that isn't an --expect, or its certificate has expired; a warning when it's slower than --slow or the certificate expires within --cert-warn.",
+                  "Sends a HEAD request, or a GET when HEAD isn't allowed, without following redirects, so a site behind a sign-in can expect its redirect. For HTTPS it also reads the certificate's expiry from the TLS handshake. --host sends another Host header, to check a local upstream behind a sign-in answers on the name its proxy forwards. Failed when the URL can't be reached, answers with a status that isn't an --expect, or its certificate has expired; a warning when it's slower than --slow or the certificate expires within --cert-warn.",
               },
             ),
           ]),

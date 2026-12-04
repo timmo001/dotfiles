@@ -976,7 +976,7 @@ Print a URL's status code, response time and certificate as a check status
 dot services probe http [flags] <url>
 ```
 
-Sends a HEAD request, or a GET when HEAD isn't allowed, without following redirects, so a site behind a sign-in can expect its redirect. For HTTPS it also reads the certificate's expiry from the TLS handshake. Failed when the URL can't be reached, answers with a status that isn't an --expect, or its certificate has expired; a warning when it's slower than --slow or the certificate expires within --cert-warn.
+Sends a HEAD request, or a GET when HEAD isn't allowed, without following redirects, so a site behind a sign-in can expect its redirect. For HTTPS it also reads the certificate's expiry from the TLS handshake. --host sends another Host header, to check a local upstream behind a sign-in answers on the name its proxy forwards. Failed when the URL can't be reached, answers with a status that isn't an --expect, or its certificate has expired; a warning when it's slower than --slow or the certificate expires within --cert-warn.
 
 **Options**
 
@@ -986,6 +986,7 @@ Sends a HEAD request, or a GET when HEAD isn't allowed, without following redire
 | `--slow` `<string>` | Response time that counts as a warning (default: 2 seconds) |
 | `--cert-warn` `<string>` | Time left on the certificate that counts as a warning (default: 14 days) |
 | `--timeout` `<string>` | How long the request and the TLS handshake may each take (default: 10 seconds) |
+| `--host` `<string>` | Host header to send instead of the URL's, such as the name a reverse proxy forwards |
 | `--help` `-h` | Show help information |
 
 **Arguments**
@@ -999,6 +1000,7 @@ Sends a HEAD request, or a GET when HEAD isn't allowed, without following redire
 ```bash
 dot services probe http https://photos.timmo.dev/api/server/ping
 dot services probe http --expect 302 https://bridge.timmo.dev
+dot services probe http --host plannotator.timmo.dev http://127.0.0.1:43007/
 ```
 
 ### `dot services watch`
