@@ -428,8 +428,94 @@ const followRewrittenUpstream = Effect.fn("Git.followRewrittenUpstream")(
   },
 );
 
+/** The git attribute a repository sets on files an app writes, such as its settings. */
+const APP_WRITTEN_ATTRIBUTE = "dot-app-written";
+
 /**
- * Fast-forward a repository without stashing local work. An upstream that was
+ * Let upstream win for files an app writes, which a repository marks with the
+ * `dot-app-written` attribute in its `.gitattributes`, such as a settings file
+ * every machine's copy of an app saves to while another machine commits it.
+ * A local change to one that the incoming commits also change would refuse
+ * the fast-forward, so it gives way: dropped when it already matches upstream,
+ * otherwise stashed with a message saying so, and logged either way. Other
+ * local work is left for the fast-forward to protect.
+ */
+const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
+  repoPath: string,
+) {
+  const log = yield* OutputLog;
+  const opts = { cwd: repoPath };
+  const lines = (output: string) => output.split("\n").filter(Boolean);
+
+  const changed = yield* gitOutput(["diff", "--name-only", "HEAD"], opts).pipe(
+    Effect.map(lines),
+    Effect.orElseSucceed((): string[] => []),
+  );
+
+  if (changed.length === 0) return;
+
+  const incoming = new Set(
+    yield* gitOutput(
+      ["diff", "--name-only", "HEAD", "@{u}", "--", ...changed],
+      opts,
+    ).pipe(
+      Effect.map(lines),
+      Effect.orElseSucceed((): string[] => []),
+    ),
+  );
+
+  if (incoming.size === 0) return;
+
+  // `git check-attr` prints `<path>: <attribute>: set` for each marked file
+  const marked = yield* gitOutput(
+    ["check-attr", APP_WRITTEN_ATTRIBUTE, "--", ...incoming],
+    opts,
+  ).pipe(
+    Effect.map((output) =>
+      lines(output).flatMap((line) => {
+        const suffix = `: ${APP_WRITTEN_ATTRIBUTE}: set`;
+
+        return line.endsWith(suffix) ? [line.slice(0, -suffix.length)] : [];
+      }),
+    ),
+    Effect.orElseSucceed((): string[] => []),
+  );
+
+  for (const file of marked) {
+    const same =
+      (yield* gitExitCode(["diff", "--quiet", "@{u}", "--", file], opts)) === 0;
+
+    if (same) {
+      yield* gitExitCode(["checkout", "--", file], opts);
+      yield* log.info(`${file}: this machine's change is already upstream`);
+
+      continue;
+    }
+
+    const stashed = yield* gitExitCode(
+      [
+        "stash",
+        "push",
+        "--quiet",
+        "--message",
+        `dot: ${file} as this machine's app wrote it, before taking upstream's`,
+        "--",
+        file,
+      ],
+      opts,
+    );
+
+    yield* stashed === 0
+      ? log.warn(
+          `${file}: took upstream's; this machine's change is in git stash`,
+        )
+      : log.warn(`${file}: couldn't stash this machine's change`);
+  }
+});
+
+/**
+ * Fast-forward a repository without stashing local work, besides files an app
+ * writes (see {@link yieldAppWrittenFiles}). An upstream that was
  * rewritten is followed with {@link followRewrittenUpstream}, which keeps only
  * the commits made here; other local commits are left alone, so the pull
  * fails. Returns true only when the pull succeeds. The network fetch runs first through
@@ -473,6 +559,8 @@ export function gitPullFastForward(
 
       return false;
     }
+
+    yield* yieldAppWrittenFiles(repoPath);
 
     const merged = yield* launcher
       .stream("git merge --quiet --ff-only --no-autostash --no-edit '@{u}'", {
