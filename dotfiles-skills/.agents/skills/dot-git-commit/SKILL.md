@@ -136,9 +136,10 @@ dot git commit -m "<subject>" --dry-run       # preview, change nothing
 dot git commit -m "<subject>" --push
 ```
 
-- `--push` pulls with `--rebase` (autostashing local edits) before pushing so a
-  moved-ahead remote fast-forwards, sets the upstream when missing, and never
-  force-pushes. On a rebase conflict it aborts and keeps your commit for manual
+- `--push` pulls with `--rebase=merges` (autostashing local edits) before
+  pushing so a moved-ahead remote fast-forwards, keeps merge commits (such as
+  merging the base branch into a pull request branch) instead of flattening
+  them, sets the upstream when missing, and never force-pushes. On a rebase conflict it aborts and keeps your commit for manual
   integration. Only push when the user asked for this specific push (a
   `/commit-push` invocation, or explicit "push") or the repository's rollout
   rule allows it.
