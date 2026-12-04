@@ -266,6 +266,11 @@ export interface HttpProbeOptions {
   readonly certWarn: Duration.Duration;
   /** How long the request and the TLS handshake may each take. */
   readonly timeout: Duration.Duration;
+  /**
+   * The Host header to send instead of the URL's, to check a local upstream
+   * answers on the name a reverse proxy forwards.
+   */
+  readonly host?: string | undefined;
 }
 
 /**
@@ -286,11 +291,13 @@ export const probeHttp = Effect.fn("Probe.http")(function* (
 
   const http = yield* HttpClient.HttpClient;
   const started = yield* Clock.currentTimeMillis;
+  const request =
+    options.host === undefined ? {} : { headers: { host: options.host } };
 
-  const response = yield* http.head(url).pipe(
+  const response = yield* http.head(url, request).pipe(
     Effect.filterOrElse(
       (head) => head.status !== 405,
-      () => http.get(url),
+      () => http.get(url, request),
     ),
     Effect.timeoutOrElse({
       duration: options.timeout,
