@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -67,6 +68,71 @@ Panel {
   function opacityOf(kind) {
     return service ? Math.round(service.opacityOf(kind) * 100) : 0
   }
+
+  // The overlay keys, read from Hyprland's binds by their descriptions, so
+  // each host's own keys and the macro pad's show. Each is [description,
+  // what the panel calls it]
+  readonly property var keyGroups: [
+    { title: "Media screen", binds: [
+      ["Media screen: show or hide", "Show or hide"],
+      ["Media screen: corner, tile or full screen", "Next view"],
+      ["Media screen: move window on or off", "Move window on or off"]
+    ] },
+    { title: "Agent screens", binds: [
+      ["Agent screen view", "Next view"],
+      ["Agent screen take over", "Take over or give back"]
+    ] },
+    { title: "Cameras", binds: [
+      ["Doorbell camera", "Doorbell"],
+      ["Printer camera", "Printer"]
+    ] },
+    { title: "Panel", binds: [
+      ["Overlays panel", "Open or close"]
+    ] }
+  ]
+  property var keys: []
+
+  function keyName(modmask, key) {
+    var parts = []
+    if (modmask & 64) parts.push("Super")
+    if (modmask & 4) parts.push("Ctrl")
+    if (modmask & 8) parts.push("Alt")
+    if (modmask & 1) parts.push("Shift")
+    parts.push(key)
+    return parts.join(" + ")
+  }
+
+  function readKeys(text) {
+    var binds
+    try { binds = JSON.parse(text) } catch (e) { return [] }
+    var found = {}
+    for (var i = 0; i < binds.length; i++) {
+      var description = String(binds[i].description || "").replace(/^Pad: /, "")
+      if (!found[description]) found[description] = []
+      found[description].push(root.keyName(binds[i].modmask, binds[i].key))
+    }
+    return root.keyGroups
+      .map(function(group) {
+        return {
+          title: group.title,
+          rows: group.binds
+            .filter(function(bind) { return !!found[bind[0]] })
+            .map(function(bind) { return { label: bind[1], keys: found[bind[0]].join(" · ") } })
+        }
+      })
+      .filter(function(group) { return group.rows.length > 0 })
+  }
+
+  Process {
+    id: keysReader
+    command: ["hyprctl", "binds", "-j"]
+    stdout: StdioCollector { id: keysOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.keys = root.readKeys(keysOutput.text)
+    }
+  }
+
+  onOpenedChanged: if (opened) keysReader.running = true
 
   function heroMeta() {
     var parts = []
@@ -390,12 +456,98 @@ Panel {
             onStep: function(direction) { root.run(["agent", "screen", "opacity", direction]) }
           }
 
+          // ---------- Keys ----------
+          PanelSeparator {
+            visible: root.keys.length > 0
+            foreground: root.contentForeground
+          }
+
+          SectionTitle {
+            visible: root.keys.length > 0
+            title: "Keys"
+          }
+
+          Column {
+            visible: root.keys.length > 0
+            width: parent.width
+            spacing: Style.space(12)
+
+            Repeater {
+              model: root.keys
+
+              Column {
+                id: keyGroup
+                required property var modelData
+                width: parent.width
+                spacing: Style.space(6)
+
+                Text {
+                  leftPadding: Style.space(6)
+                  text: keyGroup.modelData.title
+                  textFormat: Text.PlainText
+                  color: root.mutedColor
+                  font.family: root.contentFontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+
+                Repeater {
+                  model: keyGroup.modelData.rows
+
+                  KeyRow {
+                    required property var modelData
+                    label: modelData.label
+                    keys: modelData.keys
+                  }
+                }
+              }
+            }
+          }
+
           Item {
             width: parent.width
             height: Style.space(4)
           }
         }
       }
+    }
+  }
+
+  // One key binding: what it does, and its keys
+  component KeyRow: Item {
+    id: keyRow
+    property string label: ""
+    property string keys: ""
+
+    width: contentColumn.width
+    implicitHeight: Math.max(keyLabel.implicitHeight, keyKeys.implicitHeight)
+
+    Text {
+      id: keyLabel
+      anchors.left: parent.left
+      anchors.leftMargin: Style.space(6)
+      anchors.right: keyKeys.left
+      anchors.rightMargin: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      text: keyRow.label
+      textFormat: Text.PlainText
+      color: root.contentForeground
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.caption
+      elide: Text.ElideRight
+    }
+
+    Text {
+      id: keyKeys
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(6)
+      anchors.verticalCenter: parent.verticalCenter
+      text: keyRow.keys
+      textFormat: Text.PlainText
+      color: root.mutedColor
+      font.family: root.contentFontFamily
+      font.pixelSize: Style.font.caption
+      font.bold: true
     }
   }
 
