@@ -34,6 +34,8 @@ env:
 jobs:
   qmllint:
     runs-on: ubuntu-latest
+    # Arch's mirrors are outside servers, so their outages don't fail the lint
+    continue-on-error: true
     container: archlinux:latest@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7
     steps:
       - name: Install quickshell and qmllint
