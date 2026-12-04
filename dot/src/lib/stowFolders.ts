@@ -94,11 +94,14 @@ const DESKTOP_ONLY_STOW_FOLDERS = new Set<string>([
  *   alongside the stowed `config.json`.
  * - `.config/pitchfork`: the public `pitchfork` and private `pitchfork--station`
  *   packages both stow into it.
+ * - `.config/environment.d`: the public `environment` and private
+ *   `systemd--station` packages both stow into it.
  */
 const NO_FOLDING_TARGET_PREFIXES = [
   ".agents/skills",
   ".pi/agent",
   ".plannotator",
+  ".config/environment.d",
   ".config/fish/completions",
   ".config/ghostty",
   ".config/herdr",
