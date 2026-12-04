@@ -179,8 +179,8 @@ o.bind("SUPER + SHIFT + M", "Music Assistant", { launch = "music-assistant-compa
 
 -- Home Assistant
 o.bind("SUPER + H", "Home Assistant", [[omarchy-launch-webapp "https://prod.ha-core.localhost"]])
--- The 3D printer's camera from Kestrel, as the doorbell's (SUPER + ALT + C, per host)
-o.bind("SUPER + ALT + P", "Printer Camera Popup", [[mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}"; nohup setsid ~/.config/dotfiles/scripts/.local/bin/camera-popup --name printer bambu/camera >"${XDG_STATE_HOME:-$HOME/.local/state}/printer-camera-popup.log" 2>&1 < /dev/null &]])
+-- The 3D printer's camera from Kestrel on the media screen, as the doorbell's (SUPER + ALT + C, per host)
+o.bind("SUPER + ALT + P", "Printer camera", "dot overlay camera bambu/camera")
 o.bind("SUPER + ALT + H", "Handoffs", "uwsm app -- xdg-terminal-exec --app-id=TUI.float -e notes handoffs --all")
 o.bind("CTRL + ALT + H", "Home Assistant panel", "omarchy-shell shell toggle timmo.home-assistant")
 o.bind("CTRL + ALT + G", "Git panel", "omarchy-shell shell toggle timmo.git")
@@ -215,6 +215,13 @@ o.bind("SUPER + S", "Share", "omarchy-menu toggle share")
 -- hidden; and take one over for a handoff (sign-in, 2FA), then give it back
 o.bind("SUPER + SHIFT + S", "Agent screen view", "dot agent screen view")
 o.bind("SUPER + CTRL + S", "Agent screen take over", "dot agent screen take")
+-- The media screen (dot overlay): show or hide it, step its view, and move
+-- the focused window onto it or back off, in place of Omarchy's pop out
+hl.unbind("SUPER + O")
+o.bind("SUPER + O", "Media screen: move window on or off", "dot overlay move")
+o.bind("SUPER + ALT + O", "Media screen: show or hide", "dot overlay toggle")
+o.bind("SUPER + ALT + V", "Media screen: corner, tile or full screen", "dot overlay view")
+o.bind("CTRL + ALT + O", "Overlays panel", "omarchy-shell timmo.agent-screen toggle")
 
 -- Precise window resizing (fractional, like 1% volume with ALT)
 hl.unbind("SUPER + ALT + code:20")
@@ -258,8 +265,8 @@ o.bind(
 o.bind("F16", "Pad: Agent screen view", "dot agent screen view")
 o.bind("F17", "Pad: Herdr", focus_or_launch("^herdr$", terminal .. " -e herdr session attach default"))
 o.bind("F18", "Pad: Browser, personal or work", "browser-switch '" .. browser_personal .. "'")
-o.bind("F19", "Pad: Doorbell camera", "camera-popup --name doorbell --ratio 4:3 --focus reolink-front-door/1")
-o.bind("F20", "Pad: Printer camera", "camera-popup --name printer --focus bambu/camera")
+o.bind("F19", "Pad: Doorbell camera", "dot overlay camera reolink-front-door/1")
+o.bind("F20", "Pad: Printer camera", "dot overlay camera bambu/camera")
 o.bind("F21", "Pad: Discord", focus_or_launch("discord.com__app", discord))
 o.bind("F22", "Pad: Slack", focus_or_launch("slack.com__client", slack))
 o.bind("F23", "Pad: Full width", hl.dsp.window.fullscreen({ mode = "maximized" }))

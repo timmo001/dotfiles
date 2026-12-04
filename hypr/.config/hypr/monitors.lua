@@ -28,6 +28,13 @@ for desk = 0, agent_desks do
   hl.workspace_rule({ workspace = "name:" .. workspace, monitor = output, default = true })
 end
 
+-- The media screen dot overlay adds: another off-screen desktop, the same
+-- size, for what the user or an agent puts on it (videos, cameras, files,
+-- apps). The Omarchy shell's timmo.agent-screen plugin shows it on the real
+-- monitor.
+hl.monitor({ output = "OVERLAY", mode = "2560x1440@60", position = "-10000x-13000", scale = 1.6 })
+hl.workspace_rule({ workspace = "name:overlay", monitor = "OVERLAY", default = true })
+
 -- browse opens every agent window as about:blank, and Hyprland would focus it
 -- on the user's workspace. Hold it on AGENT instead, without focus. Popups
 -- that start blank go there too; the window.open hook below sends the user's
@@ -44,6 +51,15 @@ local function is_agent_workspace(workspace)
 end
 
 hl.on("window.open", function(window)
+  -- With OVERLAY off, a window sent to its workspace would open on a real
+  -- monitor; turn it on, which brings the workspace onto it
+  if window.workspace and window.workspace.name == "overlay" then
+    if not hl.get_monitor("OVERLAY") then
+      hl.exec_cmd("dot overlay on")
+    end
+    return
+  end
+
   if not (window.workspace and window.workspace.name == "agent") then
     return
   end

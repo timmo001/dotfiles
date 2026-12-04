@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
-# Pops up the doorbell's live view from Kestrel, through camera-popup, when
-# the doorbell rings, or once with --open-only, and closes it after a while
-# unless --no-auto-close. Focus goes back to the window that had it.
+# Shows the doorbell's live view from Kestrel on the media screen, through
+# dot overlay camera, when the doorbell rings, or once with --open-only, and
+# closes it after a while unless --no-auto-close. It never takes focus.
 
 set -euo pipefail
 
 MOTION_ENTITY="input_boolean.doorbell"
 CAMERA="reolink-front-door/1"
 
-POPUP_RATIO="4:3"
-POPUP_WIDTH=""
-POPUP_HEIGHT=""
 POPUP_DURATION_SECONDS="20"
-POPUP_MONITOR=""
 OPEN_ONLY=0
 AUTO_CLOSE=1
 
@@ -25,11 +21,8 @@ Usage: doorbell-popup [options]
 
 Options:
   --camera <id>                 Kestrel camera id (default: reolink-front-door/1)
-  --monitor <name>              Target monitor name (e.g. DP-1)
-  --width <px>                  Popup width in pixels (default: from the monitor)
-  --height <px>                 Popup height in pixels (default: from the monitor)
-  --open-only                   Open popup once and exit
-  --no-auto-close               Keep popup open (disable auto-close timer)
+  --open-only                   Show it once and exit
+  --no-auto-close               Keep it open (disable auto-close timer)
   --help                        Show this help
 EOF
 }
@@ -39,18 +32,6 @@ parse_args() {
     case "$1" in
       --camera)
         CAMERA="$2"
-        shift 2
-        ;;
-      --monitor)
-        POPUP_MONITOR="$2"
-        shift 2
-        ;;
-      --width)
-        POPUP_WIDTH="$2"
-        shift 2
-        ;;
-      --height)
-        POPUP_HEIGHT="$2"
         shift 2
         ;;
       --open-only)
@@ -81,7 +62,7 @@ parse_args() {
 
 require_commands() {
   local cmd
-  for cmd in camera-popup ha-bridge hyprctl jq; do
+  for cmd in dot ha-bridge jq; do
     command -v "$cmd" >/dev/null 2>&1 || {
       printf 'doorbell-popup: missing command: %s\n' "$cmd" >&2
       exit 1
@@ -89,19 +70,9 @@ require_commands() {
   done
 }
 
-window_exists() {
-  local addr="$1"
-  [[ -n "$addr" ]] || return 1
-  hyprctl -j clients | jq -e --arg addr "$addr" '.[] | select(.address == $addr)' >/dev/null
-}
-
-# Opens the popup, or moves the one already open back into place
+# Shows the camera, or brings the one already there to the front
 open_popup() {
-  local -a args=(--name doorbell --ratio "$POPUP_RATIO")
-  [[ -z $POPUP_WIDTH ]] || args+=(--width "$POPUP_WIDTH")
-  [[ -z $POPUP_HEIGHT ]] || args+=(--height "$POPUP_HEIGHT")
-  [[ -z $POPUP_MONITOR ]] || args+=(--monitor "$POPUP_MONITOR")
-  popup_addr="$(camera-popup "${args[@]}" "$CAMERA")"
+  popup_addr="$(dot overlay camera "$CAMERA")"
 }
 
 stop_close_timer() {
@@ -118,28 +89,13 @@ schedule_close() {
   stop_close_timer
   (
     sleep "$POPUP_DURATION_SECONDS"
-    if window_exists "$addr"; then
-      hyprctl dispatch "hl.dsp.window.close({ window = 'address:${addr}' })" >/dev/null 2>&1 || true
-    fi
+    dot overlay close "$addr" >/dev/null 2>&1 || true
   ) &
   close_timer_pid="$!"
 }
 
-restore_focus() {
-  local addr="$1"
-
-  [[ -n "$addr" ]] || return 0
-  window_exists "$addr" || return 0
-  hyprctl dispatch "hl.dsp.focus({ window = 'address:${addr}' })" >/dev/null 2>&1 || true
-}
-
 handle_motion_event() {
-  local active_addr
-
-  active_addr="$(hyprctl -j activewindow | jq -r '.address // empty' 2>/dev/null || true)"
-
   open_popup || return 0
-  restore_focus "$active_addr"
   if (( AUTO_CLOSE )); then
     schedule_close "$popup_addr"
   fi
