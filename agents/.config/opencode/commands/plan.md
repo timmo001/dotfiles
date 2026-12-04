@@ -5,7 +5,7 @@ agent: plan
 
 Use this command when the current task would benefit from an explicit plan before implementation and the user wants to start in planning mode explicitly.
 
-Use the `grilling` skill instead when the user wants light or full round-based stress-testing before a plan.
+Use the `interview` skill instead when the user wants to be interviewed or grilled, or to stress-test the idea one question at a time before a plan.
 
 Some execution-oriented agents may also enter native plan mode automatically via `plan_enter`; this command is the manual entrypoint.
 
