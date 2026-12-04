@@ -79,8 +79,14 @@ const invocation =
           } else for (const item of values) flags.push(`--${param.flag}`, item);
         }
 
+        // An argument that looks like a flag, such as an app's own options,
+        // goes after -- so dot doesn't read it as one of its own
+        const guarded = positional.some((value) => value.startsWith("-"));
+
         return {
-          args: [...argv, ...positional, ...flags, ...(json ? ["--json"] : [])],
+          args: guarded
+            ? [...argv, ...flags, ...(json ? ["--json"] : []), "--", ...positional]
+            : [...argv, ...positional, ...flags, ...(json ? ["--json"] : [])],
           cwd,
         };
       }),
