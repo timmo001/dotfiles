@@ -2650,7 +2650,7 @@ Headless screens where agents' browser windows run without showing
 dot agent screen <subcommand> [flags]
 ```
 
-On adds a headless Hyprland output named AGENT. A window rule in hypr/monitors.lua sends every new browse window there without focus, since browse opens each one as about:blank; page popups that start blank go there too, unless a Chromium window on one of your own workspaces had focus, which sends the popup back there. Claim then moves a session's window to a desk of its own, AGENT-1 to AGENT-6, each a headless output with one workspace, so sessions stay apart and each can be watched. All are 2560x1440 at scale 1.6, far from the real monitors so the cursor can't reach them. Hyprland draws them like real monitors, so the browser keeps rendering, but nothing shows on a real screen. Status lists each screen, who holds it and what's on it. Each screen with windows shows as a translucent corner view on the focused monitor that moves to the other corner when the pointer reaches it; view switches them to tiled windows, full screen, or nothing (Super + Alt + A steps through them). Release frees a session's desk once its tabs are closed, and off removes them all, but both refuse while windows are left, since Omarchy would move them onto a real monitor.
+On adds a headless Hyprland output named AGENT. A window rule in hypr/monitors.lua sends every new browse window there without focus, since browse opens each one as about:blank; page popups that start blank go there too, unless a Chromium window on one of your own workspaces had focus, which sends the popup back there. Claim then moves a session's window to a desk of its own, AGENT-1 to AGENT-6, each a headless output with one workspace, so sessions stay apart and each can be watched. All are 2560x1440 at scale 1.6, far from the real monitors so the cursor can't reach them. Hyprland draws them like real monitors, so the browser keeps rendering, but nothing shows on a real screen. Status lists each screen, who holds it and what's on it. Each screen with windows shows as a translucent corner view on the focused monitor that moves to the other corner when the pointer reaches it; view switches them to tiled windows, full screen, or nothing (Super + Shift + S steps through them). Take moves your pointer and keyboard onto one, for a sign-in or anything else an agent hands over, without moving its window off the desk (Super + Ctrl + S takes it and gives it back). Release frees a session's desk once its tabs are closed, and off removes them all, but both refuse while windows are left, since Omarchy would move them onto a real monitor.
 
 **Options**
 
@@ -2665,6 +2665,7 @@ dot agent screen on
 dot agent screen claim
 dot agent screen status
 dot agent screen view
+dot agent screen take
 dot agent screen release
 dot agent screen off
 ```
@@ -2784,7 +2785,7 @@ Show the agent screens in the corner, tiled, full screen, or not at all
 dot agent screen view [flags] [<mode>]
 ```
 
-overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the other bottom corner when the pointer reaches them; it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Alt + A runs that. When they're off it says so in a notification.
+overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the other bottom corner when the pointer reaches them; it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Shift + S runs that. When they're off it says so in a notification.
 
 **Options**
 
@@ -2804,6 +2805,57 @@ overlay stacks a translucent view of each agent screen with windows in the corne
 dot agent screen view
 dot agent screen view overlay
 dot agent screen view tile
+```
+
+#### `dot agent screen take`
+
+Take over an agent screen with your own pointer and keyboard
+
+```text
+dot agent screen take [flags] [<screen>]
+```
+
+For when an agent hands something over, such as a sign-in or 2FA. The pointer and keyboard move onto the agent screen and focus its newest window, which stays on its desk, and the screen shows full screen on the monitor you were on, pointer included. The headless screens sit apart from the real monitors, so the pointer stays on the desk until you give it back. Run again to step to the next screen with windows; after the last it gives it back. Super + Ctrl + S runs it. It also gives it back by itself a moment after the taken screen empties.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<screen>` | The agent screen to take over, such as AGENT-1; without it, the first with windows, or the next while taken over |
+
+**Examples**
+
+```bash
+dot agent screen take
+dot agent screen take AGENT-1
+```
+
+#### `dot agent screen give`
+
+Give a taken over agent screen back, and your pointer and view with it
+
+```text
+dot agent screen give [flags]
+```
+
+Puts the pointer, focus and agent screen view back where they were before dot agent screen take. The agent's window stays on its desk.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot agent screen give
 ```
 
 ### `dot agent tools`

@@ -30,9 +30,12 @@ export class AgentScreenError extends Schema.TaggedError<AgentScreenError>()(
 const MonitorSchema = Schema.Struct({
   id: Schema.Finite,
   name: Schema.String,
+  x: Schema.Finite,
+  y: Schema.Finite,
   width: Schema.Finite,
   height: Schema.Finite,
   scale: Schema.Finite,
+  focused: Schema.Boolean,
   activeWorkspace: Schema.Struct({ id: Schema.Finite }),
 });
 
@@ -614,3 +617,201 @@ export const agentScreenStatus = Effect.gen(function* () {
   for (const output of outputs)
     yield* say(describeOutput(output, windows, desks));
 }).pipe(Effect.withSpan("AgentScreen.status"));
+
+/** The keybind in hypr/bindings.lua that takes over and gives back. */
+const TAKEOVER_KEYS = "Super + Ctrl + S";
+
+/** What a takeover puts back when the user gives the desk back. */
+const TakeoverSchema = Schema.Struct({
+  desk: Schema.String,
+  host: Schema.String,
+  cursor: CursorSchema,
+  window: Schema.optionalKey(Schema.String),
+  mode: Schema.String,
+});
+
+type Takeover = typeof TakeoverSchema.Type;
+
+const decodeTakeover = Schema.decodeEffect(
+  Schema.fromJsonString(TakeoverSchema),
+);
+
+const takeoverFile = () =>
+  join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-agent-takeover.json");
+
+const readTakeover = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  return yield* fs.readFileString(takeoverFile()).pipe(
+    Effect.flatMap(decodeTakeover),
+    Effect.map(Option.some),
+    Effect.orElseSucceed(() => Option.none<Takeover>()),
+  );
+}).pipe(Effect.withSpan("AgentScreen.readTakeover"));
+
+/** Move the pointer and keyboard onto an agent screen's newest window. */
+const enterScreen = Effect.fn("AgentScreen.enterScreen")(function* (
+  output: Monitor,
+  windows: readonly Client[],
+  host: string,
+) {
+  const executor = yield* CommandExecutor;
+
+  yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "takeover",
+    output.name,
+    host,
+  ]);
+
+  const window = windows
+    .filter((client) => client.monitor === output.id)
+    .at(-1);
+
+  if (window)
+    yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
+
+  const x = Math.round(output.x + output.width / output.scale / 2);
+  const y = Math.round(output.y + output.height / output.scale / 2);
+
+  yield* dispatch(`hl.dsp.cursor.move({ x = ${x}, y = ${y} })`);
+});
+
+/**
+ * Put the pointer, focus and view back where they were before the takeover,
+ * leaving the agent's window on its desk.
+ */
+export const agentScreenGive = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+  const saved = yield* readTakeover;
+
+  if (Option.isNone(saved)) {
+    yield* say("No agent screen is taken over.");
+
+    return;
+  }
+
+  const { desk, cursor, window, mode } = saved.value;
+
+  yield* executor
+    .run("omarchy-shell", [
+      SHELL_TARGET,
+      "show",
+      isViewMode(mode) ? mode : "overlay",
+    ])
+    .pipe(Effect.ignore);
+
+  if (window && (yield* clients).some((client) => client.address === window))
+    yield* dispatch(`hl.dsp.focus({ window = "address:${window}" })`).pipe(
+      Effect.ignore,
+    );
+
+  yield* dispatch(`hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`);
+  yield* fs.remove(takeoverFile()).pipe(Effect.ignore);
+  yield* say(`Gave ${desk} back to its agent.`);
+}).pipe(Effect.withSpan("AgentScreen.give"));
+
+/**
+ * Take over an agent screen, such as for a sign-in an agent handed off: the
+ * pointer and keyboard move onto it and it shows full screen on the monitor
+ * the user was on. Without a screen, take the first one with windows, step to
+ * the next on each run while taken over, and give it back after the last.
+ */
+export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
+  requested: string | undefined,
+) {
+  const all = yield* monitors;
+  const windows = yield* clients;
+
+  const outputs = all
+    .filter((monitor) => isAgentOutput(monitor.name))
+    .toSorted((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+
+  const busy = outputs.filter((output) =>
+    windows.some((window) => window.monitor === output.id),
+  );
+
+  const focused = all.find((monitor) => monitor.focused);
+  const saved = yield* readTakeover;
+
+  // Taken over only while the pointer is still on an agent screen; a saved
+  // takeover the user has since left is stale
+  const current =
+    Option.isSome(saved) && focused && isAgentOutput(focused.name)
+      ? Option.some(saved.value)
+      : Option.none<Takeover>();
+
+  let target: Monitor | undefined;
+
+  if (requested) {
+    target = outputs.find((output) => output.name === requested);
+
+    if (!target) return yield* fail(`${requested} isn't on.`);
+  } else if (Option.isSome(current)) {
+    target = busy.find(
+      (output) =>
+        output.name.localeCompare(current.value.desk, "en", {
+          numeric: true,
+        }) > 0,
+    );
+
+    if (!target) return yield* agentScreenGive;
+  } else {
+    target = busy[0];
+  }
+
+  if (!target) {
+    yield* notify(
+      "Agent screen",
+      "Nothing is on the agent screens to take over.",
+    );
+
+    return yield* fail("Nothing is on the agent screens to take over.");
+  }
+
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+
+  let host: string;
+
+  if (Option.isSome(current)) {
+    host = current.value.host;
+
+    yield* fs.writeFileString(
+      takeoverFile(),
+      JSON.stringify({ ...current.value, desk: target.name }, null, 2),
+    );
+  } else {
+    host =
+      focused && !isAgentOutput(focused.name)
+        ? focused.name
+        : (all.find((monitor) => !isAgentOutput(monitor.name))?.name ?? "");
+
+    const cursor = yield* executor
+      .run("hyprctl", ["-j", "cursorpos"])
+      .pipe(Effect.flatMap(decodeCursor));
+
+    const active = yield* executor
+      .run("hyprctl", ["-j", "activewindow"])
+      .pipe(Effect.flatMap(decodeActiveWindow));
+
+    const mode = yield* currentMode;
+
+    const base = { desk: target.name, host, cursor, mode };
+
+    const takeover: Takeover = active.address
+      ? { ...base, window: active.address }
+      : base;
+
+    yield* fs.writeFileString(
+      takeoverFile(),
+      JSON.stringify(takeover, null, 2),
+    );
+  }
+
+  yield* enterScreen(target, windows, host);
+  yield* say(
+    `You have ${target.name}, shown full screen on ${host}. ${TAKEOVER_KEYS} (dot agent screen take) steps to the next screen with windows, then gives it back.`,
+  );
+});

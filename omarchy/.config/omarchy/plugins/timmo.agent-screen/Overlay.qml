@@ -4,18 +4,22 @@
 // it gets a view, labelled with its desk and who holds it.
 //
 // Modes, set through the `timmo.agent-screen` IPC target (dot agent screen
-// view drives it, and Super + Alt + A steps through them):
+// view drives it, and Super + Shift + S steps through them):
 //   overlay     translucent views stacked in the corner of the focused
 //               monitor. When the pointer reaches them they jump to the
 //               other bottom corner, out of its way.
 //   fullscreen  the same views side by side, filling the focused monitor.
 //               Escape or a click goes back to the overlay.
 //   tile        nothing here: dot runs a tiled wl-mirror window per screen.
+//   takeover    one screen full screen, pointer included, on the monitor
+//               the user was on, while dot agent screen take has their
+//               pointer and keyboard on it (Super + Ctrl + S).
 //   hidden      nothing.
 // A screen's mirror window closes once the screen empties, and tile and
 // fullscreen go back to overlay once every screen has, so neither outlives
-// the browser windows. The mode also goes back to overlay whenever the agent
-// screens all go away, so the next session shows again.
+// the browser windows. A taken over screen that empties is given back. The
+// mode also goes back to overlay whenever the agent screens all go away, so
+// the next session shows again.
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -86,6 +90,23 @@ Item {
     return fallback
   }
 
+  // The screen taken over, and the monitor it shows on, from dot agent
+  // screen take
+  property string takenName: ""
+  property string takenHost: ""
+
+  function screenNamed(name) {
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++) {
+      if (String(screens[i].name || "") === name) return screens[i]
+    }
+    return null
+  }
+
+  readonly property var takenScreen: root.takenName ? root.screenNamed(root.takenName) : null
+  // The pointer is on the agent screen now, so the focused monitor can't say
+  // where to show it
+  readonly property var hostScreen: root.screenNamed(root.takenHost) || root.targetScreen
   readonly property real aspect: root.agentScreens.length > 0 && root.agentScreens[0].width > 0
     ? root.agentScreens[0].height / root.agentScreens[0].width
     : 9 / 16
@@ -133,6 +154,9 @@ Item {
       }
       root.settledBusy = busy
       if (busy.length === 0 && (root.mode === "tile" || root.mode === "fullscreen")) root.mode = "overlay"
+      // Nothing left to do on a taken over screen, so give the pointer back
+      if (root.mode === "takeover" && busy.indexOf(root.takenName) === -1)
+        Quickshell.execDetached(["dot", "agent", "screen", "give"])
     }
   }
 
@@ -146,8 +170,19 @@ Item {
   IpcHandler {
     target: "timmo.agent-screen"
     function show(mode: string): string { return root.setMode(mode) }
+    function takeover(screen: string, host: string): string {
+      if (!root.isAgentName(screen) || !root.screenNamed(screen)) return "unknown agent screen: " + screen
+      root.takenName = screen
+      root.takenHost = host
+      root.mode = "takeover"
+      return "ok"
+    }
     function state(): string {
-      return JSON.stringify({ on: root.agentScreens.length > 0, mode: root.mode })
+      return JSON.stringify({
+        on: root.agentScreens.length > 0,
+        mode: root.mode,
+        taken: root.mode === "takeover" ? root.takenName : ""
+      })
     }
   }
 
@@ -157,11 +192,13 @@ Item {
 
     required property var screen
     required property bool shown
+    property bool paintCursor: false
 
     ScreencopyView {
       anchors.fill: parent
       captureSource: view.shown ? view.screen : null
       live: true
+      paintCursor: view.paintCursor
     }
 
     Rectangle {
@@ -174,7 +211,7 @@ Item {
     Text {
       id: viewLabel
       anchors { left: parent.left; bottom: parent.bottom; margins: Style.space(4) }
-      text: root.label(String(view.screen.name || ""))
+      text: root.label(String(view.screen ? view.screen.name : ""))
       color: Commons.Color.popups.text
       font.pixelSize: Style.font.body
       elide: Text.ElideRight
@@ -288,6 +325,44 @@ Item {
         anchors.fill: parent
         onClicked: root.mode = "overlay"
       }
+    }
+  }
+
+  PanelWindow {
+    id: taken
+
+    readonly property real hintHeight: hint.implicitHeight + root.gap * 2
+    readonly property real viewWidth: Math.min(
+      width - root.gap * 2,
+      (height - taken.hintHeight - root.gap) / root.aspect
+    )
+
+    visible: root.mode === "takeover" && root.takenScreen !== null && root.hostScreen !== null
+    screen: root.hostScreen
+    anchors { top: true; bottom: true; left: true; right: true }
+    color: "black"
+    WlrLayershell.namespace: "timmo-agent-screen-takeover"
+    WlrLayershell.layer: WlrLayer.Overlay
+    // The keyboard and pointer belong to the agent screen while it's taken
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+    mask: Region {}
+
+    Text {
+      id: hint
+      anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: root.gap }
+      text: "Your pointer and keyboard are on " + root.takenName + ". Super + Ctrl + S gives it back."
+      color: Commons.Color.popups.text
+      font.pixelSize: Style.font.body
+    }
+
+    ScreenView {
+      anchors { top: hint.bottom; horizontalCenter: parent.horizontalCenter; topMargin: root.gap }
+      screen: root.takenScreen
+      shown: taken.visible
+      paintCursor: true
+      width: taken.viewWidth
+      height: taken.viewWidth * root.aspect
     }
   }
 }
