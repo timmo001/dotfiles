@@ -449,9 +449,9 @@ const mirrorUnit = (output: string) =>
 const VIEW_MESSAGES: Record<ViewMode, string> = {
   overlay:
     "Showing each agent screen with windows as a translucent corner view that moves to the other corner when the pointer reaches it.",
-  tile: "Showing each agent screen with windows in a tiled wl-mirror window.",
+  tile: "Showing each agent screen with windows in a tiled wl-mirror window, which closes once its screen empties.",
   fullscreen:
-    "Showing the agent screens full screen. Escape or a click goes back to the corner views.",
+    "Showing the agent screens full screen. Escape or a click goes back to the corner views, and so does every screen emptying.",
   hidden:
     "Hiding the agent screens. They show in the corner again next time they're turned on.",
 };
@@ -551,7 +551,7 @@ const applyMode = Effect.fn("AgentScreen.applyMode")(function* (
     return;
   }
 
-  yield* executor.run("omarchy-shell", [SHELL_TARGET, "show", "hidden"]);
+  yield* executor.run("omarchy-shell", [SHELL_TARGET, "show", "tile"]);
 
   const windows = yield* clients;
   const running = yield* runningMirrors;

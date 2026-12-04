@@ -10,9 +10,12 @@
 //               other bottom corner, out of its way.
 //   fullscreen  the same views side by side, filling the focused monitor.
 //               Escape or a click goes back to the overlay.
-//   hidden      nothing, such as while they're tiled wl-mirror windows.
-// The mode goes back to overlay whenever the agent screens all go away, so
-// the next session shows again.
+//   tile        nothing here: dot runs a tiled wl-mirror window per screen.
+//   hidden      nothing.
+// A screen's mirror window closes once the screen empties, and tile and
+// fullscreen go back to overlay once every screen has, so neither outlives
+// the browser windows. The mode also goes back to overlay whenever the agent
+// screens all go away, so the next session shows again.
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -110,9 +113,32 @@ Item {
     if (root.agentScreens.length === 0) root.mode = "overlay"
   }
 
+  // The screens that had windows when last settled
+  property var settledBusy: []
+
+  onBusyScreensChanged: settleTimer.restart()
+
+  // A claim moves a window from AGENT to a new desk, which can leave nothing
+  // busy for a moment, so only act once the screens have settled
+  Timer {
+    id: settleTimer
+    interval: 1000
+    onTriggered: {
+      var busy = root.busyScreens.map(function(screen) { return String(screen.name || "") })
+      for (var i = 0; i < root.settledBusy.length; i++) {
+        var name = root.settledBusy[i]
+        // dot agent screen view tile names each mirror unit this way
+        if (busy.indexOf(name) === -1)
+          Quickshell.execDetached(["systemctl", "--user", "stop", "agent-screen-mirror-" + name.toLowerCase() + ".service"])
+      }
+      root.settledBusy = busy
+      if (busy.length === 0 && (root.mode === "tile" || root.mode === "fullscreen")) root.mode = "overlay"
+    }
+  }
+
   function setMode(next) {
     var value = String(next || "")
-    if (value !== "overlay" && value !== "fullscreen" && value !== "hidden") return "unknown mode: " + value
+    if (value !== "overlay" && value !== "fullscreen" && value !== "tile" && value !== "hidden") return "unknown mode: " + value
     root.mode = value
     return "ok"
   }

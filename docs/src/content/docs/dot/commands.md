@@ -2784,7 +2784,7 @@ Show the agent screens in the corner, tiled, full screen, or not at all
 dot agent screen view [flags] [<mode>]
 ```
 
-overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the other bottom corner when the pointer reaches them; it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services. fullscreen fills the focused monitor with them side by side, until Escape or a click. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Alt + A runs that. When they're off it says so in a notification.
+overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the other bottom corner when the pointer reaches them; it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Alt + A runs that. When they're off it says so in a notification.
 
 **Options**
 
