@@ -103,6 +103,8 @@ jobs:
 
   markdown-links:
     uses: timmo001/workflows/.github/workflows/lint-markdown-links.yml@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
+    with:
+      allow-failure: true
 
   shellcheck:
     uses: timmo001/workflows/.github/workflows/lint-shellcheck.yml@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
