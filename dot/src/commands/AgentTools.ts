@@ -58,14 +58,6 @@ const AGENT_TOOLS = {
   "services status": { access: "read", pinned: true },
   "session queue": { access: "read" },
   "pr reviews": { access: "read" },
-  "pr watch": {
-    access: "read",
-    timeout: "2 hours",
-    omit: ["output", "interval"],
-    exitCodes: [0, 1, 3, 124],
-    description:
-      "Wait for pull request runs, checks and reviews to settle, or for a stopOn point, up to timeout (default: 60 minutes). Returns the outcome, exitCode (0 passed, 1 failed, 3 stopped early with work pending, 124 timed out), open threads, review body findings and the report path holding failed logs and the full review dump.",
-  },
   "pr list": { access: "read", omit: ["open"] },
   "agent lint": { access: "read", timeout: "10 minutes", directory: true },
   "agent screen status": { access: "read" },

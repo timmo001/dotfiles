@@ -8,8 +8,6 @@
       "skills": [
         "dot-repositories",
         "dot-pr-queue",
-        "dot-pr-watch",
-        "dot-pr-loop",
         "dot-git-commit",
         "dot-git-links",
         "dot-session-queue",

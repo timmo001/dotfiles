@@ -3827,6 +3827,8 @@ Create a commit through dot's guarded gateway instead of raw git commit. The sub
 
 Pass --amend to rewrite the previous commit instead of creating a new one; it keeps the existing message unless you pass --message. With --push, an amend force-pushes with --force-with-lease, never a plain force.
 
+After a push to a branch other than the default, and with upkeep installed, the pull request gh finds for the branch, or else the branch until its pull request opens, is handed to Upkeep's Shepherd, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine. Someone else's pull request goes with --theirs. Pass --no-shepherd to skip it; it never fails the commit or push.
+
 In repositories opted into agent Oxlint, the files being committed are linted and only findings on added or modified lines are reported. Warnings print and the commit continues; errors refuse the commit until they are fixed or --skip-agent-oxlint is passed. Agents are routed here by the dot-git-commit skill and blocked from raw git commit in the OpenCode permission config.
 
 **Modes**
@@ -3848,6 +3850,7 @@ In repositories opted into agent Oxlint, the files being committed are linted an
 | `--push` | Push after committing |
 | `--dry-run` | Preview without changing anything |
 | `--skip-agent-oxlint` | Commit despite agent Oxlint errors on changed lines |
+| `--no-shepherd` | Push without handing the pull request to Upkeep's Shepherd |
 | `--help` `-h` | Show help information |
 
 **Message guards**
@@ -3875,6 +3878,7 @@ The exception requires owned origin fetch and push targets; global settings are 
 dot git commit -m "Add commit gateway"
 dot git commit -m "Scope to one file" --path src/git/commands/Status.ts
 dot git commit -m "Commit and push" --push
+dot git commit -m "Push without Shepherd" --push --no-shepherd
 dot git commit --amend
 dot git commit --amend -m "Reword the previous commit"
 dot git commit -m "Preview only" --dry-run
@@ -4629,52 +4633,6 @@ dot pr <subcommand> [flags]
 | --- | --- |
 | `--help` `-h` | Show help information |
 
-### `dot pr watch`
-
-Watch pull request runs, checks and reviews, streaming progress and a full report
-
-```text
-dot pr watch [flags] [<pr...>]
-```
-
-Follow every GitHub Actions run on each pull request's head commit, including Copilot code review runs, plus external status checks. Superseded runs of the same workflow on the same commit are ignored, and a new push moves the watch to the new head. Progress streams to stdout one line per event; failed job logs and the final review dump go to a Markdown report whose path is printed first and last. Failed jobs are reported as soon as they finish, even while the rest of the run continues. The watch ends after two settled polls, waiting up to five more minutes for requested bot reviews. The review dump lists reviews newest first, unresolved threads with every comment in full, and resolved or minimized threads with only their replies. The command never changes the pull request. Designed for OpenCode 2 background shells: the completion notification carries the short summary and the report holds the detail.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--repo` `<string>` | Repository slug when the PRs are elsewhere |
-| `--stop-on` `<choice>` | Stop early on a failed job or check, or review feedback: a new review's open threads or review body findings, or unanswered threads already there at the start; repeatable (choices: failure, review) |
-| `--timeout` `<string>` | Overall watch deadline (default: 60 minutes) |
-| `--interval` `<integer>` | Seconds between polls |
-| `--log-lines` `<integer>` | Trailing failed-log lines kept per job; 0 keeps everything |
-| `--output` `<path>` | Report path (default: ~/.local/state/dot/pr-watch/<repo>-<prs>-<time>.md) |
-| `--json` | Print one JSON summary at the end, with progress on stderr |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<pr>` | Pull request numbers (default: the current branch's pull request) |
-
-**Exit codes**
-
-```text
-0    Everything finished and passed
-1    A job or check failed, or the watch could not start
-3    Stopped early by --stop-on while other work was still pending
-124  Timed out
-```
-
-**Examples**
-
-```bash
-dot pr watch
-dot pr watch --stop-on failure
-dot pr watch 54322 54325 54328 --repo home-assistant/frontend
-```
-
 ### `dot pr reviews`
 
 Print a pull request's reviews and review threads once
@@ -4683,7 +4641,7 @@ Print a pull request's reviews and review threads once
 dot pr reviews [flags] [<pr...>]
 ```
 
-Fetch each pull request's latest reviews, every review thread with its comments, and bot reviews still requested, then exit. Markdown matches the review dump in dot pr watch reports: reviews newest first, unresolved threads with every comment in full, and resolved or minimized threads with only their replies. --branch finds the open pull request whose head is that branch of the repository (not a fork's) in the same GraphQL query as its reviews, for pollers that would otherwise look the pull request up first; with no open pull request it prints none and exits 0. --json prints { pullRequests } with number, title, url, owner, name, repo, head, openThreads, botRequests, reviews and threads for each pull request (empty when --branch has no open pull request). Read-only; exits 1 when a pull request cannot be resolved or fetched.
+Fetch each pull request's latest reviews, every review thread with its comments, and bot reviews still requested, then exit. Watching a pull request is Upkeep's: upkeep shepherd watch. The Markdown lists reviews newest first, unresolved threads with every comment in full, and resolved or minimized threads with only their replies. --branch finds the open pull request whose head is that branch of the repository (not a fork's) in the same GraphQL query as its reviews, for pollers that would otherwise look the pull request up first; with no open pull request it prints none and exits 0. --json prints { pullRequests } with number, title, url, owner, name, repo, head, openThreads, botRequests, reviews and threads for each pull request (empty when --branch has no open pull request). Read-only; exits 1 when a pull request cannot be resolved or fetched.
 
 **Options**
 

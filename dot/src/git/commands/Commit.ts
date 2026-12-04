@@ -1,4 +1,5 @@
 import { relative, resolve } from "node:path";
+import type { GitHub } from "@timmo001/effect-gh";
 import { Effect, FileSystem, Schema } from "effect";
 import { gitOutput } from "../../lib/git.js";
 import { plural } from "../../lib/runSummary.js";
@@ -8,6 +9,7 @@ import { normalizeGitHubSlug } from "../../services/GitConfig.js";
 import { GitStaging } from "../services/GitStaging.js";
 import { parseDefaultBranch } from "../remotes.js";
 import { describePushTarget, pushBranch } from "../committer.js";
+import { handToShepherd } from "../shepherdHandoff.js";
 import { handleCommandError, formatCommandError, writeText } from "./rows.js";
 import {
   agentOxlintChangedFindings,
@@ -263,6 +265,8 @@ export interface GitCommitOptions {
   readonly amend: boolean;
   /** Commit even when agent Oxlint reports errors on changed lines. */
   readonly skipAgentOxlint: boolean;
+  /** After a push, hand the pull request to Upkeep's Shepherd; on unless `--no-shepherd`. */
+  readonly shepherd: boolean;
 }
 
 const handleCommitError = handleCommandError("dot git commit");
@@ -501,7 +505,7 @@ export function gitCommitRaw(
 ): Effect.Effect<
   void,
   never,
-  CommandExecutor | Config | FileSystem.FileSystem | GitStaging
+  CommandExecutor | Config | FileSystem.FileSystem | GitHub | GitStaging
 > {
   return Effect.gen(function* () {
     const insideWorkTree = yield* readGit([
@@ -629,6 +633,8 @@ export function gitCommitRaw(
       }
 
       yield* writeText(`${pushed.message}\n`);
+
+      if (options.shepherd) yield* handToShepherd();
     }
   }).pipe(Effect.withSpan("gitCommit.raw"), handleCommitError);
 }

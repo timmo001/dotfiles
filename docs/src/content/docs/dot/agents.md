@@ -36,7 +36,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `services_status` | `dot services status` | Read | Read-only |
 | `session_queue` | `dot session queue` | Read | Read-only |
 | `pr_reviews` | `dot pr reviews` | Read | Read-only |
-| `pr_watch` | `dot pr watch` | Read | Read-only |
 | `pr_list` | `dot pr list` | Read | Read-only |
 | `agent_lint` | `dot agent lint` | Read | Read-only |
 | `agent_screen_status` | `dot agent screen status` | Read | Read-only |

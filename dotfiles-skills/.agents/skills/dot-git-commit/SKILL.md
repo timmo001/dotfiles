@@ -161,6 +161,12 @@ dot git commit -m "<subject>" --push
 - Before pushing a change to an Omarchy shell plugin's source (an
   `omarchy-plugin/` folder or a managed plugin repository), apply
   `omarchy-shell-quickshell` so the dotfiles bump is settled with the push.
+- Where `upkeep` is installed, a push to a branch other than the default hands
+  its pull request (or the branch, until one opens) to Upkeep's Shepherd, with
+  a copy of this session and its Inbox thread; the output says so. Shepherd
+  then looks after its CI and reviews (`upkeep-shepherd`), so don't watch or
+  fix them yourself. Pass `--no-shepherd` only when the user asks to keep a
+  pull request from it.
 
 ## 7. Report
 
