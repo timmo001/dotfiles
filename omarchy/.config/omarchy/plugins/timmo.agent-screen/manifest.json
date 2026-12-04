@@ -1,15 +1,45 @@
 {
   "schemaVersion": 1,
   "id": "timmo.agent-screen",
-  "name": "Agent screen",
-  "version": "1.0.0",
+  "name": "Overlays",
+  "version": "2.0.0",
   "author": "Aidan Timson",
-  "description": "Shows each headless agent screen with windows live: stacked translucent corner views that move out of the pointer's way, or full screen",
+  "description": "Shows the headless agent screens and the media screen live on your monitor: stacked views at any of eight places, full screen, or taken over",
   "kinds": [
-    "overlay"
+    "service",
+    "overlay",
+    "bar-widget"
   ],
   "keepLoaded": true,
   "entryPoints": {
-    "overlay": "Overlay.qml"
+    "service": "Service.qml",
+    "overlay": "Overlay.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Overlays",
+    "description": "Shows while the media screen or an agent screen is on, with a panel to change how they show, where they sit, take them over and close them. Left click opens the panel, middle click shows or hides the media screen.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "primaryOnly": false,
+      "primaryOutput": ""
+    },
+    "schema": [
+      {
+        "key": "primaryOnly",
+        "type": "boolean",
+        "label": "Primary output only",
+        "defaultValue": false
+      },
+      {
+        "key": "primaryOutput",
+        "type": "string",
+        "label": "Primary output",
+        "defaultValue": "",
+        "description": "Optional output name used when primary output only is enabled."
+      }
+    ]
   }
 }

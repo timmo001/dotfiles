@@ -1,29 +1,9 @@
-// timmo.agent-screen - shows the headless agent screens (dot agent screen)
-// live, so the user can watch what agents do there. AGENT holds new browser
-// windows and AGENT-1 and up are sessions' desks; each screen with windows on
-// it gets a view, labelled with its desk and who holds it.
-//
-// Modes, set through the `timmo.agent-screen` IPC target (dot agent screen
-// view drives it, and Super + Shift + S steps through them):
-//   overlay     translucent views stacked in the corner of the focused
-//               monitor. When the pointer reaches them they jump to the
-//               other bottom corner, out of its way.
-//   fullscreen  the same views side by side, filling the focused monitor.
-//               Escape or a click goes back to the overlay.
-//   tile        nothing here: dot runs a tiled wl-mirror window per screen.
-//   takeover    one screen full screen, pointer included, on the monitor
-//               the user was on, while dot agent screen take has their
-//               pointer and keyboard on it (Super + Ctrl + S).
-//   hidden      nothing.
-// A screen's mirror window closes once the screen empties, and tile and
-// fullscreen go back to overlay once every screen has, so neither outlives
-// the browser windows. A taken over screen that empties is given back. The
-// mode also goes back to overlay whenever the agent screens all go away, so
-// the next session shows again.
+// timmo.agent-screen overlay: draws what Service.qml says shows where. Each
+// of the eight places gets a window while views sit there, holding the media
+// view nearest the edge and the agent views stacked beside it; the full
+// screen and takeover views each get their own.
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -34,159 +14,15 @@ Item {
   property var shell: null
   property var manifest: null
 
-  property string mode: "overlay"
-  // Which bottom corner the overlay sits in; it swaps when the pointer
-  // reaches it
-  property bool onLeft: false
+  // The shell hands over this plugin's Service.qml once it loads this
+  property var service: null
 
-  // How much of the monitor's width a corner view takes at most, and how
-  // much shows through it
-  readonly property real overlayWidthShare: 0.3
-  readonly property real overlayOpacity: 0.7
+  // Each kind's width and, in its corner view, opacity come from Service.qml
   readonly property int margin: Style.space(24)
   readonly property int gap: Style.space(12)
+  readonly property real aspect: service ? service.aspect : 9 / 16
 
-  function isAgentName(name) {
-    return name === "AGENT" || /^AGENT-\d+$/.test(name)
-  }
-
-  readonly property var agentScreens: {
-    var screens = Quickshell.screens
-    var found = []
-    for (var i = 0; i < screens.length; i++) {
-      if (root.isAgentName(String(screens[i].name || ""))) found.push(screens[i])
-    }
-    return found
-  }
-
-  // The agent screens with windows on them, the holding screen first
-  readonly property var busyScreens: {
-    var busy = {}
-    var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
-    for (var i = 0; i < toplevels.length; i++) {
-      var workspace = toplevels[i].workspace
-      var monitor = workspace ? workspace.monitor : null
-      if (monitor) busy[String(monitor.name || "")] = true
-    }
-    return root.agentScreens
-      .filter(function(screen) { return busy[String(screen.name || "")] === true })
-      .sort(function(a, b) {
-        return String(a.name).localeCompare(String(b.name), "en", { numeric: true })
-      })
-  }
-
-  // The monitor the user is on, never an agent screen
-  readonly property var targetScreen: {
-    var screens = Quickshell.screens
-    var monitor = Hyprland.focusedMonitor
-    var name = monitor ? String(monitor.name || "") : ""
-    var fallback = null
-    for (var i = 0; i < screens.length; i++) {
-      var screenName = String(screens[i].name || "")
-      if (root.isAgentName(screenName)) continue
-      if (screenName === name) return screens[i]
-      if (!fallback) fallback = screens[i]
-    }
-    return fallback
-  }
-
-  // The screen taken over, and the monitor it shows on, from dot agent
-  // screen take
-  property string takenName: ""
-  property string takenHost: ""
-
-  function screenNamed(name) {
-    var screens = Quickshell.screens
-    for (var i = 0; i < screens.length; i++) {
-      if (String(screens[i].name || "") === name) return screens[i]
-    }
-    return null
-  }
-
-  readonly property var takenScreen: root.takenName ? root.screenNamed(root.takenName) : null
-  // The pointer is on the agent screen now, so the focused monitor can't say
-  // where to show it
-  readonly property var hostScreen: root.screenNamed(root.takenHost) || root.targetScreen
-  readonly property real aspect: root.agentScreens.length > 0 && root.agentScreens[0].width > 0
-    ? root.agentScreens[0].height / root.agentScreens[0].width
-    : 9 / 16
-
-  // Who holds each desk, as dot agent screen claim records it
-  FileView {
-    id: desksFile
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-agent-desks.json"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-  }
-
-  readonly property var desks: {
-    try { return JSON.parse(desksFile.text() || "{}") } catch (e) { return {} }
-  }
-
-  function label(name) {
-    if (name === "AGENT") return "New windows"
-    var desk = root.desks[name]
-    return desk && desk.session ? name + " · " + desk.session : name
-  }
-
-  onAgentScreensChanged: {
-    if (root.agentScreens.length === 0) root.mode = "overlay"
-  }
-
-  // The screens that had windows when last settled
-  property var settledBusy: []
-
-  onBusyScreensChanged: settleTimer.restart()
-
-  // A claim moves a window from AGENT to a new desk, which can leave nothing
-  // busy for a moment, so only act once the screens have settled
-  Timer {
-    id: settleTimer
-    interval: 1000
-    onTriggered: {
-      var busy = root.busyScreens.map(function(screen) { return String(screen.name || "") })
-      for (var i = 0; i < root.settledBusy.length; i++) {
-        var name = root.settledBusy[i]
-        // dot agent screen view tile names each mirror unit this way
-        if (busy.indexOf(name) === -1)
-          Quickshell.execDetached(["systemctl", "--user", "stop", "agent-screen-mirror-" + name.toLowerCase() + ".service"])
-      }
-      root.settledBusy = busy
-      if (busy.length === 0 && (root.mode === "tile" || root.mode === "fullscreen")) root.mode = "overlay"
-      // Nothing left to do on a taken over screen, so give the pointer back
-      if (root.mode === "takeover" && busy.indexOf(root.takenName) === -1)
-        Quickshell.execDetached(["dot", "agent", "screen", "give"])
-    }
-  }
-
-  function setMode(next) {
-    var value = String(next || "")
-    if (value !== "overlay" && value !== "fullscreen" && value !== "tile" && value !== "hidden") return "unknown mode: " + value
-    root.mode = value
-    return "ok"
-  }
-
-  IpcHandler {
-    target: "timmo.agent-screen"
-    function show(mode: string): string { return root.setMode(mode) }
-    function takeover(screen: string, host: string): string {
-      if (!root.isAgentName(screen) || !root.screenNamed(screen)) return "unknown agent screen: " + screen
-      root.takenName = screen
-      root.takenHost = host
-      root.mode = "takeover"
-      return "ok"
-    }
-    function state(): string {
-      return JSON.stringify({
-        on: root.agentScreens.length > 0,
-        mode: root.mode,
-        taken: root.mode === "takeover" ? root.takenName : ""
-      })
-    }
-  }
-
-  // One view of an agent screen, with its label along the bottom
+  // One view of a hidden screen, with its label along the bottom
   component ScreenView: Item {
     id: view
 
@@ -211,7 +47,7 @@ Item {
     Text {
       id: viewLabel
       anchors { left: parent.left; bottom: parent.bottom; margins: Style.space(4) }
-      text: root.label(String(view.screen ? view.screen.name : ""))
+      text: root.service ? root.service.label(String(view.screen ? view.screen.name : "")) : ""
       color: Commons.Color.popups.text
       font.pixelSize: Style.font.body
       elide: Text.ElideRight
@@ -219,68 +55,460 @@ Item {
     }
 
     Rectangle {
+      readonly property bool flagged: root.service ? root.service.isFlagged(view.screen ? view.screen.name : "") : false
+
       anchors.fill: parent
       color: "transparent"
-      border.width: Math.max(1, Style.space(2))
-      border.color: Commons.Color.popups.border
+      border.width: flagged ? Math.max(2, Style.normalBorderWidth * 2) : Style.normalBorderWidth
+      border.color: flagged ? Commons.Color.accent : Commons.Color.popups.border
       radius: Style.cornerRadius
     }
   }
 
-  PanelWindow {
-    id: corner
+  // A round button on the media view's controls; each runs a dot command
+  component ControlButton: Rectangle {
+    id: button
 
-    // As wide as the share allows, narrower when the stack would be too tall
-    readonly property int count: root.busyScreens.length
-    readonly property real maxHeight: (root.targetScreen ? root.targetScreen.height : 720) - root.margin * 2
-    readonly property real viewWidth: count > 0
-      ? Math.min(
-          (root.targetScreen ? root.targetScreen.width : 1280) * root.overlayWidthShare,
-          (maxHeight - root.gap * (count - 1)) / count / root.aspect
-        )
-      : 0
+    required property string icon
+    property bool shown: true
+    property bool active: false
+    property real size: Style.space(28)
+    signal clicked()
 
-    visible: count > 0 && root.targetScreen !== null && root.mode === "overlay"
-    screen: root.targetScreen
-    anchors { bottom: true; left: root.onLeft; right: !root.onLeft }
-    margins { bottom: root.margin; left: root.margin; right: root.margin }
-    implicitWidth: Math.max(1, Math.round(corner.viewWidth))
-    implicitHeight: Math.max(1, Math.round(corner.viewWidth * root.aspect * count + root.gap * Math.max(0, count - 1)))
-    color: "transparent"
-    WlrLayershell.namespace: "timmo-agent-screen"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    exclusionMode: ExclusionMode.Ignore
-    Column {
+    visible: shown
+    width: size
+    height: size
+    radius: size / 2
+    color: button.active || buttonArea.containsMouse ? Commons.Color.menu.selectedBackground : "transparent"
+
+    Text {
+      anchors.centerIn: parent
+      text: button.icon
+      color: button.active || buttonArea.containsMouse ? Commons.Color.menu.selectedText : Commons.Color.popups.text
+      font.family: Style.font.family
+      font.pixelSize: Math.round(button.size * 0.5)
+    }
+
+    MouseArea {
+      id: buttonArea
       anchors.fill: parent
-      spacing: root.gap
-      opacity: root.overlayOpacity
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: button.clicked()
+    }
+  }
 
-      // Wayland only reports the pointer to a surface that takes input, so
-      // it keeps its input region and gets out of the way as soon as the
-      // pointer arrives, before there's anything to click
-      HoverHandler {
-        onHoveredChanged: if (hovered) root.onLeft = !root.onLeft
+  // The backing of a group of controls: a pill, or a disc when it's square.
+  // Borderless and see-through, as Groundwork's controls over a picture are
+  component ControlBacking: Rectangle {
+    anchors.fill: parent
+    radius: Math.min(width, height) / 2
+    color: Qt.alpha(Commons.Color.popups.background, 0.6)
+  }
+
+  // The joystick: a ring of eight arrows, one for each place, with the one
+  // it's at lit, and step aside in the middle
+  component PlacePad: Item {
+    id: pad
+
+    property real button: Style.space(26)
+    readonly property real ring: pad.button * 1.25
+    readonly property string current: root.service ? String(root.service.places.media || "") : ""
+    readonly property var arrows: [
+      { place: "right", glyph: "→" }, { place: "bottom-right", glyph: "↘" },
+      { place: "bottom", glyph: "↓" }, { place: "bottom-left", glyph: "↙" },
+      { place: "left", glyph: "←" }, { place: "top-left", glyph: "↖" },
+      { place: "top", glyph: "↑" }, { place: "top-right", glyph: "↗" }
+    ]
+
+    signal stepAsideRequested()
+
+    width: pad.ring * 2 + pad.button + Style.space(8)
+    height: width
+
+    ControlBacking {}
+
+    Repeater {
+      model: pad.arrows
+
+      ControlButton {
+        required property var modelData
+        required property int index
+        size: pad.button
+        x: pad.width / 2 + pad.ring * Math.cos(index * Math.PI / 4) - size / 2
+        y: pad.height / 2 + pad.ring * Math.sin(index * Math.PI / 4) - size / 2
+        icon: modelData.glyph
+        active: pad.current === modelData.place
+        onClicked: root.service.run(["overlay", "place", modelData.place])
+      }
+    }
+
+    // Out of the way until the pointer leaves the area it covered
+    ControlButton {
+      anchors.centerIn: parent
+      size: pad.button
+      icon: "󰓡"
+      onClicked: pad.stepAsideRequested()
+    }
+  }
+
+  // Two steps, one over the other: bigger and smaller, or more and less solid
+  component StepPill: Item {
+    id: steps
+
+    property real button: Style.space(26)
+    required property string upIcon
+    required property string downIcon
+    signal up()
+    signal down()
+
+    width: steps.button + Style.space(8)
+    height: stepColumn.implicitHeight + Style.space(8)
+
+    ControlBacking {}
+
+    Column {
+      id: stepColumn
+      anchors.centerIn: parent
+      spacing: Style.space(2)
+
+      ControlButton {
+        size: steps.button
+        icon: steps.upIcon
+        onClicked: steps.up()
+      }
+      ControlButton {
+        size: steps.button
+        icon: steps.downIcon
+        onClicked: steps.down()
+      }
+    }
+  }
+
+  // How it shows, take over, hide and close, in a row
+  component ActionPill: Item {
+    id: actions
+
+    property bool corner: true
+    property real button: Style.space(26)
+
+    width: actionRow.implicitWidth + Style.space(8)
+    height: actions.button + Style.space(8)
+
+    ControlBacking {}
+
+    Row {
+      id: actionRow
+      anchors.centerIn: parent
+      spacing: Style.space(2)
+
+      // Corner, tile or full screen
+      ControlButton {
+        size: actions.button
+        icon: "󰊔"
+        shown: !actions.corner
+        onClicked: root.service.run(["overlay", "view", "corner"])
+      }
+      ControlButton {
+        size: actions.button
+        icon: "󰕰"
+        onClicked: root.service.run(["overlay", "view", "tile"])
+      }
+      ControlButton {
+        size: actions.button
+        icon: "󰊓"
+        shown: actions.corner
+        onClicked: root.service.run(["overlay", "view", "fullscreen"])
+      }
+      ControlButton {
+        size: actions.button
+        icon: "󰍽"
+        shown: root.service ? root.service.mediaBusy : false
+        onClicked: root.service.run(["agent", "screen", "take", root.service.mediaName])
+      }
+      ControlButton {
+        size: actions.button
+        icon: "󰈉"
+        onClicked: root.service.run(["overlay", "view", "hidden"])
+      }
+      ControlButton {
+        size: actions.button
+        icon: "󰅖"
+        onClicked: root.service.run(["overlay", "close"])
+      }
+    }
+  }
+
+  // Play or pause and volume while something plays, and the next window
+  // when there's more than one
+  component PlayerPill: Item {
+    id: player
+
+    property real button: Style.space(26)
+    property bool shown: true
+    readonly property bool playing: root.service ? root.service.mediaPlayer : false
+    readonly property bool several: root.service ? root.service.mediaWindows.length > 1 : false
+
+    visible: player.shown && (player.playing || player.several)
+    width: playerRow.implicitWidth + Style.space(8)
+    height: player.button + Style.space(8)
+
+    ControlBacking {}
+
+    Row {
+      id: playerRow
+      anchors.centerIn: parent
+      spacing: Style.space(2)
+
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf075e)
+        shown: player.playing
+        onClicked: root.service.run(["overlay", "volume", "down"])
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf040e)
+        shown: player.playing
+        onClicked: root.service.run(["overlay", "play-pause"])
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf075d)
+        shown: player.playing
+        onClicked: root.service.run(["overlay", "volume", "up"])
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf04ad)
+        shown: player.several
+        onClicked: root.service.run(["overlay", "next"])
+      }
+    }
+  }
+
+  // The media screen: live, or a card saying how to put something on it
+  component MediaView: Item {
+    id: media
+
+    required property bool shown
+    property bool corner: true
+    property bool showControls: hover.hovered
+    // Only the corner view lets what's behind show through, and never its
+    // controls
+    readonly property real pictureOpacity: media.corner && root.service ? root.service.opacityOf("media") : 1
+
+    ScreenView {
+      anchors.fill: parent
+      visible: root.service ? root.service.mediaBusy : false
+      screen: root.service ? root.service.mediaScreen : null
+      shown: media.shown && visible
+      opacity: media.pictureOpacity
+    }
+
+    Rectangle {
+      anchors.fill: parent
+      visible: root.service ? !root.service.mediaBusy : false
+      opacity: media.pictureOpacity
+      color: Commons.Color.popups.background
+      border.width: Style.normalBorderWidth
+      border.color: Commons.Color.popups.border
+      radius: Style.cornerRadius
+
+      Text {
+        anchors.centerIn: parent
+        width: parent.width - Style.space(24)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: "Nothing here yet. Super + O moves a window here."
+        color: Commons.Color.popups.text
+        font.pixelSize: Style.font.body
+        visible: !media.showControls
+      }
+    }
+
+    HoverHandler { id: hover }
+
+    // Toward the middle of the monitor, away from its edge
+    readonly property string place: root.service ? root.service.placeOf("media") : ""
+    readonly property bool controlsLeft: media.corner && media.place.indexOf("right") !== -1
+    // The controls grow and shrink with the view, within reach either way
+    readonly property real button: Math.max(Style.space(16), Math.min(Style.space(28), media.height / 7.5))
+    readonly property real inset: Style.space(6)
+    // Clear of the label along the bottom
+    readonly property real labelRoom: Style.font.body + Style.space(14)
+
+    ActionPill {
+      anchors {
+        top: parent.top
+        right: media.controlsLeft ? undefined : parent.right
+        left: media.controlsLeft ? parent.left : undefined
+        margins: media.inset
+      }
+      corner: media.corner
+      button: media.button
+      visible: media.showControls
+    }
+
+    PlayerPill {
+      anchors {
+        top: parent.top
+        left: media.controlsLeft ? undefined : parent.left
+        right: media.controlsLeft ? parent.right : undefined
+        margins: media.inset
+      }
+      button: media.button
+      shown: media.showControls
+    }
+
+    Row {
+      anchors {
+        bottom: parent.bottom
+        right: media.controlsLeft ? undefined : parent.right
+        left: media.controlsLeft ? parent.left : undefined
+        margins: media.inset
+        bottomMargin: media.labelRoom
+      }
+      layoutDirection: media.controlsLeft ? Qt.LeftToRight : Qt.RightToLeft
+      spacing: Style.space(6)
+      visible: media.showControls && media.corner
+
+      PlacePad {
+        button: media.button
+        onStepAsideRequested: root.service.stepAside(hover.point.position.x, hover.point.position.y, media.width, media.height)
       }
 
-      Repeater {
-        model: root.busyScreens
+      StepPill {
+        anchors.bottom: parent.bottom
+        button: media.button
+        upIcon: "+"
+        downIcon: "−"
+        onUp: root.service.run(["overlay", "size", "larger"])
+        onDown: root.service.run(["overlay", "size", "smaller"])
+      }
 
-        ScreenView {
-          required property var modelData
-          screen: modelData
-          shown: corner.visible
-          width: corner.viewWidth
-          height: corner.viewWidth * root.aspect
+      // Solid circle for more solid, hollow for more see-through
+      StepPill {
+        anchors.bottom: parent.bottom
+        button: media.button
+        upIcon: "●"
+        downIcon: "○"
+        onUp: root.service.run(["overlay", "opacity", "more"])
+        onDown: root.service.run(["overlay", "opacity", "less"])
+      }
+    }
+  }
+
+  // The views at one place: a column in a corner or on the left or right
+  // edge, a row on the top or bottom edge
+  Variants {
+    model: ["top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"]
+
+    PanelWindow {
+      id: spot
+
+      required property string modelData
+      readonly property var items: root.service ? root.service.itemsAt(modelData) : []
+      readonly property int count: items.length
+      readonly property bool across: modelData === "top" || modelData === "bottom"
+      readonly property var monitor: root.service ? root.service.targetScreen : null
+      readonly property real monitorWidth: monitor ? monitor.width : 1280
+      readonly property real monitorHeight: monitor ? monitor.height : 720
+      // Each view as wide as its kind's size, all shrunk alike when the
+      // stack would run off the monitor
+      readonly property var naturalWidths: items.map(function(item) {
+        if (!root.service) return spot.monitorWidth * 0.25
+        var flagged = item.kind === "agent" && root.service.isFlagged(item.screen ? item.screen.name : "")
+        return spot.monitorWidth * root.service.sizeOf(item.kind) * (flagged ? 2 : 1)
+      })
+      readonly property real naturalWidest: naturalWidths.reduce(function(widest, width) { return Math.max(widest, width) }, 0)
+      readonly property real naturalLength: naturalWidths.reduce(function(total, width) {
+        return total + (spot.across ? width : width * root.aspect)
+      }, 0)
+      readonly property real room: (across ? monitorWidth : monitorHeight) - root.margin * 2 - root.gap * Math.max(0, count - 1)
+      readonly property real fit: naturalLength > 0 ? Math.min(1, room / naturalLength) : 1
+
+      visible: count > 0 && monitor !== null
+      screen: monitor
+      anchors {
+        top: modelData.indexOf("top") === 0
+        bottom: modelData.indexOf("bottom") === 0
+        left: modelData.indexOf("left") !== -1
+        right: modelData.indexOf("right") !== -1
+      }
+      margins { top: root.margin; bottom: root.margin; left: root.margin; right: root.margin }
+      implicitWidth: Math.max(1, Math.round(across
+        ? naturalLength * fit + root.gap * Math.max(0, count - 1)
+        : naturalWidest * fit))
+      implicitHeight: Math.max(1, Math.round(across
+        ? naturalWidest * fit * root.aspect
+        : naturalLength * fit + root.gap * Math.max(0, count - 1)))
+      color: "transparent"
+      WlrLayershell.namespace: "timmo-agent-screen"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      // Kept clear of the bar and anything else that reserves an edge, but
+      // reserves nothing itself
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
+
+      Grid {
+        anchors.fill: parent
+        columns: spot.across ? Math.max(1, spot.count) : 1
+        spacing: root.gap
+        // Views of different sizes line up along the monitor's edge
+        horizontalItemAlignment: spot.modelData.indexOf("right") !== -1 ? Grid.AlignRight
+          : spot.modelData.indexOf("left") !== -1 ? Grid.AlignLeft : Grid.AlignHCenter
+        verticalItemAlignment: spot.modelData.indexOf("bottom") === 0 ? Grid.AlignBottom
+          : spot.modelData.indexOf("top") === 0 ? Grid.AlignTop : Grid.AlignVCenter
+
+        Repeater {
+          model: spot.items
+
+          Loader {
+            id: slot
+            required property var modelData
+            required property int index
+            width: (spot.naturalWidths[index] || 0) * spot.fit
+            height: width * root.aspect
+            sourceComponent: modelData.kind === "media" ? mediaItem : agentItem
+
+            Component {
+              id: mediaItem
+              MediaView { shown: spot.visible }
+            }
+
+            Component {
+              id: agentItem
+              ScreenView {
+                id: agentView
+
+                readonly property bool flagged: root.service ? root.service.isFlagged(slot.modelData.screen ? slot.modelData.screen.name : "") : false
+
+                screen: slot.modelData.screen
+                shown: spot.visible
+                opacity: agentView.flagged || !root.service ? 1 : root.service.opacityOf("agent")
+
+                // Wayland only reports the pointer to a surface that takes
+                // input, so it keeps its input region and gets out of the
+                // way as soon as the pointer arrives, before there's
+                // anything to click. A flagged one stays put to be seen.
+                HoverHandler {
+                  onHoveredChanged: if (hovered && !root.service.anyFlagged) root.service.agentDodged = !root.service.agentDodged
+                }
+              }
+            }
+          }
         }
       }
     }
   }
 
+  // The agent screens side by side, filling the focused monitor
   PanelWindow {
     id: full
 
-    readonly property int count: root.busyScreens.length
+    readonly property int count: root.service ? root.service.busyScreens.length : 0
     // Side by side in as many columns as keeps each view largest
     readonly property int columns: Math.max(1, Math.ceil(Math.sqrt(count)))
     readonly property int rows: Math.max(1, Math.ceil(count / columns))
@@ -289,8 +517,8 @@ Item {
       (height - root.gap * (rows + 1)) / rows / root.aspect
     )
 
-    visible: count > 0 && root.targetScreen !== null && root.mode === "fullscreen"
-    screen: root.targetScreen
+    visible: count > 0 && root.service.targetScreen !== null && root.service.mode === "fullscreen"
+    screen: root.service ? root.service.targetScreen : null
     anchors { top: true; bottom: true; left: true; right: true }
     color: "black"
     WlrLayershell.namespace: "timmo-agent-screen-full"
@@ -301,7 +529,7 @@ Item {
     Item {
       anchors.fill: parent
       focus: true
-      Keys.onEscapePressed: root.mode = "overlay"
+      Keys.onEscapePressed: root.service.mode = "overlay"
 
       Grid {
         anchors.centerIn: parent
@@ -309,7 +537,7 @@ Item {
         spacing: root.gap
 
         Repeater {
-          model: root.busyScreens
+          model: root.service ? root.service.busyScreens : []
 
           ScreenView {
             required property var modelData
@@ -323,27 +551,60 @@ Item {
 
       MouseArea {
         anchors.fill: parent
-        onClicked: root.mode = "overlay"
+        onClicked: root.service.mode = "overlay"
       }
     }
   }
 
+  // The media screen filling the focused monitor, with its controls
+  PanelWindow {
+    id: mediaFull
+
+    readonly property real viewWidth: Math.min(width - root.gap * 2, (height - root.gap * 2) / root.aspect)
+
+    visible: root.service ? root.service.mediaFull && root.service.targetScreen !== null : false
+    screen: root.service ? root.service.targetScreen : null
+    anchors { top: true; bottom: true; left: true; right: true }
+    color: "black"
+    WlrLayershell.namespace: "timmo-agent-screen-media"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    exclusionMode: ExclusionMode.Ignore
+
+    Item {
+      anchors.fill: parent
+      focus: true
+      Keys.onEscapePressed: root.service.mediaView = "corner"
+
+      MediaView {
+        anchors.centerIn: parent
+        width: mediaFull.viewWidth
+        height: mediaFull.viewWidth * root.aspect
+        shown: mediaFull.visible
+        corner: false
+        showControls: true
+      }
+    }
+  }
+
+  // A hidden screen taken over, full screen on the monitor the user was on
   PanelWindow {
     id: taken
 
+    readonly property bool media: root.service ? root.service.takenName === root.service.mediaName : false
     readonly property real hintHeight: hint.implicitHeight + root.gap * 2
     readonly property real viewWidth: Math.min(
       width - root.gap * 2,
       (height - taken.hintHeight - root.gap) / root.aspect
     )
 
-    visible: root.mode === "takeover" && root.takenScreen !== null && root.hostScreen !== null
-    screen: root.hostScreen
+    visible: root.service ? root.service.mode === "takeover" && root.service.takenScreen !== null && root.service.hostScreen !== null : false
+    screen: root.service ? root.service.hostScreen : null
     anchors { top: true; bottom: true; left: true; right: true }
     color: "black"
     WlrLayershell.namespace: "timmo-agent-screen-takeover"
     WlrLayershell.layer: WlrLayer.Overlay
-    // The keyboard and pointer belong to the agent screen while it's taken
+    // The keyboard and pointer belong to the hidden screen while it's taken
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
     mask: Region {}
@@ -351,14 +612,16 @@ Item {
     Text {
       id: hint
       anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: root.gap }
-      text: "Your pointer and keyboard are on " + root.takenName + ". Super + Ctrl + S gives it back."
+      text: taken.media
+        ? "Your pointer and keyboard are on the media screen. Super + O moves the focused window back, and Super + Ctrl + S gives it back."
+        : "Your pointer and keyboard are on " + (root.service ? root.service.takenName : "") + ". Super + Ctrl + S gives it back."
       color: Commons.Color.popups.text
       font.pixelSize: Style.font.body
     }
 
     ScreenView {
       anchors { top: hint.bottom; horizontalCenter: parent.horizontalCenter; topMargin: root.gap }
-      screen: root.takenScreen
+      screen: root.service ? root.service.takenScreen : null
       shown: taken.visible
       paintCursor: true
       width: taken.viewWidth

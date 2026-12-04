@@ -21,6 +21,17 @@ const deskWorkspace = (desk: number) => `name:agent-${desk}`;
 const isAgentOutput = (name: string) =>
   name === HOLD || /^AGENT-\d+$/.test(name);
 
+/**
+ * The headless output behind the media screen (dot overlay), which holds
+ * what the user or an agent puts on it. Its mode and workspace come from
+ * hypr/monitors.lua.
+ */
+export const MEDIA = "OVERLAY";
+
+/** Whether an output is an agent screen or the media screen. */
+export const isHiddenOutput = (name: string) =>
+  isAgentOutput(name) || name === MEDIA;
+
 /** The agent screen can't do what was asked. */
 export class AgentScreenError extends Schema.TaggedError<AgentScreenError>()(
   "AgentScreenError",
@@ -36,12 +47,15 @@ const MonitorSchema = Schema.Struct({
   height: Schema.Finite,
   scale: Schema.Finite,
   focused: Schema.Boolean,
-  activeWorkspace: Schema.Struct({ id: Schema.Finite }),
+  activeWorkspace: Schema.Struct({ id: Schema.Finite, name: Schema.String }),
 });
 
 const ClientSchema = Schema.Struct({
   address: Schema.String,
+  class: Schema.String,
+  pid: Schema.Finite,
   title: Schema.String,
+  fullscreen: Schema.Finite,
   monitor: Schema.Finite,
   workspace: Schema.Struct({ id: Schema.Finite, name: Schema.String }),
 });
@@ -53,9 +67,11 @@ const ActiveWindowSchema = Schema.Struct({
   address: Schema.optionalKey(Schema.String),
 });
 
-type Monitor = typeof MonitorSchema.Type;
+/** A monitor as hyprctl reports it. */
+export type Monitor = typeof MonitorSchema.Type;
 
-type Client = typeof ClientSchema.Type;
+/** A window as hyprctl reports it. */
+export type Client = typeof ClientSchema.Type;
 
 /** Who holds each desk, by output name, and the windows they moved there. */
 const DesksSchema = Schema.Record(
@@ -84,10 +100,12 @@ const decodeActiveWindow = Schema.decodeEffect(
   Schema.fromJsonString(ActiveWindowSchema),
 );
 
-const say = (line: string) =>
+/** Print one line of output. */
+export const say = (line: string) =>
   Effect.sync(() => process.stdout.write(`${line}\n`));
 
-const fail = (message: string) => new AgentScreenError({ message });
+/** The error the agent and media screen commands fail with. */
+export const fail = (message: string) => new AgentScreenError({ message });
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -96,7 +114,8 @@ const plural = (count: number, word: string) =>
 const desksFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-agent-desks.json");
 
-const monitors = Effect.gen(function* () {
+/** Every monitor Hyprland has, headless ones included. */
+export const monitors = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   return yield* executor
@@ -104,13 +123,25 @@ const monitors = Effect.gen(function* () {
     .pipe(Effect.flatMap(decodeMonitors));
 }).pipe(Effect.withSpan("AgentScreen.monitors"));
 
-const clients = Effect.gen(function* () {
+/** Every window Hyprland has. */
+export const clients = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   return yield* executor
     .run("hyprctl", ["-j", "clients"])
     .pipe(Effect.flatMap(decodeClients));
 }).pipe(Effect.withSpan("AgentScreen.clients"));
+
+/** The focused window's address, when a window has focus. */
+export const activeWindow = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  const active = yield* executor
+    .run("hyprctl", ["-j", "activewindow"])
+    .pipe(Effect.flatMap(decodeActiveWindow));
+
+  return Option.fromNullishOr(active.address);
+}).pipe(Effect.withSpan("AgentScreen.activeWindow"));
 
 /** The agent outputs that are on, the holding one first. */
 const agentOutputs = Effect.gen(function* () {
@@ -119,7 +150,8 @@ const agentOutputs = Effect.gen(function* () {
     .toSorted((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 }).pipe(Effect.withSpan("AgentScreen.outputs"));
 
-const findOutput = Effect.fn("AgentScreen.findOutput")(function* (
+/** A monitor by name, when it's on. */
+export const findOutput = Effect.fn("AgentScreen.findOutput")(function* (
   name: string,
 ) {
   return Option.fromNullishOr(
@@ -162,10 +194,13 @@ const writeDesks = Effect.fn("AgentScreen.writeDesks")(function* (
 });
 
 /** The session a claim or release is for. */
-const sessionLabel = (session: string | undefined) =>
+export const sessionLabel = (session: string | undefined) =>
   session ?? process.env.OPENCODE_SESSION_ID ?? "unnamed session";
 
-const dispatch = Effect.fn("AgentScreen.dispatch")(function* (lua: string) {
+/** Run a Hyprland Lua dispatch, failing unless Hyprland says ok. */
+export const dispatch = Effect.fn("AgentScreen.dispatch")(function* (
+  lua: string,
+) {
   const executor = yield* CommandExecutor;
 
   const reply = (yield* executor.run("hyprctl", ["dispatch", lua])).trim();
@@ -174,11 +209,11 @@ const dispatch = Effect.fn("AgentScreen.dispatch")(function* (lua: string) {
 });
 
 /**
- * Remove agent outputs, then put the cursor and focus back where they were.
- * Hyprland warps the cursor to the middle of its first other monitor whenever
- * an output goes, and focus follows the cursor there.
+ * Remove headless outputs, then put the cursor and focus back where they
+ * were. Hyprland warps the cursor to the middle of its first other monitor
+ * whenever an output goes, and focus follows the cursor there.
  */
-const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
+export const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
   names: readonly string[],
 ) {
   const executor = yield* CommandExecutor;
@@ -212,7 +247,9 @@ const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
 });
 
 /** Add a headless output and wait for Hyprland to report it. */
-const addOutput = Effect.fn("AgentScreen.addOutput")(function* (name: string) {
+export const addOutput = Effect.fn("AgentScreen.addOutput")(function* (
+  name: string,
+) {
   const executor = yield* CommandExecutor;
 
   if (Option.isSome(yield* findOutput(name))) return;
@@ -440,8 +477,8 @@ export const VIEW_MODES = ["overlay", "tile", "fullscreen", "hidden"] as const;
 /** One of the ways to show the agent screens. */
 export type ViewMode = (typeof VIEW_MODES)[number];
 
-/** The Omarchy shell plugin that draws the overlay and full screen views. */
-const SHELL_TARGET = "timmo.agent-screen";
+/** The Omarchy shell plugin that draws the agent and media screen views. */
+export const SHELL_TARGET = "timmo.agent-screen";
 
 /** The user units running a tiled wl-mirror window per agent output. */
 const MIRROR_PREFIX = "agent-screen-mirror-";
@@ -467,7 +504,7 @@ const isViewMode = (value: string): value is ViewMode =>
   VIEW_MODES.some((mode) => mode === value);
 
 /** Show a desktop notification. */
-const notify = Effect.fn("AgentScreen.notify")(function* (
+export const notify = Effect.fn("AgentScreen.notify")(function* (
   title: string,
   body: string,
 ) {
@@ -601,6 +638,136 @@ export const agentScreenView = Effect.fn("AgentScreen.view")(function* (
   yield* say(VIEW_MESSAGES[mode]);
 });
 
+/**
+ * The places on the focused monitor the agent and media views can sit: the
+ * four corners and the middle of each edge.
+ */
+export const PLACES = [
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+] as const;
+
+/** One of the places a view can sit. */
+export type Place = (typeof PLACES)[number];
+
+/** Tell the shell where one kind of view sits; it keeps it across restarts. */
+export const placeView = Effect.fn("AgentScreen.placeView")(function* (
+  kind: "agent" | "media",
+  place: Place,
+) {
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "place",
+    kind,
+    place,
+  ])).trim();
+
+  if (reply !== "ok")
+    return yield* fail(`The shell refused ${place}: ${reply}`);
+});
+
+/** Move the agent screens' corner views to another place. */
+export const agentScreenPlace = Effect.fn("AgentScreen.place")(function* (
+  place: Place,
+) {
+  yield* placeView("agent", place);
+  yield* say(
+    `The agent screens' views sit at ${place} of the focused monitor, moving to the opposite place while the pointer is there.`,
+  );
+});
+
+/**
+ * Tell the shell how wide one kind of view is, as smaller, larger or a
+ * percentage of the monitor's width, and return the percentage it settled
+ * on. It keeps it across restarts.
+ */
+export const sizeView = Effect.fn("AgentScreen.sizeView")(function* (
+  kind: "agent" | "media",
+  size: string,
+) {
+  const value = size.trim().replace(/%$/, "");
+
+  if (!/^(smaller|larger|\d{1,3})$/.test(value))
+    return yield* fail(
+      `Give the size as smaller, larger or a percentage of the monitor's width, such as 25, not ${size}.`,
+    );
+
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "size",
+    kind,
+    value,
+  ])).trim();
+
+  if (!/^\d+$/.test(reply))
+    return yield* fail(`The shell refused ${size}: ${reply}`);
+
+  return Number(reply);
+});
+
+/** Make the agent screens' corner views bigger or smaller. */
+export const agentScreenSize = Effect.fn("AgentScreen.size")(function* (
+  size: string,
+) {
+  const percent = yield* sizeView("agent", size);
+
+  yield* say(
+    `Each agent screen's view is ${percent}% of the monitor's width, smaller if they'd run off it.`,
+  );
+});
+
+/**
+ * Tell the shell how solid one kind of corner view is, as less, more or a
+ * percentage, and return the percentage it settled on. Tile and full screen
+ * are always solid. It keeps it across restarts.
+ */
+export const opacityView = Effect.fn("AgentScreen.opacityView")(function* (
+  kind: "agent" | "media",
+  opacity: string,
+) {
+  const value = opacity.trim().replace(/%$/, "");
+
+  if (!/^(less|more|\d{1,3})$/.test(value))
+    return yield* fail(
+      `Give the opacity as less, more or a percentage, such as 70, not ${opacity}.`,
+    );
+
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "opacity",
+    kind,
+    value,
+  ])).trim();
+
+  if (!/^\d+$/.test(reply))
+    return yield* fail(`The shell refused ${opacity}: ${reply}`);
+
+  return Number(reply);
+});
+
+/** Make the agent screens' corner views more or less see-through. */
+export const agentScreenOpacity = Effect.fn("AgentScreen.opacity")(function* (
+  opacity: string,
+) {
+  const percent = yield* opacityView("agent", opacity);
+
+  yield* say(
+    `The agent screens' corner views are ${percent}% opaque. Tile and full screen are always solid.`,
+  );
+});
+
 /** Say which agent screens are on, who holds each desk, and what's on them. */
 export const agentScreenStatus = Effect.gen(function* () {
   const outputs = yield* agentOutputs;
@@ -621,6 +788,83 @@ export const agentScreenStatus = Effect.gen(function* () {
 /** The keybind in hypr/bindings.lua that takes over and gives back. */
 const TAKEOVER_KEYS = "Super + Ctrl + S";
 
+/** The desk a session works on: its own, or AGENT without one. */
+const deskOf = Effect.fn("AgentScreen.deskOf")(function* (label: string) {
+  const held = Object.entries(yield* readDesks).find(
+    ([, desk]) => desk.session === label,
+  );
+
+  return held ? held[0] : HOLD;
+});
+
+/** Ask the shell to flag or unflag an agent screen's view. */
+const setFlag = Effect.fn("AgentScreen.setFlag")(function* (
+  desk: string,
+  on: boolean,
+) {
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    on ? "flag" : "unflag",
+    desk,
+  ])).trim();
+
+  if (reply !== "ok") return yield* fail(`The shell refused ${desk}: ${reply}`);
+});
+
+/**
+ * Say a session needs the user on its desk, such as for a sign-in: its view
+ * grows, stops dodging the pointer and takes an accent border, and a
+ * notification says so. A takeover, unflag or the desk emptying clears it.
+ */
+export const agentScreenFlag = Effect.fn("AgentScreen.flag")(function* (
+  session: string | undefined,
+  message: string | undefined,
+) {
+  const label = sessionLabel(session);
+  const desk = yield* deskOf(label);
+
+  if (Option.isNone(yield* findOutput(desk)))
+    return yield* fail(
+      `${desk} isn't on, so there's nothing to show. Open a browse window first.`,
+    );
+
+  yield* setFlag(desk, true);
+
+  const body = `${label} needs you on ${desk}${message ? `: ${message}` : ""}. ${TAKEOVER_KEYS} takes it over.`;
+
+  yield* notify("Agent screen", body);
+  yield* say(`Flagged ${desk}. ${body}`);
+});
+
+/** Clear a session's flag, once the user no longer needs to step in. */
+export const agentScreenUnflag = Effect.fn("AgentScreen.unflag")(function* (
+  session: string | undefined,
+) {
+  const desk = yield* deskOf(sessionLabel(session));
+
+  yield* setFlag(desk, false);
+  yield* say(`${desk} isn't flagged.`);
+});
+
+const FlagState = Schema.Struct({
+  flagged: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+const decodeFlagState = Schema.decodeEffect(Schema.fromJsonString(FlagState));
+
+/** The agent screens flagged as needing the user, as the shell has them. */
+const flaggedScreens = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  return yield* executor.run("omarchy-shell", [SHELL_TARGET, "state"]).pipe(
+    Effect.flatMap(decodeFlagState),
+    Effect.map((state) => state.flagged ?? []),
+    Effect.orElseSucceed((): readonly string[] => []),
+  );
+}).pipe(Effect.withSpan("AgentScreen.flaggedScreens"));
+
 /** What a takeover puts back when the user gives the desk back. */
 const TakeoverSchema = Schema.Struct({
   desk: Schema.String,
@@ -639,7 +883,8 @@ const decodeTakeover = Schema.decodeEffect(
 const takeoverFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-agent-takeover.json");
 
-const readTakeover = Effect.gen(function* () {
+/** The takeover in progress, if any, as dot agent screen take saved it. */
+export const readTakeover = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   return yield* fs.readFileString(takeoverFile()).pipe(
@@ -709,14 +954,27 @@ export const agentScreenGive = Effect.gen(function* () {
 
   yield* dispatch(`hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`);
   yield* fs.remove(takeoverFile()).pipe(Effect.ignore);
-  yield* say(`Gave ${desk} back to its agent.`);
+  yield* say(
+    desk === MEDIA
+      ? "Gave the media screen back."
+      : `Gave ${desk} back to its agent.`,
+  );
 }).pipe(Effect.withSpan("AgentScreen.give"));
 
+/** Take the media screen first, then the agent screens in order. */
+const byTakeOrder = (a: Monitor, b: Monitor) =>
+  a.name === MEDIA
+    ? -1
+    : b.name === MEDIA
+      ? 1
+      : a.name.localeCompare(b.name, "en", { numeric: true });
+
 /**
- * Take over an agent screen, such as for a sign-in an agent handed off: the
- * pointer and keyboard move onto it and it shows full screen on the monitor
- * the user was on. Without a screen, take the first one with windows, step to
- * the next on each run while taken over, and give it back after the last.
+ * Take over an agent screen or the media screen, such as for a sign-in an
+ * agent handed off: the pointer and keyboard move onto it and it shows full
+ * screen on the monitor the user was on. Without a screen, take the first one
+ * with windows (the media screen first), step to the next on each run while
+ * taken over, and give it back after the last.
  */
 export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
   requested: string | undefined,
@@ -725,8 +983,8 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
   const windows = yield* clients;
 
   const outputs = all
-    .filter((monitor) => isAgentOutput(monitor.name))
-    .toSorted((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    .filter((monitor) => isHiddenOutput(monitor.name))
+    .toSorted(byTakeOrder);
 
   const busy = outputs.filter((output) =>
     windows.some((window) => window.monitor === output.id),
@@ -735,10 +993,10 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
   const focused = all.find((monitor) => monitor.focused);
   const saved = yield* readTakeover;
 
-  // Taken over only while the pointer is still on an agent screen; a saved
+  // Taken over only while the pointer is still on a hidden screen; a saved
   // takeover the user has since left is stale
   const current =
-    Option.isSome(saved) && focused && isAgentOutput(focused.name)
+    Option.isSome(saved) && focused && isHiddenOutput(focused.name)
       ? Option.some(saved.value)
       : Option.none<Takeover>();
 
@@ -749,25 +1007,29 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
 
     if (!target) return yield* fail(`${requested} isn't on.`);
   } else if (Option.isSome(current)) {
-    target = busy.find(
-      (output) =>
-        output.name.localeCompare(current.value.desk, "en", {
-          numeric: true,
-        }) > 0,
+    const taken = outputs.findIndex(
+      (output) => output.name === current.value.desk,
     );
+
+    target = busy.find((output) => outputs.indexOf(output) > taken);
 
     if (!target) return yield* agentScreenGive;
   } else {
-    target = busy[0];
+    // A screen whose agent asked for you comes first
+    const flagged = yield* flaggedScreens;
+
+    target = busy.find((output) => flagged.includes(output.name)) ?? busy[0];
   }
 
   if (!target) {
     yield* notify(
       "Agent screen",
-      "Nothing is on the agent screens to take over.",
+      "Nothing is on the agent or media screens to take over.",
     );
 
-    return yield* fail("Nothing is on the agent screens to take over.");
+    return yield* fail(
+      "Nothing is on the agent or media screens to take over.",
+    );
   }
 
   const executor = yield* CommandExecutor;
@@ -784,9 +1046,9 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
     );
   } else {
     host =
-      focused && !isAgentOutput(focused.name)
+      focused && !isHiddenOutput(focused.name)
         ? focused.name
-        : (all.find((monitor) => !isAgentOutput(monitor.name))?.name ?? "");
+        : (all.find((monitor) => !isHiddenOutput(monitor.name))?.name ?? "");
 
     const cursor = yield* executor
       .run("hyprctl", ["-j", "cursorpos"])
@@ -812,6 +1074,6 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
 
   yield* enterScreen(target, windows, host);
   yield* say(
-    `You have ${target.name}, shown full screen on ${host}. ${TAKEOVER_KEYS} (dot agent screen take) steps to the next screen with windows, then gives it back.`,
+    `You have ${target.name === MEDIA ? "the media screen" : target.name}, shown full screen on ${host}. ${TAKEOVER_KEYS} (dot agent screen take) steps to the next screen with windows, then gives it back.`,
   );
 });

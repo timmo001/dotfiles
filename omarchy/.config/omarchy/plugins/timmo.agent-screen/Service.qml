@@ -1,0 +1,583 @@
+// timmo.agent-screen service: what the agent screens (dot agent screen) and
+// the media screen (dot overlay) show, and where. Overlay.qml draws it.
+//
+// Agent views, set through `show` (dot agent screen view, Super + Shift + S):
+//   overlay     translucent views stacked at the agent place on the focused
+//               monitor. When the pointer reaches them they jump to the
+//               opposite place, out of its way.
+//   fullscreen  the same views side by side, filling the focused monitor.
+//               Escape or a click goes back to the overlay.
+//   tile        nothing here: dot runs a tiled wl-mirror window per screen.
+//   takeover    one screen full screen, pointer included, on the monitor
+//               the user was on, while dot agent screen take has their
+//               pointer and keyboard on it (Super + Ctrl + S). The media
+//               screen can be taken over the same way.
+//   hidden      nothing.
+// A screen's mirror window closes once the screen empties, and tile and
+// fullscreen go back to overlay once every screen has, so neither outlives
+// the browser windows. A taken over screen that empties is given back. The
+// mode also goes back to overlay whenever the agent screens all go away, so
+// the next session shows again.
+//
+// Media views, set through `media` (dot overlay view, Super + Alt + V):
+//   corner      a translucent view at the media place, which stays put and
+//               shows its controls when the pointer reaches it. Its step
+//               aside button sends it to the opposite place until the
+//               pointer leaves the area it covered.
+//   tile        nothing here: dot runs a tiled wl-mirror window of it.
+//   fullscreen  it fills the focused monitor, with its controls, until
+//               Escape.
+//   hidden      nothing, until Super + Alt + O.
+// The media screen turns off (dot overlay close) once its last window goes.
+//
+// Both kinds sit at one of eight places (`place`, dot overlay place and dot
+// agent screen place), at a size of their own (`size`, dot overlay size and
+// dot agent screen size) and, in their corner views, at an opacity of their
+// own (`opacity`, dot overlay opacity and dot agent screen opacity), kept
+// across restarts. Tile and full screen are always solid. When they share a
+// place, they stack.
+//
+// BarWidget.qml shows an icon while either kind is on, and its Panel.qml
+// does what the keys do. The panel goes through `toggle` here, since this
+// service owns the IPC target (Ctrl + Alt + O).
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+
+Item {
+  id: root
+
+  property var shell: null
+  property var manifest: null
+
+  readonly property string mediaName: "OVERLAY"
+
+  // The four corners and the middle of each edge, on a 3x3 grid
+  readonly property var placeCells: ({
+    "top-left": [0, 0], "top": [1, 0], "top-right": [2, 0],
+    "left": [0, 1], "right": [2, 1],
+    "bottom-left": [0, 2], "bottom": [1, 2], "bottom-right": [2, 2]
+  })
+  readonly property var defaultPlaces: ({ agent: "bottom-right", media: "bottom-left" })
+
+  property string mode: "overlay"
+  property string mediaView: "corner"
+  // Whether the agent views have moved to the opposite place, out of the
+  // pointer's way
+  property bool agentDodged: false
+  property var places: root.defaultPlaces
+
+  function isAgentName(name) {
+    return name === "AGENT" || /^AGENT-\d+$/.test(name)
+  }
+
+  function isHiddenName(name) {
+    return root.isAgentName(name) || name === root.mediaName
+  }
+
+  function screenNamed(name) {
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++) {
+      if (String(screens[i].name || "") === name) return screens[i]
+    }
+    return null
+  }
+
+  readonly property var agentScreens: {
+    var screens = Quickshell.screens
+    var found = []
+    for (var i = 0; i < screens.length; i++) {
+      if (root.isAgentName(String(screens[i].name || ""))) found.push(screens[i])
+    }
+    return found
+  }
+
+  readonly property var mediaScreen: root.screenNamed(root.mediaName)
+
+  // How many windows each output has, by name
+  readonly property var windowCounts: {
+    var counts = {}
+    var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < toplevels.length; i++) {
+      var workspace = toplevels[i].workspace
+      var monitor = workspace ? workspace.monitor : null
+      if (!monitor) continue
+      var name = String(monitor.name || "")
+      counts[name] = (counts[name] || 0) + 1
+    }
+    return counts
+  }
+
+  // The agent screens with windows on them, the holding screen first
+  readonly property var busyScreens: root.agentScreens
+    .filter(function(screen) { return (root.windowCounts[String(screen.name || "")] || 0) > 0 })
+    .sort(function(a, b) {
+      return String(a.name).localeCompare(String(b.name), "en", { numeric: true })
+    })
+
+  readonly property bool mediaBusy: root.mediaScreen !== null && (root.windowCounts[root.mediaName] || 0) > 0
+
+  // Who opened each window on the media screen, as dot overlay records it
+  FileView {
+    id: openedFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-overlay.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  readonly property var opened: {
+    try { return JSON.parse(openedFile.text() || "{}") } catch (e) { return {} }
+  }
+
+  // The windows on the media screen, with who opened each
+  readonly property var mediaWindows: {
+    var found = []
+    var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < toplevels.length; i++) {
+      var workspace = toplevels[i].workspace
+      var monitor = workspace ? workspace.monitor : null
+      if (!monitor || String(monitor.name || "") !== root.mediaName) continue
+      var address = "0x" + String(toplevels[i].address || "")
+      var record = root.opened[address]
+      found.push({
+        address: address,
+        title: String(toplevels[i].title || "") || (record ? record.title : address),
+        by: record ? record.by : "you",
+        player: record ? record.player === true : false
+      })
+    }
+    return found
+  }
+
+  // Whether the play and volume buttons have something to control
+  readonly property bool mediaPlayer: root.mediaWindows.some(function(window) { return window.player })
+
+  // The bar widget showing the panel, so `toggle` can reach it
+  property var panelHost: null
+
+  // The monitor the user is on, never a hidden screen
+  readonly property var targetScreen: {
+    var screens = Quickshell.screens
+    var monitor = Hyprland.focusedMonitor
+    var name = monitor ? String(monitor.name || "") : ""
+    var fallback = null
+    for (var i = 0; i < screens.length; i++) {
+      var screenName = String(screens[i].name || "")
+      if (root.isHiddenName(screenName)) continue
+      if (screenName === name) return screens[i]
+      if (!fallback) fallback = screens[i]
+    }
+    return fallback
+  }
+
+  // The screen taken over, and the monitor it shows on, from dot agent
+  // screen take
+  property string takenName: ""
+  property string takenHost: ""
+
+  readonly property var takenScreen: root.takenName ? root.screenNamed(root.takenName) : null
+  // The pointer is on the hidden screen now, so the focused monitor can't
+  // say where to show it
+  readonly property var hostScreen: root.screenNamed(root.takenHost) || root.targetScreen
+  // Every hidden screen has the same mode in hypr/monitors.lua
+  readonly property real aspect: {
+    var screen = root.mediaScreen || (root.agentScreens.length > 0 ? root.agentScreens[0] : null)
+    return screen && screen.width > 0 ? screen.height / screen.width : 9 / 16
+  }
+
+  // What shows where: the media view in its corner view, and the agent
+  // views in theirs
+  readonly property bool mediaInCorner: root.mediaScreen !== null
+    && root.mediaView === "corner"
+    && root.mode !== "takeover" && root.mode !== "fullscreen"
+  readonly property bool mediaFull: root.mediaScreen !== null
+    && root.mediaView === "fullscreen"
+    && root.mode !== "takeover" && root.mode !== "fullscreen"
+  readonly property bool agentsInCorner: root.mode === "overlay"
+    && root.busyScreens.length > 0
+    && root.mediaView !== "fullscreen"
+
+  // The place across the screen: left and right swap, or else top and bottom
+  function opposite(place) {
+    if (place.indexOf("left") !== -1) return place.replace("left", "right")
+    if (place.indexOf("right") !== -1) return place.replace("right", "left")
+    return place === "top" ? "bottom" : "top"
+  }
+
+  function placeOf(kind) {
+    var place = root.places[kind] || root.defaultPlaces[kind]
+    if (kind === "media") return root.mediaAside ? root.opposite(place) : place
+    return root.agentDodged && !root.anyFlagged ? root.opposite(place) : place
+  }
+
+  // Agent screens whose agent needs you: their view grows, takes an accent
+  // border and stops dodging the pointer until it's taken over or unflagged
+  property var flagged: []
+  readonly property bool anyFlagged: root.flagged.length > 0
+
+  function isFlagged(name) {
+    return root.flagged.indexOf(String(name || "")) !== -1
+  }
+
+  function setFlag(screen, on) {
+    var name = String(screen || "")
+    if (on && (!root.isAgentName(name) || !root.screenNamed(name))) return "unknown agent screen: " + name
+    var next = root.flagged.filter(function(other) { return other !== name })
+    if (on) {
+      next.push(name)
+      root.agentDodged = false
+      // A flag has to be seen, so a hidden view comes back to the corner
+      if (root.mode === "hidden") root.mode = "overlay"
+    }
+    root.flagged = next
+    return "ok"
+  }
+
+  // Step aside: the media view goes to the opposite place, so whatever it
+  // covered can be reached, and comes back once the pointer leaves the area
+  // it covered. That area has no surface left to report the pointer, so
+  // Hyprland's cursor position is polled until then.
+  property bool mediaAside: false
+  // The area the media view covered, in Hyprland's global coordinates
+  property var asideArea: null
+  property var pendingAside: null
+
+  // The pointer is on the view as its step aside button is clicked, so
+  // where Hyprland has it, less where the view has it, is the view's corner
+  function stepAside(localX, localY, width, height) {
+    root.pendingAside = { x: localX, y: localY, width: width, height: height }
+    root.asideArea = null
+    root.mediaAside = true
+    asideStart.running = true
+  }
+
+  function endAside() {
+    root.mediaAside = false
+    root.asideArea = null
+    root.pendingAside = null
+  }
+
+  function cursorAt(text) {
+    try {
+      var position = JSON.parse(text)
+      return typeof position.x === "number" && typeof position.y === "number" ? position : null
+    } catch (e) {
+      return null
+    }
+  }
+
+  Process {
+    id: asideStart
+    command: ["hyprctl", "cursorpos", "-j"]
+    stdout: StdioCollector { id: asideStartOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      var cursor = exitCode === 0 ? root.cursorAt(asideStartOutput.text) : null
+      var clicked = root.pendingAside
+      // Without the area there's no telling when to come back, so don't go
+      if (!cursor || !clicked) {
+        root.endAside()
+        return
+      }
+      root.asideArea = {
+        x: cursor.x - clicked.x,
+        y: cursor.y - clicked.y,
+        width: clicked.width,
+        height: clicked.height
+      }
+    }
+  }
+
+  Process {
+    id: asideCheck
+    command: ["hyprctl", "cursorpos", "-j"]
+    stdout: StdioCollector { id: asideCheckOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      var cursor = exitCode === 0 ? root.cursorAt(asideCheckOutput.text) : null
+      var area = root.asideArea
+      if (!cursor || !area || !root.mediaAside) return
+      var inside = cursor.x >= area.x && cursor.x < area.x + area.width
+        && cursor.y >= area.y && cursor.y < area.y + area.height
+      if (!inside) root.endAside()
+    }
+  }
+
+  Timer {
+    interval: 250
+    repeat: true
+    running: root.mediaAside && root.asideArea !== null
+    onTriggered: if (!asideCheck.running) asideCheck.running = true
+  }
+
+  onMediaViewChanged: root.endAside()
+
+
+  // The views at one place, the media view nearest the edge
+  function itemsAt(place) {
+    var items = []
+    if (root.mediaInCorner && root.placeOf("media") === place) items.push({ kind: "media", screen: root.mediaScreen })
+    if (root.agentsInCorner && root.placeOf("agent") === place) {
+      for (var i = 0; i < root.busyScreens.length; i++) items.push({ kind: "agent", screen: root.busyScreens[i] })
+    }
+    return place.indexOf("bottom-") === 0 ? items.reverse() : items
+  }
+
+  // Who holds each desk, as dot agent screen claim records it
+  FileView {
+    id: desksFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-agent-desks.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  readonly property var desks: {
+    try { return JSON.parse(desksFile.text() || "{}") } catch (e) { return {} }
+  }
+
+  function label(name) {
+    if (name === root.mediaName) return "Media screen"
+    if (name === "AGENT") return "New windows"
+    var desk = root.desks[name]
+    return desk && desk.session ? name + " · " + desk.session : name
+  }
+
+  // How wide each kind's corner view is, in percent of the monitor's width
+  readonly property var defaultSizes: ({ agent: 30, media: 22 })
+  readonly property int minSize: 10
+  readonly property int maxSize: 50
+  readonly property int sizeStep: 4
+  property var sizes: root.defaultSizes
+
+  function sizeOf(kind) {
+    return (root.sizes[kind] || root.defaultSizes[kind]) / 100
+  }
+
+  function storedSize(value, kind) {
+    return typeof value === "number" && value >= root.minSize && value <= root.maxSize
+      ? Math.round(value)
+      : root.defaultSizes[kind]
+  }
+
+  // How solid each kind's corner view is, in percent: tile and full screen
+  // are always solid, and so is a flagged agent view
+  readonly property var defaultOpacities: ({ agent: 70, media: 80 })
+  readonly property int minOpacity: 20
+  readonly property int maxOpacity: 100
+  readonly property int opacityStep: 10
+  property var opacities: root.defaultOpacities
+
+  function opacityOf(kind) {
+    return (root.opacities[kind] || root.defaultOpacities[kind]) / 100
+  }
+
+  function storedOpacity(value, kind) {
+    return typeof value === "number" && value >= root.minOpacity && value <= root.maxOpacity
+      ? Math.round(value)
+      : root.defaultOpacities[kind]
+  }
+
+  // Where each kind sits and how big, kept across restarts
+  FileView {
+    id: placesFile
+    path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/dot/overlays.json"
+    printErrors: false
+    onLoaded: {
+      try {
+        var stored = JSON.parse(placesFile.text() || "{}")
+        var sizes = stored.sizes || {}
+        root.places = {
+          agent: root.placeCells[stored.agent] ? stored.agent : root.defaultPlaces.agent,
+          media: root.placeCells[stored.media] ? stored.media : root.defaultPlaces.media
+        }
+        root.sizes = {
+          agent: root.storedSize(sizes.agent, "agent"),
+          media: root.storedSize(sizes.media, "media")
+        }
+        var opacities = stored.opacities || {}
+        root.opacities = {
+          agent: root.storedOpacity(opacities.agent, "agent"),
+          media: root.storedOpacity(opacities.media, "media")
+        }
+      } catch (e) {}
+    }
+  }
+
+  function saveLayout() {
+    placesFile.setText(JSON.stringify({
+      agent: root.places.agent,
+      media: root.places.media,
+      sizes: root.sizes,
+      opacities: root.opacities
+    }, null, 2) + "\n")
+  }
+
+  function setPlace(kind, place) {
+    if (kind !== "agent" && kind !== "media") return "unknown kind: " + kind
+    if (!root.placeCells[place]) return "unknown place: " + place
+    var next = { agent: root.places.agent, media: root.places.media }
+    next[kind] = place
+    root.places = next
+    if (kind === "agent") root.agentDodged = false
+    else root.endAside()
+    root.saveLayout()
+    return "ok"
+  }
+
+  // smaller, larger or a percentage; returns the size it settled on
+  function setSize(kind, value) {
+    if (kind !== "agent" && kind !== "media") return "unknown kind: " + kind
+    var text = String(value || "").replace(/%$/, "")
+    var current = root.sizes[kind] || root.defaultSizes[kind]
+    var next
+    if (text === "smaller") next = current - root.sizeStep
+    else if (text === "larger") next = current + root.sizeStep
+    else if (/^\d+$/.test(text)) next = parseInt(text, 10)
+    else return "unknown size: " + value
+    next = Math.max(root.minSize, Math.min(root.maxSize, next))
+    var sizes = { agent: root.sizes.agent, media: root.sizes.media }
+    sizes[kind] = next
+    root.sizes = sizes
+    // The view moved under the pointer, so the area it stepped aside from
+    // no longer says when to come back
+    if (kind === "media") root.endAside()
+    root.saveLayout()
+    return String(next)
+  }
+
+  // less, more or a percentage; returns the opacity it settled on
+  function setOpacity(kind, value) {
+    if (kind !== "agent" && kind !== "media") return "unknown kind: " + kind
+    var text = String(value || "").replace(/%$/, "")
+    var current = root.opacities[kind] || root.defaultOpacities[kind]
+    var next
+    if (text === "less") next = current - root.opacityStep
+    else if (text === "more") next = current + root.opacityStep
+    else if (/^\d+$/.test(text)) next = parseInt(text, 10)
+    else return "unknown opacity: " + value
+    next = Math.max(root.minOpacity, Math.min(root.maxOpacity, next))
+    var opacities = { agent: root.opacities.agent, media: root.opacities.media }
+    opacities[kind] = next
+    root.opacities = opacities
+    root.saveLayout()
+    return String(next)
+  }
+
+  onAgentScreensChanged: {
+    if (root.agentScreens.length === 0) {
+      root.mode = "overlay"
+      root.agentDodged = false
+      root.flagged = []
+    }
+  }
+
+  onMediaScreenChanged: {
+    if (root.mediaScreen === null) {
+      root.mediaView = "corner"
+      root.endAside()
+    }
+  }
+
+  // The hidden screens that had windows when last settled
+  property var settledBusy: []
+
+  readonly property var busyNames: {
+    var names = root.busyScreens.map(function(screen) { return String(screen.name || "") })
+    if (root.mediaBusy) names.push(root.mediaName)
+    return names
+  }
+
+  onBusyNamesChanged: settleTimer.restart()
+
+  // A claim moves a window from AGENT to a new desk, which can leave nothing
+  // busy for a moment, so only act once the screens have settled
+  Timer {
+    id: settleTimer
+    interval: 1000
+    onTriggered: {
+      var busy = root.busyNames
+      for (var i = 0; i < root.settledBusy.length; i++) {
+        var name = root.settledBusy[i]
+        if (busy.indexOf(name) !== -1) continue
+        // Its last window went: turn it off, which gives it back first when
+        // it's taken over
+        if (name === root.mediaName) Quickshell.execDetached(["dot", "overlay", "close"])
+        // dot agent screen view tile names each mirror unit this way
+        else Quickshell.execDetached(["systemctl", "--user", "stop", "agent-screen-mirror-" + name.toLowerCase() + ".service"])
+      }
+      root.settledBusy = busy
+      // Nothing left on a flagged desk, so nothing waits there any more
+      root.flagged = root.flagged.filter(function(name) { return busy.indexOf(name) !== -1 })
+      if (root.busyScreens.length === 0 && (root.mode === "tile" || root.mode === "fullscreen")) root.mode = "overlay"
+      // Nothing left to do on a taken over desk, so give the pointer back
+      if (root.mode === "takeover" && root.takenName !== root.mediaName && busy.indexOf(root.takenName) === -1)
+        Quickshell.execDetached(["dot", "agent", "screen", "give"])
+    }
+  }
+
+  function setMode(next) {
+    var value = String(next || "")
+    if (value !== "overlay" && value !== "fullscreen" && value !== "tile" && value !== "hidden") return "unknown mode: " + value
+    root.mode = value
+    return "ok"
+  }
+
+  function setMediaView(next) {
+    var value = String(next || "")
+    if (value !== "corner" && value !== "fullscreen" && value !== "tile" && value !== "hidden") return "unknown view: " + value
+    root.mediaView = value
+    return "ok"
+  }
+
+  // Run a dot command, as the buttons do, so they act as the keys and CLI do
+  function run(args) {
+    Quickshell.execDetached(["dot"].concat(args))
+  }
+
+  IpcHandler {
+    target: "timmo.agent-screen"
+    function show(mode: string): string { return root.setMode(mode) }
+    function media(view: string): string { return root.setMediaView(view) }
+    function place(kind: string, position: string): string { return root.setPlace(kind, position) }
+    function size(kind: string, value: string): string { return root.setSize(kind, value) }
+    function opacity(kind: string, value: string): string { return root.setOpacity(kind, value) }
+    // The panel, which the bar widget owns
+    function toggle(): string {
+      if (!root.panelHost) return "the Overlays bar widget isn't on the bar"
+      root.panelHost.togglePanel()
+      return "ok"
+    }
+    function open(): string {
+      if (!root.panelHost) return "the Overlays bar widget isn't on the bar"
+      root.panelHost.open()
+      return "ok"
+    }
+    function close(): string {
+      if (root.panelHost) root.panelHost.close()
+      return "ok"
+    }
+    function takeover(screen: string, host: string): string {
+      if (!root.isHiddenName(screen) || !root.screenNamed(screen)) return "unknown hidden screen: " + screen
+      root.takenName = screen
+      root.takenHost = host
+      root.mode = "takeover"
+      root.setFlag(screen, false)
+      return "ok"
+    }
+    function flag(screen: string): string { return root.setFlag(screen, true) }
+    function unflag(screen: string): string { return root.setFlag(screen, false) }
+    function state(): string {
+      return JSON.stringify({
+        on: root.agentScreens.length > 0,
+        mode: root.mode,
+        taken: root.mode === "takeover" ? root.takenName : "",
+        flagged: root.flagged,
+        media: { on: root.mediaScreen !== null, view: root.mediaView, busy: root.mediaBusy },
+        places: root.places,
+        sizes: root.sizes,
+        opacities: root.opacities
+      })
+    }
+  }
+}

@@ -138,7 +138,15 @@
     { "id": "timmo.games" },
     { "id": "timmo.workspace-relayout" },
     { "id": "timmo.popup-loading" },
-    { "id": "timmo.agent-screen" },
+    {
+      "id": "timmo.agent-screen",
+      "placement": { "section": "right", "after": "omarchy.monitor" },
+      "settings": { "primaryOnly": true },
+      "hosts": {
+        "desktop": { "primaryOutput": "HDMI-A-2" },
+        "laptop": { "primaryOutput": "eDP-1" }
+      }
+    },
     {
       "id": "timmo.clock",
       "managed": true,

@@ -11,15 +11,39 @@ import {
 } from "effect/cli";
 import {
   agentScreenClaim,
+  agentScreenFlag,
   agentScreenGive,
   agentScreenOff,
   agentScreenOn,
+  agentScreenOpacity,
+  agentScreenPlace,
   agentScreenRelease,
+  agentScreenSize,
   agentScreenStatus,
   agentScreenTake,
+  agentScreenUnflag,
   agentScreenView,
+  PLACES,
   VIEW_MODES as AGENT_SCREEN_VIEW_MODES,
 } from "../commands/AgentScreen.js";
+import {
+  OVERLAY_VIEWS,
+  overlayApp,
+  overlayCamera,
+  overlayClose,
+  overlayMove,
+  overlayNext,
+  overlayOn,
+  overlayOpen,
+  overlayOpacity,
+  overlayPlace,
+  overlayPlayPause,
+  overlaySize,
+  overlayStatus,
+  overlayToggle,
+  overlayView,
+  overlayVolume,
+} from "../commands/Overlay.js";
 import { agentsSync } from "../commands/AgentsSync.js";
 import { agentOxlint } from "../commands/AgentOxlint.js";
 import { agentLint } from "../commands/AgentLint.js";
@@ -3481,6 +3505,43 @@ const agentScreenCommand = describe(
         ["dot agent screen release"],
       ),
       describe(
+        Command.make(
+          "flag",
+          {
+            session: text(
+              "session",
+              "Whose desk needs you (default: $OPENCODE_SESSION_ID)",
+            ),
+            message: text("message", "What to do there, for the notification"),
+          },
+          (input) =>
+            agentScreenFlag(optional(input.session), optional(input.message)),
+        ),
+        "Say a session needs you on its desk, such as for a sign-in",
+        [
+          'dot agent screen flag --message "Sign in to GitHub"',
+          "dot agent screen flag --session ses_123",
+        ],
+        {
+          description:
+            "Flags the session's desk (AGENT when it has none): its view grows to twice its size, stops dodging the pointer and takes an accent border, and a notification says what to do. A hidden agent view comes back to show it. Taking the desk over, dot agent screen unflag or the desk emptying clears it, and dot agent screen take with no screen goes to a flagged desk first.",
+        },
+      ),
+      describe(
+        Command.make(
+          "unflag",
+          {
+            session: text(
+              "session",
+              "Whose desk to clear (default: $OPENCODE_SESSION_ID)",
+            ),
+          },
+          (input) => agentScreenUnflag(optional(input.session)),
+        ),
+        "Clear a session's flag once you're no longer needed there",
+        ["dot agent screen unflag"],
+      ),
+      describe(
         Command.make("off", {}, () => agentScreenOff),
         "Remove the agent screen and its desks, once nothing is left on them",
         ["dot agent screen off"],
@@ -3511,7 +3572,64 @@ const agentScreenCommand = describe(
         ],
         {
           description:
-            "overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the other bottom corner when the pointer reaches them; it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Shift + S runs that. When they're off it says so in a notification.",
+            "overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the opposite place when the pointer reaches them (dot agent screen place sets where); it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Shift + S runs that. When they're off it says so in a notification.",
+        },
+      ),
+      describe(
+        Command.make(
+          "place",
+          {
+            place: Argument.Literals("place", PLACES).pipe(
+              Argument.withDescription(
+                "A corner (top-left, top-right, bottom-left, bottom-right) or the middle of an edge (top, bottom, left, right)",
+              ),
+            ),
+          },
+          (input) => agentScreenPlace(input.place),
+        ),
+        "Move the agent screens' corner views to another place on the monitor",
+        ["dot agent screen place bottom-right", "dot agent screen place top"],
+        {
+          description:
+            "The views sit there, stacked, and move to the opposite place while the pointer is over them. When the media screen's view shares a place with them, they stack together. The shell keeps the place across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "size",
+          {
+            size: Argument.String("size").pipe(
+              Argument.withDescription(
+                "smaller, larger, or a percentage of the monitor's width from 10 to 50, such as 25",
+              ),
+            ),
+          },
+          (input) => agentScreenSize(input.size),
+        ),
+        "Make the agent screens' corner views bigger or smaller",
+        ["dot agent screen size smaller", "dot agent screen size 25"],
+        {
+          description:
+            "Each view is that share of the monitor's width, 30% at first; smaller and larger step it by 4. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "opacity",
+          {
+            opacity: Argument.String("opacity").pipe(
+              Argument.withDescription(
+                "less, more, or a percentage from 20 (mostly see-through) to 100 (solid), such as 70",
+              ),
+            ),
+          },
+          (input) => agentScreenOpacity(input.opacity),
+        ),
+        "Make the agent screens' corner views more or less see-through",
+        ["dot agent screen opacity less", "dot agent screen opacity 60"],
+        {
+          description:
+            "Sets how solid the corner views are, 70% at first; less and more step it by 10. Tile, full screen, takeover and a flagged view are always solid. The shell keeps it across restarts.",
         },
       ),
       describe(
@@ -3520,7 +3638,7 @@ const agentScreenCommand = describe(
           {
             screen: Argument.String("screen").pipe(
               Argument.withDescription(
-                "The agent screen to take over, such as AGENT-1; without it, the first with windows, or the next while taken over",
+                "The screen to take over, such as AGENT-1 or OVERLAY (the media screen); without it, the first with windows, or the next while taken over",
               ),
               Argument.optional,
             ),
@@ -3531,7 +3649,7 @@ const agentScreenCommand = describe(
         ["dot agent screen take", "dot agent screen take AGENT-1"],
         {
           description:
-            "For when an agent hands something over, such as a sign-in or 2FA. The pointer and keyboard move onto the agent screen and focus its newest window, which stays on its desk, and the screen shows full screen on the monitor you were on, pointer included. The headless screens sit apart from the real monitors, so the pointer stays on the desk until you give it back. Run again to step to the next screen with windows; after the last it gives it back. Super + Ctrl + S runs it. It also gives it back by itself a moment after the taken screen empties.",
+            "For when an agent hands something over, such as a sign-in or 2FA, or to use what's on the media screen (dot overlay). The pointer and keyboard move onto the screen and focus its newest window, which stays where it is, and the screen shows full screen on the monitor you were on, pointer included. The headless screens sit apart from the real monitors, so the pointer stays there until you give it back. Run again to step to the next screen with windows, the media screen first; after the last it gives it back. Super + Ctrl + S runs it. It also gives it back by itself a moment after the taken screen empties.",
         },
       ),
       describe(
@@ -3573,6 +3691,284 @@ const agentCommand = describe(
     ]),
   ),
   "Agent harness tooling: instruction sync, linting, tools and detection",
+);
+
+const overlayCommand = describe(
+  Command.make("overlay").pipe(
+    Command.withSubcommands([
+      describe(
+        Command.make("on", {}, () => overlayOn),
+        "Turn the media screen on, empty, and show it in its corner",
+        ["dot overlay on"],
+      ),
+      describe(
+        Command.make("toggle", {}, () => overlayToggle),
+        "Show or hide the media screen, turning it on or off when empty",
+        ["dot overlay toggle"],
+        {
+          description:
+            "Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again.",
+        },
+      ),
+      describe(
+        Command.make(
+          "view",
+          {
+            view: Argument.Literals("view", OVERLAY_VIEWS).pipe(
+              Argument.withDescription(
+                "corner, tile, fullscreen or hidden; without it, the next of corner, tile and fullscreen",
+              ),
+              Argument.optional,
+            ),
+          },
+          (input) => overlayView(optional(input.view)),
+        ),
+        "Show the media screen in its corner, tiled, full screen, or not at all",
+        ["dot overlay view", "dot overlay view fullscreen"],
+        {
+          description:
+            "corner shows it at its place on the focused monitor, where it stays put and shows its controls when the pointer reaches it. tile opens a wl-mirror window of it, tiled like any other, as the dot-overlay-mirror user service. fullscreen fills the focused monitor with it until Escape. hidden shows nothing until Super + Alt + O. Super + Alt + V steps corner, tile, fullscreen. Drawn by the timmo.agent-screen Omarchy shell plugin.",
+        },
+      ),
+      describe(
+        Command.make(
+          "place",
+          {
+            place: Argument.Literals("place", PLACES).pipe(
+              Argument.withDescription(
+                "A corner (top-left, top-right, bottom-left, bottom-right) or the middle of an edge (top, bottom, left, right)",
+              ),
+            ),
+          },
+          (input) => overlayPlace(input.place),
+        ),
+        "Move the media screen's view to another place on the monitor",
+        ["dot overlay place bottom-left", "dot overlay place top"],
+        {
+          description:
+            "When the agent screens' views share the place, they stack together. The shell keeps the place across restarts. The ring of arrows on the media screen's view moves it too.",
+        },
+      ),
+      describe(
+        Command.make(
+          "size",
+          {
+            size: Argument.String("size").pipe(
+              Argument.withDescription(
+                "smaller, larger, or a percentage of the monitor's width from 10 to 50, such as 25",
+              ),
+            ),
+          },
+          (input) => overlaySize(input.size),
+        ),
+        "Make the media screen's corner view bigger or smaller",
+        ["dot overlay size larger", "dot overlay size 25"],
+        {
+          description:
+            "The view is that share of the monitor's width, 22% at first; smaller and larger step it by 4, as its + and − do. The shell keeps the size across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "opacity",
+          {
+            opacity: Argument.String("opacity").pipe(
+              Argument.withDescription(
+                "less, more, or a percentage from 20 (mostly see-through) to 100 (solid), such as 80",
+              ),
+            ),
+          },
+          (input) => overlayOpacity(input.opacity),
+        ),
+        "Make the media screen's corner view more or less see-through",
+        ["dot overlay opacity less", "dot overlay opacity 100"],
+        {
+          description:
+            "Sets how solid the corner view is, 80% at first; less and more step it by 10, as its ○ and ● do. Its controls stay solid, and tile and full screen are always solid. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make("move", {}, () => overlayMove),
+        "Move the focused window onto the media screen, or back off it",
+        ["dot overlay move"],
+        {
+          description:
+            "Super + O runs it. A window moved there fills the media screen with no bar or gaps, and the media screen shows if it was hidden. While you've taken the media screen over (dot agent screen take), it moves the focused window back to the monitor you came from and gives the screen back.",
+        },
+      ),
+      describe(
+        Command.make(
+          "close",
+          {
+            window: Argument.String("window").pipe(
+              Argument.withDescription(
+                "The address of one window to close, as dot overlay status lists it; without it, everything, and the media screen turns off",
+              ),
+              Argument.optional,
+            ),
+          },
+          (input) => overlayClose(optional(input.window)),
+        ),
+        "Close what's on the media screen and turn it off, or close one window",
+        ["dot overlay close", "dot overlay close 0x55d0c0a1b2c0"],
+        {
+          description:
+            "With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left. The shell runs dot overlay close by itself once the last window on it closes.",
+        },
+      ),
+      describe(
+        Command.make("status", {}, () => overlayStatus),
+        "Say whether the media screen is on, how it shows and what's on it",
+        ["dot overlay status"],
+      ),
+      describe(
+        Command.make(
+          "open",
+          {
+            target: Argument.String("target").pipe(
+              Argument.withDescription(
+                "A link with its scheme, such as https://, or a file",
+              ),
+            ),
+            maximised: bool(
+              "maximised",
+              "Keep the media screen's bar and gaps instead of filling it",
+            ),
+            by: text(
+              "by",
+              "Who opened it, as dot overlay status shows (default: $OPENCODE_SESSION_ID, or you)",
+            ),
+          },
+          (input) =>
+            overlayOpen(input.target, {
+              maximised: input.maximised,
+              by: optional(input.by),
+            }),
+        ),
+        "Open a link or file on the media screen",
+        [
+          "dot overlay open https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+          "dot overlay open ~/Videos/clip.mkv",
+          "dot overlay open http://localhost:4321",
+        ],
+        {
+          description:
+            "YouTube and Twitch links, and video, audio and picture files, play in mpv, through yt-dlp for links. Anything else, such as a page, a local preview or an HTML file, opens as a web app window. It lands on the media screen without taking focus and fills it, and the media screen shows if it was hidden. Prints the window's address, for dot overlay close.",
+        },
+      ),
+      describe(
+        Command.make(
+          "camera",
+          {
+            camera: Argument.String("camera").pipe(
+              Argument.withDescription(
+                "A Kestrel camera id, such as reolink-front-door/1",
+              ),
+            ),
+            hide: Flag.String("hide").pipe(
+              Flag.withDefault("layout,caption"),
+              Flag.withDescription(
+                'Parts of the camera page to leave out, as a comma list, "all" for just the video, or "" for none',
+              ),
+            ),
+            by: text(
+              "by",
+              "Who opened it (default: $OPENCODE_SESSION_ID, or you)",
+            ),
+          },
+          (input) =>
+            overlayCamera(input.camera, {
+              hide: input.hide,
+              by: optional(input.by),
+            }),
+        ),
+        "Show a Kestrel camera on the media screen",
+        [
+          "dot overlay camera reolink-front-door/1",
+          "dot overlay camera bambu/camera --hide all",
+        ],
+        {
+          description:
+            "Opens Kestrel's camera page from $KESTREL_URL (default http://arch-station.local:7380) as a web app window filling the media screen. A camera already there comes to the front instead. Prints the window's address.",
+        },
+      ),
+      describe(
+        Command.make(
+          "app",
+          {
+            maximised: bool(
+              "maximised",
+              "Keep the media screen's bar and gaps instead of filling it",
+            ),
+            by: text(
+              "by",
+              "Who opened it (default: $OPENCODE_SESSION_ID, or you)",
+            ),
+            command: Argument.String("command").pipe(
+              Argument.withDescription("The app to run, after --"),
+            ),
+            args: Argument.String("args").pipe(
+              Argument.variadic(),
+              Argument.withDescription("Its arguments"),
+            ),
+          },
+          (input) =>
+            overlayApp([input.command, ...input.args], {
+              maximised: input.maximised,
+              by: optional(input.by),
+            }),
+        ),
+        "Launch an app onto the media screen",
+        ["dot overlay app -- btop", "dot overlay app --maximised -- obs"],
+        {
+          description:
+            "Runs it with its window on the media screen, filling it, without taking focus. An app that's already running and opens its window from that process lands where it likes, so this waits 10 seconds and gives up. Prints the window's address.",
+        },
+      ),
+      describe(
+        Command.make("play-pause", {}, () => overlayPlayPause),
+        "Play or pause what's in front on the media screen",
+        ["dot overlay play-pause"],
+        {
+          description:
+            "Controls the MPRIS player of the window in front, or else the newest other player on the media screen, through playerctl, so it works for mpv (with mpv-mpris). A web app is left alone while its browser has windows elsewhere, since they share one player. The play button on the media screen's view runs it.",
+        },
+      ),
+      describe(
+        Command.make(
+          "volume",
+          {
+            direction: Argument.Literals("direction", ["up", "down"]).pipe(
+              Argument.withDescription("up or down, by 5%"),
+            ),
+          },
+          (input) => overlayVolume(input.direction),
+        ),
+        "Turn what's in front on the media screen up or down",
+        ["dot overlay volume up"],
+      ),
+      describe(
+        Command.make("next", {}, () => overlayNext),
+        "Bring the next window on the media screen to the front",
+        ["dot overlay next"],
+      ),
+    ]),
+  ),
+  "The media screen: one off-screen screen for videos, cameras, files and apps, shown on your monitor",
+  [
+    "dot overlay toggle",
+    "dot overlay open https://www.twitch.tv/somechannel",
+    "dot overlay camera reolink-front-door/1",
+    "dot overlay move",
+    "dot overlay view",
+    "dot overlay place top-right",
+    "dot overlay status",
+    "dot overlay close",
+  ],
+  {
+    description:
+      "On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; and tile, full screen, take over, hide and close. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.",
+  },
 );
 
 const floating = describe(
@@ -4330,6 +4726,7 @@ export const dotCommand = describe(
       sessionCommand,
       ...simpleCommands,
       agentCommand,
+      overlayCommand,
       notesCommand,
       setupCommand,
       secretsCommand,
