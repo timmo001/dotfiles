@@ -17,25 +17,21 @@ Run one-time first-use machine setup
 dot init [flags]
 ```
 
-Run the one-time first-use setup workflow for a fresh machine. Init prepares repos, stow links, mise tools, packages, and machine hooks, and trusts mise configs in tracked repos. After init completes, reboot so the Omarchy session picks up host env, then run dot doctor. Before the bounded workflow starts, init updates or clones the optional private overlay according to DOT_ALLOW_PRIVATE. Use dot up for ongoing maintenance.
+Run the one-time first-use setup workflow for a fresh machine. Init prepares repos, stow links, mise tools, apt packages, the firewall and the login shell, and trusts mise configs in tracked repos. After init completes, enable lingering so user services run without a login, log in again, then run dot doctor. Before the bounded workflow starts, init updates or clones the optional private overlay according to DOT_ALLOW_PRIVATE. Use dot up for ongoing maintenance.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
-| `--noninteractive` | Skip the Hypr host questionnaire for this run |
-| `--interactive` | Enable the Hypr host questionnaire when no host is selected |
 | `--force` | Re-run init even if the machine looks initialised |
-| `--host` `<string>` | Hypr host to link before stow |
 | `--log` `<path>` | Init log path (default: ~/.local/state/dot/init.log) |
 | `--help` `-h` | Show help information |
 
 **Examples**
 
 ```bash
-dot init --noninteractive
-dot init --host laptop --noninteractive
-dot init --force --noninteractive
+dot init
+dot init --force
 ```
 
 ## `dot install`
@@ -56,22 +52,23 @@ dot install [flags]
 
 Aliases: `dot update`
 
-Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents, shell), then gh extensions, missing packages and omarchy update; each stage also runs on its own, headless, as `dot up <stage>`. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.
+Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents, shell), then gh extensions, missing packages, and apt and release packages; each also runs on its own, headless, as `dot up <stage>`, along with the clean stage. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.
 
 ```text
 dot up <subcommand> [flags]
 ```
 
-dot up checks everything it can update or install: the dotfiles and tracked repositories, the skills checkout, global mise tools, Pi, Plannotator and OpenCode plugins, pending pacman and AUR packages, packages from the public and private lists that aren't installed, Omarchy and gh extensions. It saves the result for the bar, lists it, then asks which groups to run, offering only those with work, all ticked. --yes runs every group with work. Without a terminal, it still checks first and stops when nothing is pending; with work, it reruns itself in a Herdr tab in the dotfiles workspace and prints the pane to follow, or fails when Herdr can't open one. Groups run in order:
+dot up checks everything it can update or install: the dotfiles and tracked repositories, the skills checkout, global mise tools, pending apt upgrades, packages from the public and private lists that aren't installed, GitHub release packages and gh extensions. It saves the result for the status cache, lists it, then asks which groups to run, offering only those with work, all ticked. --yes runs every group with work. Without a terminal, it still checks first and stops when nothing is pending; with work, it reruns itself in a Herdr tab in the dotfiles workspace and prints the pane to follow, or fails when Herdr can't open one. Groups run in order:
 
-1. Stages: dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents and shell, as `dot up <stage>` runs them. First-party offers the pending updates from the [timmo] repository, installing its unit root-owned first, and System takes the rest. Containers is offered when podman auto-update --dry-run finds a pending update. A stage that wasn't offered still runs when an earlier one changed something it applies: stow and Herdr after a dotfiles pull that brings new links or Herdr pins, tools after a dotfiles pull that brings mise changes, plugins after a tools upgrade, agents after a dotfiles pull or changed skills or plugins, and the shell after any change; stow, tools, plugins and Herdr are checked again first. A stage offered and left unticked never runs.
+1. Stages: dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents and shell, as `dot up <stage>` runs them. Containers is offered when podman auto-update --dry-run finds a pending update. A stage that wasn't offered still runs when an earlier one changed something it applies: stow and Herdr after a dotfiles pull that brings new links or Herdr pins, tools after a dotfiles pull that brings mise changes, plugins after a tools upgrade, agents after a dotfiles pull or changed skills or plugins, and the shell after any change; stow, tools, plugins and Herdr are checked again first. A stage offered and left unticked never runs.
 2. gh extensions: installs missing ones and upgrades the rest.
-3. Missing packages: installs packages from the public and private lists.
-4. System: installs the Omarchy patch hook, the first-party upgrade unit and the LAN-direct routing unit (which sends traffic for networks the machine is on straight there rather than through Tailscale subnet routes) with its systemd-resolved setting for .local names, and on a btrfs root the monthly light balance timer (which keeps unallocated space free so metadata can grow) root-owned, then hands over to omarchy update -y for pacman, AUR and Omarchy updates, skipping its ready prompt and running its later prompts unattended. When a dotfiles patch no longer applies to the pending Omarchy, it holds the system update back and offers a Herdr agent to fix the patch.
+3. Missing packages: installs apt packages from the public and private lists.
+4. System: runs apt-get update and upgrade (with -y under --yes), then installs the latest release .deb of each package in .dot-public-deb-releases.yml whose installed version differs.
+5. Clean: as `dot up clean`, offered only with --force.
 
 It finishes with a summary of updated repositories, mise tools and every step, then runs dot up --check to report what is still pending. dot up <stage>, the phase flags and --repo end the same way, except with --json.
 
---check reports everything without changing anything. --check-repos reports only the dotfiles repositories, and --check-all every tracked repository, as the status check uses it. Phase flags (--pull, --stow, --app) run only those dotfiles phases, without the picker.
+--check reports everything without changing anything. --check-repos reports only the dotfiles repositories, as the status check uses it. Phase flags (--pull, --stow, --app) run only those dotfiles phases, without the picker.
 
 Use --repo PATH (repeatable) to pull selected repositories, restore their pinned submodules and run configured post-update commands after HEAD changes. Pulled public dotfiles also rebuild dot; stow, agent instructions and the rest of a dotfiles pull are left to dot up, which the closing check lists. Add --pull to only pull and run post-update commands.
 
@@ -86,11 +83,11 @@ Use --repo PATH (repeatable) to pull selected repositories, restore their pinned
 | `--check` | Report everything dot up would update or install, without changing anything |
 | `--check-repos` | Report only dotfiles pulls, pending pins and stow changes, skipping local work |
 | `--check-all` | Also check development repos for pulls, skipping local work |
-| `--yes` | Run every group with work without asking |
+| `--yes` | Run every group with work without asking, and pass -y to apt-get upgrade |
 | `--force` | Offer every group, even with nothing pending |
-| `--group` `<choice>` | Internal: the groups picked before a restart handoff (choices: dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents, shell, gh, packages, system) |
-| `--declined` `<choice>` | Internal: the groups offered but not picked before a restart handoff (choices: dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents, shell, gh, packages, system) |
-| `--changed` `<choice>` | Internal: the stages that changed something before a restart handoff (choices: dotfiles, skills, repos, stow, tools, plugins, first-party, containers, herdr, agents, shell, gh, packages, system) |
+| `--group` `<choice>` | Internal: the groups picked before a restart handoff (choices: dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents, shell, gh, packages, system, clean) |
+| `--declined` `<choice>` | Internal: the groups offered but not picked before a restart handoff (choices: dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents, shell, gh, packages, system, clean) |
+| `--changed` `<choice>` | Internal: the stages that changed something before a restart handoff (choices: dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents, shell, gh, packages, system, clean) |
 | `--no-self-update` | Skip the internal self-update phase, which pulls the public and private dotfiles |
 | `--no-reload` | Skip agent reload and module refresh |
 | `--post-hook-repo` `<string>` | Internal post-hook repository |
@@ -101,10 +98,9 @@ Use --repo PATH (repeatable) to pull selected repositories, restore their pinned
 
 ```text
 0   Update completed, or nothing to update
-1   Fatal workflow failure, or the system update was held back
+1   Fatal workflow failure, or a group failed
 2   Update check could not finish
 10  Update check found work
-11  Legacy Hypr migration is required
 ```
 
 **Examples**
@@ -259,7 +255,7 @@ dot up tools --json
 
 ### `dot up plugins`
 
-Update the Pi, Plannotator and OpenCode plugins. Never prompts, so it can run in the background.
+Update the Pi and OpenCode plugins. Never prompts, so it can run in the background.
 
 ```text
 dot up plugins [flags] [<repo...>]
@@ -283,34 +279,6 @@ dot up plugins [flags] [<repo...>]
 ```bash
 dot up plugins
 dot up plugins --json
-```
-
-### `dot up first-party`
-
-Upgrade the packages installed from the signed [timmo] repository through dot-first-party-upgrade@<user>.service, which polkit lets you start without a password, then restart the user units whose main process still runs a replaced binary; any other process still on an old binary, such as one inside the compositor's unit, is only reported. The packages' install scripts restart their own services first, so nothing restarts twice. Only [timmo] is refreshed, so it can't become a partial system upgrade. Does nothing until dot init, or ticking System in dot up, installs the unit. Never prompts, so it can run in the background.
-
-```text
-dot up first-party [flags] [<repo...>]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--json` | Print the result as JSON on stdout, with the log on stderr |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<repo>` | Not used by this stage |
-
-**Examples**
-
-```bash
-dot up first-party
-dot up first-party --json
 ```
 
 ### `dot up containers`
@@ -399,7 +367,7 @@ dot up agents --json
 
 ### `dot up shell`
 
-Refresh shell modules, start the doctor check and refresh the bar. Never prompts, so it can run in the background.
+Start the doctor check. Never prompts, so it can run in the background.
 
 ```text
 dot up shell [flags] [<repo...>]
@@ -423,6 +391,118 @@ dot up shell [flags] [<repo...>]
 ```bash
 dot up shell
 dot up shell --json
+```
+
+### `dot up gh`
+
+Install missing gh extensions and upgrade the installed ones. Never prompts, so it can run in the background.
+
+```text
+dot up gh [flags] [<repo...>]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the result as JSON on stdout, with the log on stderr |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<repo>` | Not used by this stage |
+
+**Examples**
+
+```bash
+dot up gh
+dot up gh --json
+```
+
+### `dot up packages`
+
+Install the apt packages from the public and private lists that aren't installed, with apt-get install -y through sudo. Changed lists the packages installed. Never prompts, so it can run in the background.
+
+```text
+dot up packages [flags] [<repo...>]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the result as JSON on stdout, with the log on stderr |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<repo>` | Not used by this stage |
+
+**Examples**
+
+```bash
+dot up packages
+dot up packages --json
+```
+
+### `dot up system`
+
+Upgrade the apt packages headless by running sudo -n /usr/local/sbin/dot-system-upgrade, a root-owned copy of system-upgrade/dot-system-upgrade installed by hand with a sudo rule for that one path: apt-get update, upgrade keeping existing config files, autoremove --purge and autoclean, then the GPU's CDI spec when nvidia-ctk is installed. It warns when the installed copy differs from the dotfiles, with the sudo install command to fix it; without the script or its sudo rule it fails naming the fix instead of prompting. Changed reports the package count, and /var/run/reboot-required is a warning. The interactive dot up's System group still prompts for sudo and installs the release packages. Never prompts, so it can run in the background.
+
+```text
+dot up system [flags] [<repo...>]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the result as JSON on stdout, with the log on stderr |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<repo>` | Not used by this stage |
+
+**Examples**
+
+```bash
+dot up system
+dot up system --json
+```
+
+### `dot up clean`
+
+Free space without sudo: mise prune --yes, then remove files unchanged for 30 days from ~/.cache and the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed, and any disk over 95% full is a warning. Never prompts, so it can run in the background.
+
+```text
+dot up clean [flags] [<repo...>]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the result as JSON on stdout, with the log on stderr |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<repo>` | Not used by this stage |
+
+**Examples**
+
+```bash
+dot up clean
+dot up clean --json
 ```
 
 ## `dot run`
@@ -559,13 +639,13 @@ dot status run --title 'Core' --url https://dev.example.localhost --setup 'scrip
 
 ## `dot updates`
 
-Check everything dot up updates, for the status bar and OpenCode
+Check everything dot up updates, for status readers and OpenCode
 
 ```text
 dot updates <subcommand> [flags]
 ```
 
-Refresh checks the dotfiles and dot-managed repositories, the managed skills checkout against timmo001/skills main, outdated and missing mise tools, every pending pacman and AUR update, packages from the public and private lists that aren't installed, Omarchy, and missing gh extensions and their upgrades. When dot daemon is running it keeps the status, refreshes it 15 minutes after the last full check, and answers status and refresh; watch needs it and exits 1 when it can't reach it or the daemon stops. Without the daemon, status reads the cache immediately and starts a background refresh once it is 15 minutes old, and refresh writes the cache atomically under a shared lock. Either way the cache is kept up to date. The bar's updates widget and the OpenCode skill-updates plugin read the daemon's status files ($XDG_RUNTIME_DIR/dot/status/updates-bar.json and updates.json) and run status or status --json while they are missing. status --json and watch --json print the status, its groups and the bar and footer output. Scheduled refreshes respect AUR HTTP-error backoff; manual refreshes retry immediately. Use --cache-dir and --timeout to override defaults; a custom --cache-dir always refreshes without the daemon.
+Read cached status immediately and refresh it in the background after 15 minutes. Refresh checks the dotfiles and dot-managed repositories, the managed skills checkout against timmo001/skills main, outdated and missing mise tools, pending apt upgrades, packages from the public and private lists that aren't installed, GitHub release packages and missing gh extensions. It writes the cache atomically under a shared lock. status --json prints the cached status, its groups and the bar and footer output for other readers such as the OpenCode skill-updates plugin. Use --cache-dir and --timeout to override defaults.
 
 **Options**
 
@@ -578,7 +658,6 @@ Refresh checks the dotfiles and dot-managed repositories, the managed skills che
 ```bash
 dot updates status
 dot updates refresh
-dot updates watch
 ```
 
 ### `dot updates status`
@@ -605,7 +684,7 @@ dot updates status --json
 
 ### `dot updates refresh`
 
-Refresh the update status and notify the shell
+Refresh the update status
 
 ```text
 dot updates refresh [flags]
@@ -617,8 +696,7 @@ dot updates refresh [flags]
 | --- | --- |
 | `--cache-dir` `<path>` | Status cache directory (default: XDG status-bar cache) |
 | `--timeout` `<integer>` | Maximum seconds for each external check |
-| `--scheduled` | Respect the AUR request backoff |
-| `--quick` | Skip the package and Omarchy checks, keeping their cached status |
+| `--quick` | Skip the apt and release package checks, keeping their cached status |
 | `--help` `-h` | Show help information |
 
 **Examples**
@@ -626,50 +704,6 @@ dot updates refresh [flags]
 ```bash
 dot updates refresh
 dot updates refresh --quick
-```
-
-### `dot updates watch`
-
-Print status-bar JSON from the dot daemon, then again after each change
-
-```text
-dot updates watch [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--json` | Print the status, its groups, and the bar and footer output, as JSON |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot updates watch
-dot updates watch --json
-```
-
-## `dot daemon`
-
-Serve status checks to the bar, OpenCode and the CLI over a Unix socket
-
-```text
-dot daemon [flags]
-```
-
-Run the dot daemon in the foreground, as dot-daemon.service does; dot stow enables that unit, and rebuilding dot through dot up restarts it (after mise run dot:build, restart it with systemctl --user restart dot-daemon.service). It listens on $XDG_RUNTIME_DIR/dot/daemon.sock, mode 0600, and serves over effect/rpc with NDJSON framing: the update status (dot updates status, refresh and watch, and the status dot up saves go through it when it answers), the registered services (dot services status and watch) and the Git panel (dot git watch and refresh). It loads the update status from the cache on start, refreshes it 15 minutes after the last full check and writes the cache after each change; it checks the services and reads the Git panel every minute. It also mirrors each status to $XDG_RUNTIME_DIR/dot/status/ (updates.json, updates-bar.json, services.json and git.json) for the bar and the OpenCode footer to watch; the directory only exists while the daemon runs. SIGINT, SIGTERM and SIGHUP stop it cleanly and remove the socket and the status files.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot daemon
 ```
 
 ## `dot services`
@@ -680,7 +714,7 @@ Monitor registered systemd user services and timers
 dot services <subcommand> [flags]
 ```
 
-Each job registers itself with a YAML descriptor in ~/.config/dot/services.d/, shipped by the stow package that owns the unit. A descriptor's id, the stable key System Bridge and Home Assistant use, defaults to its file name. Instead of a unit, a descriptor can name a check ({ run, every, timeout, environmentFile }, default every 5 minutes with a 30 second timeout): a command, given as arguments rather than a shell string, that prints a status as JSON, with environmentFile's KEY=value lines added to its environment. dot runs it whenever its last result, cached in ~/.local/state/dot/services/checks/, is older than every; a non-zero exit, a timeout or output that isn't a status is a failed run summarised by stderr, and the dot daemon notifies when a check turns failed. A timer can add busy: true, so it counts as busy while the job it starts runs. actions lists the commands dot services act may run for the item, each with id, label, run (arguments) and an optional confirm question for clients. Status files and check output can add busy, progress (0 to 1), stats ({ id, label, value, unit, kind }), notes, lists ({ id, label, items: [{ label, value }] }) and actions ({ id, disabled }), which can only disable an action the item lists. A timer's status file is read from its latest run, and its busy only counts while that run is active. dot services status --json adds the busy items at the top, and dot services export prints the lot for System Bridge. A descriptor names the unit and its monitoring policy: label, history, failAfter (consecutive failures before a job counts as failed), staleAfter (a duration such as "1 hour", counted from the latest of the last completed run, the last boot or resume, and one interval before the first calendar run due after those, so sleep, power off and gaps in the schedule are not missed runs), restartLimit ({ count, within }) for long-running services, counting only restarts that follow a failed run, notify, logs ({ dir, file }) for jobs that keep their own run logs, and repository (a GitHub owner/repo slug from dot-git.yml) naming the repository that logs and agents open in. A long-running service can add status ({ file }) pointing at a JSON file it writes with health ("ok", "warning", "degraded" or "failed"), summary and updated (epoch milliseconds); while systemd sees the service as healthy, a report from its current run replaces the health and summary. Without repository, the repository containing the unit's executable is used, falling back to the public dotfiles. Optional exitStatuses maps non-zero exit codes to "warning" or "skipped", for example { "2": "warning", "3": "skipped" }. Warnings break the failure streak and count as completed work for staleness; skipped invocations also break the failure streak, but don't count as completed work. dot services dismiss <unit> clears a failure streak by hand. These are monitor classifications; systemd still records non-zero exits. Run history comes from the user journal. A job can summarise each run by printing a line containing "[RESULT] " followed by a short outcome; the last such line per invocation becomes that run's summary in status, run logs, notifications and System Bridge. Units with OnFailure=dot-service-failed@%n.service call dot services notify, which raises a desktop notification once failAfter is reached and has the dot daemon check again. Timer services with ExecCondition=dot services schedule check run only at their calendar times, or within --grace of one, not as later catch-up runs after boot or resume; those runs show as skipped. dot services start always runs them.
+Each job registers itself with a YAML descriptor in ~/.config/dot/services.d/, shipped by the stow package that owns the unit. A descriptor's id, the stable key System Bridge and Home Assistant use, defaults to its file name. Instead of a unit, a descriptor can name a check ({ run, every, timeout, environmentFile }, default every 5 minutes with a 30 second timeout): a command, given as arguments rather than a shell string, that prints a status as JSON, with environmentFile's KEY=value lines added to its environment. dot runs it whenever its last result, cached in ~/.local/state/dot/services/checks/, is older than every; a non-zero exit, a timeout or output that isn't a status is a failed run summarised by stderr, and the dot daemon notifies when a check turns failed. A timer can add busy: true, so it counts as busy while the job it starts runs. actions lists the commands dot services act may run for the item, each with id, label, run (arguments) and an optional confirm question for clients. Status files and check output can add busy, progress (0 to 1), stats ({ id, label, value, unit, kind }), notes, lists ({ id, label, items: [{ label, value }] }) and actions ({ id, disabled }), which can only disable an action the item lists. A timer's status file is read from its latest run, and its busy only counts while that run is active. dot services status --json adds the busy items at the top, and dot services export prints the lot for System Bridge. A descriptor names the unit and its monitoring policy: label, history, failAfter (consecutive failures before a job counts as failed), staleAfter (a duration such as "1 hour", counted from the latest of the last completed run, the last boot or resume, and one interval before the first calendar run due after those, so sleep, power off and gaps in the schedule are not missed runs), restartLimit ({ count, within }) for long-running services, counting only restarts that follow a failed run, notify, logs ({ dir, file }) for jobs that keep their own run logs, and repository (a GitHub owner/repo slug from dot-git.yml) naming the repository that logs and agents open in. A long-running service can add status ({ file }) pointing at a JSON file it writes with health ("ok", "warning", "degraded" or "failed"), summary and updated (epoch milliseconds); while systemd sees the service as healthy, a report from its current run replaces the health and summary. Without repository, the repository containing the unit's executable is used, falling back to the public dotfiles. Optional exitStatuses maps non-zero exit codes to "warning" or "skipped", for example { "2": "warning", "3": "skipped" }. Warnings break the failure streak and count as completed work for staleness; skipped invocations also break the failure streak, but don't count as completed work. dot services dismiss <unit> clears a failure streak by hand. These are monitor classifications; systemd still records non-zero exits. Run history comes from the user journal. A job can summarise each run by printing a line containing "[RESULT] " followed by a short outcome; the last such line per invocation becomes that run's summary in status, run logs, notifications and the timmo.services panel. Units with OnFailure=dot-service-failed@%n.service call dot services notify, which raises a desktop notification once failAfter is reached and refreshes the timmo.services panel. Timer services with ExecCondition=dot services schedule check run only at their calendar times, or within --grace of one, not as later catch-up runs after boot or resume; those runs show as skipped. dot services start always runs them.
 
 **Options**
 
@@ -702,8 +736,6 @@ Show the health of registered user services
 ```text
 dot services status [flags]
 ```
-
-When dot daemon is running it checks the services, so watchers such as dot services watch see the result too; otherwise the check runs here.
 
 **Options**
 
@@ -727,7 +759,7 @@ Print the services as System Bridge's provider document
 dot services export [flags]
 ```
 
-Prints JSON in System Bridge's services provider schema, version 1: updated (epoch milliseconds), busy (the items whose work is under way, each with item, label and since), items (each with id, label, kind, health, summary, busy, lastRun, lastSuccess, nextRun, progress, stats, notes, lists and actions, each action with id, label, confirm and disabled) and errors (each descriptor that didn't decode, with source and message). Health keeps dot's nine values. Run history, restart counts and log paths stay in dot services status --json. Reads the dot daemon's snapshot when it runs, otherwise checks here.
+Prints JSON in System Bridge's services provider schema, version 1: updated (epoch milliseconds), busy (the items whose work is under way, each with item, label and since), items (each with id, label, kind, health, summary, busy, lastRun, lastSuccess, nextRun, progress, stats, notes, lists and actions, each action with id, label, confirm and disabled) and errors (each descriptor that didn't decode, with source and message). Health keeps dot's nine values. Run history, restart counts and log paths stay in dot services status --json. Checks the services each time it runs, as the server has no dot daemon.
 
 **Options**
 
@@ -887,28 +919,6 @@ Sends a HEAD request, or a GET when HEAD isn't allowed, without following redire
 ```bash
 dot services probe http https://photos.timmo.dev/api/server/ping
 dot services probe http --expect 302 https://bridge.timmo.dev
-```
-
-### `dot services watch`
-
-Print the services snapshot from the dot daemon as JSON, then again after each change
-
-```text
-dot services watch [flags]
-```
-
-The daemon checks the registered services every minute and whenever dot services status, dot services notify, a tunnel or the fan controller asks it to. Each line is the snapshot dot services status --json prints, which the daemon also keeps in $XDG_RUNTIME_DIR/dot/status/services.json. Exits 1 when the daemon can't be reached or stops.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot services watch
 ```
 
 ### `dot services start`
@@ -1288,7 +1298,7 @@ Control chassis fans from a Home Assistant temperature
 dot fans <subcommand> [flags]
 ```
 
-Reads ~/.config/dot/fans.yml: entity (a Home Assistant temperature sensor), device (a liquidctl --match string), channels (a list such as fan1 and fan2), ramp ({ from, to } in °C), speed ({ min, max } in percent) and optionally cpu ({ hwmon, label, ramp }, such as k10temp and Tctl). Watches the entity through ha-bridge and ramps the channels linearly from speed.min at ramp.from to speed.max at ramp.to, in 5% steps. With cpu, it also polls that hwmon temperature every 5 seconds, ramps it on cpu.ramp from the average of the last 60 seconds of readings, and runs the fans at the higher of the two speeds; an unreadable CPU sensor sets speed.max. An unavailable or non-numeric reading, no reading within 30 seconds, or a stopped watcher sets speed.max until readings resume; the watcher restarts after 15 seconds. Health is written to $XDG_STATE_HOME/dot/fans/status.json for the status field of a dot services descriptor. Stopping hands the device back to motherboard control with liquidctl initialize.
+Reads ~/.config/dot/fans.yml: entity (a Home Assistant temperature sensor), device (a liquidctl --match string), channels (a list such as fan1 and fan2), ramp ({ from, to } in °C) and speed ({ min, max } in percent). Watches the entity through ha-bridge and ramps the channels linearly from speed.min at ramp.from to speed.max at ramp.to, in 5% steps. An unavailable or non-numeric reading, no reading within 30 seconds, or a stopped watcher sets speed.max until readings resume; the watcher restarts after 15 seconds. Health is written to $XDG_STATE_HOME/dot/fans/status.json for the status field of a dot services descriptor. Stopping hands the device back to motherboard control with liquidctl initialize.
 
 **Options**
 
@@ -1320,648 +1330,6 @@ dot fans run [flags]
 
 ```bash
 dot fans run
-```
-
-## `dot hdr`
-
-Switch the primary monitor between HDR and SDR
-
-```text
-dot hdr <subcommand> [flags]
-```
-
-The primary monitor is HDMI-A-2 on the desktop host and the focused monitor elsewhere. On sets 10-bit output with HDR colour management and doubled SDR brightness, and saves the setting so a Hyprland reload keeps it; off restores 8-bit sRGB. Either does nothing when the monitor is already there. The hdr-on and hdr-off scripts wrap these for launchers that take a script path, such as a desktop entry for a video app. Games use dot game, which turns HDR on as part of gaming mode.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot hdr on
-dot hdr off
-```
-
-### `dot hdr on`
-
-Switch the primary monitor to HDR
-
-```text
-dot hdr on [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot hdr on
-```
-
-### `dot hdr off`
-
-Switch the primary monitor back to SDR
-
-```text
-dot hdr off [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot hdr off
-```
-
-## `dot macropad`
-
-Program and draw the 12-key, 4-knob macro pad
-
-```text
-dot macropad <subcommand> [flags]
-```
-
-macropad/layout.yaml in the public dotfiles lists what each key (in reading order) and knob (small left, small right, medium, big; each turned left, pressed and turned right) sends, as a wonkey command (key, media or mouse) and its value, and what it does. Apply runs wonkey once per action, so the pad needs its USB cable and udev-rules/60-ch57x-macropad.rules; wonkey is the patched copy vendored in macropad/vendor/wonkey, built by mise run macropad:build. Render draws the pad with those labels for the README, then converts it to PNG with rsvg-convert. Hyprland binds the keys' F13-F24, the middle knob's Ctrl+F16-F18 and the big knob's Ctrl+F13-F15.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot macropad read
-dot macropad apply
-dot macropad render
-```
-
-### `dot macropad read`
-
-Show what the macro pad holds now
-
-```text
-dot macropad read [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot macropad read
-```
-
-### `dot macropad apply`
-
-Program the macro pad from macropad/layout.yaml
-
-```text
-dot macropad apply [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot macropad apply
-```
-
-### `dot macropad render`
-
-Draw macropad/layout.svg and layout.png from layout.yaml
-
-```text
-dot macropad render [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot macropad render
-```
-
-## `dot game`
-
-Pause heavy background services and turn on HDR while gaming
-
-```text
-dot game <subcommand> [flags]
-```
-
-Gaming mode stops the user units listed in ~/.config/dot/gaming.yml that are running, waiting up to 15 seconds for them to exit, and turns HDR on unless it already is or --sdr is given. It stays on while anything holds it: each dot game run or dot game launch process, or dot game on until dot game off. When the last holder exits it starts the stopped units again and turns HDR off if it turned it on. Holders that died are dropped on the next call, so a killed wrapper can't keep services stopped. State lives in $XDG_RUNTIME_DIR/dot-game.json.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot game launch steam://rungameid/1086940
-dot game on
-dot game off
-```
-
-### `dot game on`
-
-Turn gaming mode on until dot game off
-
-```text
-dot game on [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--sdr` | Leave HDR alone, for games that look wrong in it |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot game on
-dot game on --sdr
-```
-
-### `dot game off`
-
-Turn gaming mode off now and put everything back
-
-```text
-dot game off [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot game off
-```
-
-### `dot game run`
-
-Run a game's command in gaming mode
-
-```text
-dot game run [flags] <command> [<args...>]
-```
-
-Gaming mode stays on until the command exits, then everything it changed is put back. dot game run exits with the game's exit code; SIGINT, SIGTERM and SIGHUP are passed on to the game's process group. game-run wraps it for launchers: Heroic's wrapper (dot game sync sets it) and Steam's launch options (game-run %command%).
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--sdr` | Leave HDR alone, for games that look wrong in it |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<command>` | The game's executable, after -- |
-| `<args>` | Arguments passed unchanged to the game |
-
-**Examples**
-
-```bash
-dot game run -- %command%
-game-run %command%
-```
-
-### `dot game launch`
-
-Launch a game by its store URL in gaming mode
-
-```text
-dot game launch [flags] <url>
-```
-
-Steam games are opened through Steam, and gaming mode is held until Steam's reaper process for the app exits; a game that hasn't started within 10 minutes ends it. Heroic games are only opened, since game-run holds gaming mode for them. Lutris games run through lutris with LUTRIS_SKIP_INIT=1 and hold gaming mode until it exits. An app:<desktop id> URL opens a desktop file marked X-Dot-Game-App=true, such as Moonlight's, through uwsm-app and gtk-launch, outside gaming mode. Game desktop files and the Games panel launch through this.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--sdr` | Leave HDR alone, for games that look wrong in it |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<url>` | A steam://rungameid/, heroic://launch? or lutris:rungameid/ URL, or app:<desktop id> for a marked app |
-
-**Examples**
-
-```bash
-dot game launch steam://rungameid/1086940
-dot game launch "heroic://launch?appName=1495134320&runner=gog"
-```
-
-### `dot game list`
-
-List game shortcuts, marked apps and whether gaming mode is on
-
-```text
-dot game list [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--json` | Print JSON for the Games panel |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot game list
-dot game list --json
-```
-
-### `dot game sync`
-
-Make every game shortcut and Heroic game launch in gaming mode
-
-```text
-dot game sync [flags]
-```
-
-Rewrites the Steam, Heroic and Lutris game desktop files in ~/.local/share/applications to run dot game launch, keeping the store URL in X-Dot-Game-Url. Sets Heroic's default and per-game wrapper to game-run, and clears hdr-on and hdr-off launch scripts that it replaces. Desktop files marked X-Dot-Game-App=true are left as they are. Only changed files are written. dot-game-sync.path runs it whenever those directories change.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot game sync
-```
-
-## `dot station`
-
-Work with Station from this machine
-
-```text
-dot station <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop on
-dot station screen game
-dot station screen status
-```
-
-### `dot station desktop`
-
-Use Station's TV as an extra desktop for this machine
-
-```text
-dot station desktop <subcommand> [flags]
-```
-
-On adds a headless Hyprland output named STATION, whose mode comes from hypr/monitors.lua, makes sure Sunshine is running and can capture the desktop, restarting it when it started before Hyprland at login, and waits for it (it streams the output through output_name = STATION in ~/.config/sunshine/sunshine.conf), then runs dot screen moonlight on Station over SSH, to the destination in the private ~/.config/dot/station-screen.yml (ssh: user@host), at the output's size and refresh rate, with sound on both machines. That shows Moonlight full screen in gamescope instead of Station's desktop or gaming mode, which also takes the TV out of HDR, since the stream is SDR. It also starts a watcher that removes the output when Moonlight closes there, such as when another dot screen command takes the TV, or when Station has been unreachable for a minute. Off runs dot screen last on Station while Moonlight is on its TV, which closes it so the TV goes back to what it showed before, stops the watcher and removes the output, so its workspaces move back; the watcher removes it too. Each shows a notification, as does On when it can't reach Station. SSH calls share one connection, kept for 60 seconds after the last.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop on
-dot station desktop off
-dot station desktop toggle
-```
-
-#### `dot station desktop on`
-
-Add the Station desktop and show it on Station
-
-```text
-dot station desktop on [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop on
-```
-
-#### `dot station desktop off`
-
-Close Moonlight on Station, back to what it showed, and remove the Station desktop
-
-```text
-dot station desktop off [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop off
-```
-
-#### `dot station desktop toggle`
-
-Turn the Station desktop off when it's on, otherwise on
-
-```text
-dot station desktop toggle [flags]
-```
-
-The laptop binds it to Super + Alt + S, and the Station Desktop app runs it.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop toggle
-```
-
-#### `dot station desktop status`
-
-Say whether the Station desktop is on and Moonlight is showing it
-
-```text
-dot station desktop status [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop status
-```
-
-#### `dot station desktop watch`
-
-Remove the Station desktop once Moonlight on Station closes
-
-```text
-dot station desktop watch [flags]
-```
-
-Run by dot station desktop on as the station-desktop-watch user unit. One SSH connection checks on Station every 2 seconds, since Station's firewall limits new connections; when it drops, it reconnects every 10 seconds rather than taking that as Moonlight closing. Once Station has been unreachable for a minute while this machine was awake, such as when it reboots or shuts down, it removes the desktop too; a suspend here starts the minute again.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station desktop watch
-```
-
-### `dot station screen`
-
-Switch what Station's TV shows
-
-```text
-dot station screen <subcommand> [flags]
-```
-
-Each runs the matching dot screen command on Station over SSH, to the destination in the private ~/.config/dot/station-screen.yml, sharing the Station desktop's SSH connection.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen game
-dot station screen status
-```
-
-#### `dot station screen game`
-
-Show Steam's gaming mode on Station's TV
-
-```text
-dot station screen game [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen game
-```
-
-#### `dot station screen desktop`
-
-Show the Plasma desktop on Station's TV
-
-```text
-dot station screen desktop [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen desktop
-```
-
-#### `dot station screen off`
-
-Close whatever is on Station's TV, leaving it headless
-
-```text
-dot station screen off [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen off
-```
-
-#### `dot station screen moonlight`
-
-Show a Moonlight stream full screen on Station's TV
-
-```text
-dot station screen moonlight [flags] <host>
-```
-
-For any other stream: dot station desktop on already runs this for the Station desktop, and also watches for it closing.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--width` `<integer>` | Stream width |
-| `--height` `<integer>` | Stream height |
-| `--fps` `<integer>` | Stream frame rate, and the TV's |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<host>` | Sunshine host to stream from |
-
-**Examples**
-
-```bash
-dot station screen moonlight desktop.local
-```
-
-#### `dot station screen last`
-
-Switch Station's TV back to what it showed before the latest switch
-
-```text
-dot station screen last [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen last
-```
-
-#### `dot station screen status`
-
-Say what's on Station's TV and what its next login starts
-
-```text
-dot station screen status [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen status
-```
-
-#### `dot station screen keyboard`
-
-Show or hide Plasma's on-screen keyboard on Station's TV
-
-```text
-dot station screen keyboard [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot station screen keyboard
 ```
 
 ## `dot tunnel`
@@ -2027,163 +1395,6 @@ dot stow [flags]
 | `--public` | Stow public dotfiles only |
 | `--private` | Stow private dotfiles only |
 | `--help` `-h` | Show help information |
-
-## `dot omarchy`
-
-Manage Omarchy plugins and the shell layout
-
-```text
-dot omarchy <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot omarchy plugin`
-
-Manage Omarchy plugin submodules. The manage-omarchy-plugin compatibility wrapper may pass trailing 0/1 confirmation and commit-offer values to update and remove.
-
-```text
-dot omarchy plugin <subcommand> [flags]
-```
-
-Import, update, or remove Omarchy plugins managed as dotfiles submodules. The Omarchy plugin lifecycle hook calls this command through the manage-omarchy-plugin compatibility wrapper.
-
-For a repository that keeps its plugin in a subfolder, pass add --path with that folder. The submodule holds the whole repository, and the registry's path entry tells stow and update which folder to validate and deploy.
-
-The shared panel components come from Groundwork's sync (mise run sync in the groundwork repository), which copies them into omarchy/.config/omarchy/components and each standalone plugin.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Exit codes**
-
-```text
-0   Managed operation completed or was skipped
-1   Managed operation failed
-20  Plugin is unmanaged; continue with Omarchy's normal operation
-```
-
-**Examples**
-
-```bash
-dot omarchy plugin update timmo.clock --yes
-dot omarchy plugin remove timmo.clock
-```
-
-#### `dot omarchy plugin add`
-
-Import a validated plugin checkout
-
-```text
-dot omarchy plugin add [flags] <id> <url> <checkout>
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--path` `<string>` | Plugin directory inside the checkout, for repositories that keep the plugin in a subfolder |
-| `--section` `<choice>` | (choices: left, center, right) |
-| `--before` `<string>` | Place before this plugin |
-| `--after` `<string>` | Place after this plugin |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<id>` | Plugin ID |
-| `<url>` | Plugin Git remote |
-| `<checkout>` | Validated live plugin checkout |
-
-#### `dot omarchy plugin update`
-
-Update one or all managed plugins
-
-```text
-dot omarchy plugin update [flags] [<id>] [<confirm>]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--yes` | Update without confirmation |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<id>` | Managed plugin ID |
-| `<confirm>` | Compatibility confirmation value |
-
-#### `dot omarchy plugin remove`
-
-Remove a managed plugin
-
-```text
-dot omarchy plugin remove [flags] <id> [<confirm>] [<save>]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--yes` | Remove without confirmation |
-| `--no-commit-offer` | Do not offer the optional git commit handoff |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<id>` | Managed plugin ID |
-| `<confirm>` | Compatibility confirmation value |
-| `<save>` | Compatibility commit-offer value |
-
-### `dot omarchy shell`
-
-Manage the Omarchy shell
-
-```text
-dot omarchy shell <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-#### `dot omarchy shell config`
-
-Regenerate the Omarchy shell layout
-
-```text
-dot omarchy shell config [flags]
-```
-
-Regenerate ~/.config/omarchy/shell.json from Omarchy's shipped default and the host-specific dotfiles layout without running the full stow flow.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot omarchy shell config
-```
 
 ## `dot session`
 
@@ -2473,7 +1684,7 @@ dot firewall
 
 ## `dot doctor`
 
-Run parallel health checks for dependencies, repositories, stow integrity, services, packages, browser configuration, hardware video, firewall rules, and OpenCode/Herdr integration. A timestamped report is always written under ~/.local/state/dot/logs/.
+Run parallel health checks for dependencies, repositories, stow integrity, services, apt packages, firewall rules, and OpenCode/Herdr integration. A timestamped report is always written under ~/.local/state/dot/logs/.
 
 ```text
 dot doctor [flags]
@@ -2492,9 +1703,8 @@ Run health checks on the dotfiles system. All checks run in parallel and each se
 ```text
 Dependencies and configured gh extensions
 Repositories, origin HEAD, git config, and stow integrity
-OpenCode, Herdr, notifications, timers, and UWSM integration
-Omarchy host links, browser flags/extensions, and hardware video
-Public/private packages, pacman hooks, and managed firewall rules
+OpenCode, Herdr, notifications, timers, and registered services
+Public/private apt packages, managed firewall rules, and Syncthing
 ```
 
 **Exit codes**
@@ -2642,442 +1852,6 @@ dot agent oxlint --force src/example.ts
 dot agent oxlint --opt-in
 ```
 
-### `dot agent screen`
-
-Headless screens where agents' browser windows run without showing
-
-```text
-dot agent screen <subcommand> [flags]
-```
-
-On adds a headless Hyprland output named AGENT. A window rule in hypr/monitors.lua sends every new browse window there without focus, since browse opens each one as about:blank; page popups that start blank go there too, unless a Chromium window on one of your own workspaces had focus, which sends the popup back there. Claim then moves a session's window to a desk of its own, AGENT-1 to AGENT-6, each a headless output with one workspace, so sessions stay apart and each can be watched. All are 2560x1440 at scale 1.6, far from the real monitors so the cursor can't reach them. Hyprland draws them like real monitors, so the browser keeps rendering, but nothing shows on a real screen. Status lists each screen, who holds it and what's on it. Each screen with windows shows as a translucent corner view on the focused monitor that moves to the other corner when the pointer reaches it; view switches them to tiled windows, full screen, or nothing (Super + Shift + S steps through them). Take moves your pointer and keyboard onto one, for a sign-in or anything else an agent hands over, without moving its window off the desk (Super + Ctrl + S takes it and gives it back). Release frees a session's desk once its tabs are closed, and off removes them all, but both refuse while windows are left, since Omarchy would move them onto a real monitor.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen on
-dot agent screen claim
-dot agent screen status
-dot agent screen view
-dot agent screen take
-dot agent screen release
-dot agent screen off
-```
-
-#### `dot agent screen on`
-
-Add the agent screen that holds new browse windows off-screen
-
-```text
-dot agent screen on [flags]
-```
-
-Adds the AGENT headless output that holds new browse windows until a session claims a desk, and switches the agent screen view to the corner overlay, whatever view was left from before.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen on
-```
-
-#### `dot agent screen claim`
-
-Give a session a desk of its own and move its new browse window there
-
-```text
-dot agent screen claim [flags]
-```
-
-Run straight after opening the session's first browse tab. The newest window waiting on AGENT moves to the session's desk, a headless output of its own (AGENT-1 to AGENT-6), which is added if needed. A session claiming again moves its next window to the same desk. browse puts every session's tabs in one window, so while another session's window is on a desk, a later session's tabs open there too: claim then says which desk they share and succeeds without moving anything. Who holds each desk is kept in $XDG_RUNTIME_DIR/dot-agent-desks.json.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--session` `<string>` | Who the desk is for (default: $OPENCODE_SESSION_ID) |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen claim
-dot agent screen claim --session ses_123
-```
-
-#### `dot agent screen release`
-
-Free a session's desk and remove its output, once its tabs are closed
-
-```text
-dot agent screen release [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--session` `<string>` | Whose desk to free (default: $OPENCODE_SESSION_ID) |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen release
-```
-
-#### `dot agent screen flag`
-
-Say a session needs you on its desk, such as for a sign-in
-
-```text
-dot agent screen flag [flags]
-```
-
-Flags the session's desk (AGENT when it has none): its view grows to twice its size, stops dodging the pointer and takes an accent border, and a notification says what to do. A hidden agent view comes back to show it. Taking the desk over, dot agent screen unflag or the desk emptying clears it, and dot agent screen take with no screen goes to a flagged desk first.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--session` `<string>` | Whose desk needs you (default: $OPENCODE_SESSION_ID) |
-| `--message` `<string>` | What to do there, for the notification |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen flag --message "Sign in to GitHub"
-dot agent screen flag --session ses_123
-```
-
-#### `dot agent screen unflag`
-
-Clear a session's flag once you're no longer needed there
-
-```text
-dot agent screen unflag [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--session` `<string>` | Whose desk to clear (default: $OPENCODE_SESSION_ID) |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen unflag
-```
-
-#### `dot agent screen off`
-
-Remove the agent screen and its desks, once nothing is left on them
-
-```text
-dot agent screen off [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen off
-```
-
-#### `dot agent screen status`
-
-Say which agent screens are on, who holds each desk and what's on it
-
-```text
-dot agent screen status [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen status
-```
-
-#### `dot agent screen view`
-
-Show the agent screens in the corner, tiled, full screen, or not at all
-
-```text
-dot agent screen view [flags] [<mode>]
-```
-
-overlay stacks a translucent view of each agent screen with windows in the corner of the focused monitor, labelled with its desk, and they move to the opposite place when the pointer reaches them (dot agent screen place sets where); it's how they show whenever they're on. Drawn by the timmo.agent-screen Omarchy shell plugin. tile opens a wl-mirror window per screen with windows, tiled like any other, as agent-screen-mirror-<output> user services; each closes once its screen empties. fullscreen fills the focused monitor with them side by side, until Escape or a click. Once every screen is empty, tile and fullscreen go back to overlay. hidden shows nothing until the screens are next turned on. Without a mode it steps overlay, tile, fullscreen, hidden; Super + Shift + S runs that. When they're off it says so in a notification.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<mode>` | overlay, tile, fullscreen or hidden; without it, the next one |
-
-**Examples**
-
-```bash
-dot agent screen view
-dot agent screen view overlay
-dot agent screen view tile
-```
-
-#### `dot agent screen place`
-
-Move the agent screens' corner views to another place on the monitor
-
-```text
-dot agent screen place [flags] <place>
-```
-
-The views sit there, stacked, and move to the opposite place while the pointer is over them. When the media screen's view shares a place with them, they stack together. The shell keeps the place across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<place>` | A corner (top-left, top-right, bottom-left, bottom-right) or the middle of an edge (top, bottom, left, right) |
-
-**Examples**
-
-```bash
-dot agent screen place bottom-right
-dot agent screen place top
-```
-
-#### `dot agent screen size`
-
-Make the agent screens' corner views bigger or smaller
-
-```text
-dot agent screen size [flags] <size>
-```
-
-Each view is that share of the monitor's width, 30% at first; smaller and larger step through round sizes, every 2% from 10% to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<size>` | smaller, larger, or a percentage of the monitor's width from 10 to 100, such as 24 |
-
-**Examples**
-
-```bash
-dot agent screen size smaller
-dot agent screen size 25
-```
-
-#### `dot agent screen opacity`
-
-Make the agent screens' corner views more or less see-through
-
-```text
-dot agent screen opacity [flags] <opacity>
-```
-
-Sets how solid the corner views are, 70% at first; less and more step it by 10. Tile, full screen, takeover and a flagged view are always solid. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<opacity>` | less, more, or a percentage from 20 (mostly see-through) to 100 (solid), such as 70 |
-
-**Examples**
-
-```bash
-dot agent screen opacity less
-dot agent screen opacity 60
-```
-
-#### `dot agent screen padding`
-
-Move the agent screens' corner views further from or nearer the monitor's edges
-
-```text
-dot agent screen padding [flags] <padding>
-```
-
-Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<padding>` | less, more, or a number of pixels from 0 to 200, such as 24 |
-
-**Examples**
-
-```bash
-dot agent screen padding more
-dot agent screen padding 48
-```
-
-#### `dot agent screen border`
-
-Change the border around the agent screens' views, or take it away
-
-```text
-dot agent screen border [flags] <border>
-```
-
-Sets the border's width on every agent screen view, corner, full screen and takeover alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. A flagged view still shows its accent border, so it can be seen. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<border>` | none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2 |
-
-**Examples**
-
-```bash
-dot agent screen border none
-dot agent screen border 2
-```
-
-#### `dot agent screen label`
-
-Show or hide the desk and session label along the bottom of the agent screens' views
-
-```text
-dot agent screen label [flags] <state>
-```
-
-On at first. Applies to every agent screen view, corner, full screen and takeover alike. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<state>` | on, off, or toggle |
-
-**Examples**
-
-```bash
-dot agent screen label off
-dot agent screen label toggle
-```
-
-#### `dot agent screen take`
-
-Take over an agent screen with your own pointer and keyboard
-
-```text
-dot agent screen take [flags] [<screen>]
-```
-
-For when an agent hands something over, such as a sign-in or 2FA, or to use what's on the media screen (dot overlay). The pointer and keyboard move onto the screen and focus its newest window, which stays where it is, and the screen shows full screen on the monitor you were on, pointer included. The headless screens sit apart from the real monitors, so the pointer stays there until you give it back. Run again to step to the next screen with windows, the media screen first; after the last it gives it back. Super + Ctrl + S runs it. It also gives it back by itself a moment after the taken screen empties.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<screen>` | The screen to take over, such as AGENT-1 or OVERLAY (the media screen); without it, the first with windows, or the next while taken over |
-
-**Examples**
-
-```bash
-dot agent screen take
-dot agent screen take AGENT-1
-```
-
-#### `dot agent screen give`
-
-Give a taken over agent screen back, and your pointer and view with it
-
-```text
-dot agent screen give [flags]
-```
-
-Puts the pointer, focus and agent screen view back where they were before dot agent screen take. The agent's window stays on its desk.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot agent screen give
-```
-
 ### `dot agent tools`
 
 List the dot commands exposed to agents as Code Mode tools
@@ -3137,643 +1911,6 @@ dot agent detect --json
 dot agent detect && echo running under an agent
 ```
 
-## `dot overlay`
-
-The media screen: one off-screen screen for videos, cameras, files and apps, shown on your monitor
-
-```text
-dot overlay <subcommand> [flags]
-```
-
-On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; tile, full screen, take over, hide, settings (the Overlays panel) and close; previous and next window, mute, volume and play or pause; and, for the window in front, fit, reload, send to desktop and close. Every button says what it does in a tooltip. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay toggle
-dot overlay open https://www.twitch.tv/somechannel
-dot overlay camera reolink-front-door/1
-dot overlay move
-dot overlay view
-dot overlay place top-right
-dot overlay status
-dot overlay close
-```
-
-### `dot overlay on`
-
-Turn the media screen on, empty, and show it in its corner
-
-```text
-dot overlay on [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay on
-```
-
-### `dot overlay toggle`
-
-Show or hide the media screen, turning it on or off when empty
-
-```text
-dot overlay toggle [flags]
-```
-
-Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay toggle
-```
-
-### `dot overlay view`
-
-Show the media screen in its corner, tiled, full screen, or not at all
-
-```text
-dot overlay view [flags] [<view>]
-```
-
-corner shows it at its place on the focused monitor, where it stays put and shows its controls when the pointer reaches it. tile opens a wl-mirror window of it, tiled like any other, as the dot-overlay-mirror user service. fullscreen fills the focused monitor with it until Escape. hidden shows nothing until Super + Alt + O. Super + Alt + V steps corner, tile, fullscreen. Drawn by the timmo.agent-screen Omarchy shell plugin.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<view>` | corner, tile, fullscreen or hidden; without it, the next of corner, tile and fullscreen |
-
-**Examples**
-
-```bash
-dot overlay view
-dot overlay view fullscreen
-```
-
-### `dot overlay place`
-
-Move the media screen's view to another place on the monitor
-
-```text
-dot overlay place [flags] <place>
-```
-
-When the agent screens' views share the place, they stack together. The shell keeps the place across restarts. The ring of arrows on the media screen's view moves it too.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<place>` | A corner (top-left, top-right, bottom-left, bottom-right) or the middle of an edge (top, bottom, left, right) |
-
-**Examples**
-
-```bash
-dot overlay place bottom-left
-dot overlay place top
-```
-
-### `dot overlay size`
-
-Make the media screen's corner view bigger or smaller
-
-```text
-dot overlay size [flags] <size>
-```
-
-The view is that share of the monitor's width, 24% at first; smaller and larger step through round sizes, every 2% from 10% to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest, as its + and − do. The shell keeps the size across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<size>` | smaller, larger, or a percentage of the monitor's width from 10 to 100, such as 24 |
-
-**Examples**
-
-```bash
-dot overlay size larger
-dot overlay size 25
-```
-
-### `dot overlay opacity`
-
-Make the media screen's corner view more or less see-through
-
-```text
-dot overlay opacity [flags] <opacity>
-```
-
-Sets how solid the corner view is, 80% at first; less and more step it by 10, as its ○ and ● do. Its controls stay solid, and tile and full screen are always solid. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<opacity>` | less, more, or a percentage from 20 (mostly see-through) to 100 (solid), such as 80 |
-
-**Examples**
-
-```bash
-dot overlay opacity less
-dot overlay opacity 100
-```
-
-### `dot overlay padding`
-
-Move the media screen's corner view further from or nearer the monitor's edges
-
-```text
-dot overlay padding [flags] <padding>
-```
-
-Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<padding>` | less, more, or a number of pixels from 0 to 200, such as 24 |
-
-**Examples**
-
-```bash
-dot overlay padding less
-dot overlay padding 0
-```
-
-### `dot overlay border`
-
-Change the border around the media screen's view, or take it away
-
-```text
-dot overlay border [flags] <border>
-```
-
-Sets the border's width on the media screen's view, in its corner, full screen and taken over alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<border>` | none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2 |
-
-**Examples**
-
-```bash
-dot overlay border none
-dot overlay border 2
-```
-
-### `dot overlay label`
-
-Show or hide the "Media screen" label along the bottom of its view
-
-```text
-dot overlay label [flags] <state>
-```
-
-Off at first. With it on, the controls at the bottom of the corner view sit above it. The shell keeps it across restarts.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<state>` | on, off, or toggle |
-
-**Examples**
-
-```bash
-dot overlay label on
-dot overlay label toggle
-```
-
-### `dot overlay aspect`
-
-Change the media screen's shape to fit what's in front, or to a ratio you give
-
-```text
-dot overlay aspect [flags] <aspect>
-```
-
-Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the window in front and every view of the media screen take that shape; the corner view keeps about the same area. fit takes a screenshot of the media screen and drops the black bars a player puts around its picture, keeping the player's own controls, such as Kestrel's bar along the bottom, so the picture fills the rest edge to edge at whatever shape that takes; it measures again after each change, up to three times, since the controls don't grow with the screen. When there are no bars it keeps the shape it has. The window keeps its shape while it's in front, the link, file or camera page it shows keeps it for next time, and default goes back to 16:9 and forgets it. Other windows come to the front at their own shape.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<aspect>` | fit (the picture in front, edge to edge), default (16:9), or width:height, such as 4:3 or 1824:1440 |
-
-**Examples**
-
-```bash
-dot overlay aspect fit
-dot overlay aspect 4:3
-```
-
-### `dot overlay move`
-
-Move the focused window onto the media screen, or back off it
-
-```text
-dot overlay move [flags]
-```
-
-Super + O runs it. A window moved there fills the media screen with no bar or gaps, and the media screen shows if it was hidden. While you've taken the media screen over (dot agent screen take), it moves the focused window back to the monitor you came from and gives the screen back.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay move
-```
-
-### `dot overlay close`
-
-Close what's on the media screen and turn it off, or close one window
-
-```text
-dot overlay close [flags] [<window>]
-```
-
-With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left; the media screen view's close this window button runs it with front. The shell runs dot overlay close by itself once the last window on it closes.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<window>` | The address of one window to close, as dot overlay status lists it, or front for the one in front; without it, everything, and the media screen turns off |
-
-**Examples**
-
-```bash
-dot overlay close
-dot overlay close front
-dot overlay close 0x55d0c0a1b2c0
-```
-
-### `dot overlay send`
-
-Send a window on the media screen to your desktop
-
-```text
-dot overlay send [flags] [<window>]
-```
-
-Moves it onto the workspace showing on your focused monitor, or the one you took the media screen over from, as a normal window with focus, and fills the media screen with the newest window left. Unlike dot overlay move it needs no focus on the window. The media screen view's send to desktop button runs it.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<window>` | The address of the window to send, as dot overlay status lists it; without it, the one in front |
-
-**Examples**
-
-```bash
-dot overlay send
-dot overlay send 0x55d0c0a1b2c0
-```
-
-### `dot overlay reload`
-
-Reload what's in front on the media screen
-
-```text
-dot overlay reload [flags] [<window>]
-```
-
-Sends the window F5 through Hyprland, so a page such as a camera whose stream froze loads again. A browser ignores keys while it doesn't have focus, so the window has focus for a moment, then your focus and pointer go back where they were. Players such as mpv ignore it. The media screen view's reload button runs it.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<window>` | The address of the window to reload; without it, the one in front |
-
-**Examples**
-
-```bash
-dot overlay reload
-```
-
-### `dot overlay status`
-
-Say whether the media screen is on, how it shows and what's on it
-
-```text
-dot overlay status [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay status
-```
-
-### `dot overlay open`
-
-Open a link or file on the media screen
-
-```text
-dot overlay open [flags] <target>
-```
-
-YouTube and Twitch links, and video, audio and picture files, play in mpv, through yt-dlp for links. Anything else, such as a page, a local preview or an HTML file, opens as a web app window. It lands on the media screen without taking focus and fills it, and the media screen shows if it was hidden. Prints the window's address, for dot overlay close.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--maximised` | Keep the media screen's bar and gaps instead of filling it |
-| `--by` `<string>` | Who opened it, as dot overlay status shows (default: $OPENCODE_SESSION_ID, or you) |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<target>` | A link with its scheme, such as https://, or a file |
-
-**Examples**
-
-```bash
-dot overlay open https://www.youtube.com/watch?v=dQw4w9WgXcQ
-dot overlay open ~/Videos/clip.mkv
-dot overlay open http://localhost:4321
-```
-
-### `dot overlay camera`
-
-Show a Kestrel camera on the media screen
-
-```text
-dot overlay camera [flags] <camera>
-```
-
-Opens Kestrel's camera page from $KESTREL_URL (default http://arch-station.local:7380) as a web app window filling the media screen. A camera already there comes to the front instead. Prints the window's address.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--hide` `<string>` | Parts of the camera page to leave out, as a comma list, "all" for just the video, or "" for none |
-| `--by` `<string>` | Who opened it (default: $OPENCODE_SESSION_ID, or you) |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<camera>` | A Kestrel camera id, such as reolink-front-door/1 |
-
-**Examples**
-
-```bash
-dot overlay camera reolink-front-door/1
-dot overlay camera bambu/camera --hide all
-```
-
-### `dot overlay app`
-
-Launch an app onto the media screen
-
-```text
-dot overlay app [flags] <command> [<args...>]
-```
-
-Runs it with its window on the media screen, filling it, without taking focus. An app that's already running and opens its window from that process lands where it likes, so this waits 10 seconds and gives up. Prints the window's address.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--maximised` | Keep the media screen's bar and gaps instead of filling it |
-| `--by` `<string>` | Who opened it (default: $OPENCODE_SESSION_ID, or you) |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<command>` | The app to run, after -- |
-| `<args>` | Its arguments |
-
-**Examples**
-
-```bash
-dot overlay app -- btop
-dot overlay app --maximised -- obs
-```
-
-### `dot overlay play-pause`
-
-Play or pause what's in front on the media screen
-
-```text
-dot overlay play-pause [flags]
-```
-
-A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front gets Space, as Twitch and YouTube take it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. The play button on the media screen's view runs it.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay play-pause
-```
-
-### `dot overlay volume`
-
-Turn what's in front on the media screen up or down
-
-```text
-dot overlay volume [flags] <direction>
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<direction>` | up or down, by 5% |
-
-**Examples**
-
-```bash
-dot overlay volume up
-```
-
-### `dot overlay mute`
-
-Mute or unmute what's in front on the media screen
-
-```text
-dot overlay mute [flags]
-```
-
-A web page in front gets M, as Twitch and YouTube take it, through a moment's focus that then goes back. Players have no mute of their own, so muting one sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay mute
-```
-
-### `dot overlay next`
-
-Bring the next window on the media screen to the front
-
-```text
-dot overlay next [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay next
-```
-
-### `dot overlay previous`
-
-Bring the previous window on the media screen to the front
-
-```text
-dot overlay previous [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay previous
-```
-
 ## `dot notes`
 
 Integrate with the notes tool
@@ -3824,128 +1961,6 @@ Regenerate the notes capture repository picker from repositories with GitHub not
 dot notes capture sync
 ```
 
-## `dot setup`
-
-Set up package repositories and Herdr machines
-
-```text
-dot setup <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot setup private`
-
-Set up private package sources
-
-```text
-dot setup private <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-#### `dot setup private repo`
-
-Sync and register the private pacman repository
-
-```text
-dot setup private repo [flags]
-```
-
-Sync the private Arch package repo mirror, write the private pacman repo snippet, and add the Include line to /etc/pacman.conf when it is missing. This repairs Omarchy pacman.conf refreshes that remove local repository includes. Privileged writes prefer pkexec and fall back to sudo.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot setup private repo
-```
-
-### `dot setup public`
-
-Set up public package sources
-
-```text
-dot setup public <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-#### `dot setup public repo`
-
-Trust and register the public timmo pacman repository
-
-```text
-dot setup public repo [flags]
-```
-
-Download the public signing key, require its pinned full fingerprint, locally sign it in pacman's keyring, and register the signed [timmo] repository before the other package repositories. The command fails before changing trust or pacman configuration when the repository is unavailable or the downloaded fingerprint does not match.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot setup public repo
-```
-
-### `dot setup herdr`
-
-Set up Herdr
-
-```text
-dot setup herdr <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-#### `dot setup herdr machines`
-
-Save the Herdr SSH machines from the private machine list in Herdr and hc
-
-```text
-dot setup herdr machines [flags]
-```
-
-Write the machines in the private ~/.config/dot/herdr-machines.yml into Herdr's saved-machine catalog (~/.local/state/herdr/client/endpoints.json), in the list's order and with its profile IDs, labels, SSH targets and sessions, so every device has the same machines. A machine whose host is this device's hostname is left out, so a device never lists itself. Herdr keeps the catalog in client state rather than config, so dot stow can't link it. A machine this device already has keeps its enabled state, so toggles survive; enabled in the list only applies when it's added. Machines the list doesn't name are kept after it. Open Herdr clients pick up the change. When the Herdr app's core (hc) is installed, it also adds each listed machine hc doesn't have yet with hc machine add --install, named from its label in lowercase ("[HA] SSH" is ha-ssh), and an ssh:// target with a port goes through --via. A machine that can't be reached is tried again next time. dot update runs the same steps and only reports them when they save or add machines or fail, so a device without the list, or whose machines already match, sees nothing. Host keys and remote installs for Herdr stay with Herdr: run herdr machine reconnect <label> once for a new machine.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot setup herdr machines
-```
-
 ## `dot secrets`
 
 Write other machines' secret files from this desktop
@@ -3994,6 +2009,56 @@ Reads the target's own descriptors from ~/.config/dot/secret-files.d/ over SSH, 
 ```bash
 dot secrets push aidan@arch-station.local
 dot secrets push --force aidan@nas.local
+```
+
+## `dot setup`
+
+Set up Herdr machines
+
+```text
+dot setup <subcommand> [flags]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+### `dot setup herdr`
+
+Set up Herdr
+
+```text
+dot setup herdr <subcommand> [flags]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+#### `dot setup herdr machines`
+
+Save the Herdr SSH machines from the private machine list in Herdr and hc
+
+```text
+dot setup herdr machines [flags]
+```
+
+Write the machines in the private ~/.config/dot/herdr-machines.yml into Herdr's saved-machine catalog (~/.local/state/herdr/client/endpoints.json), in the list's order and with its profile IDs, labels, SSH targets and sessions, so every device has the same machines. A machine whose host is this device's hostname is left out, so a device never lists itself. Herdr keeps the catalog in client state rather than config, so dot stow can't link it. A machine this device already has keeps its enabled state, so toggles survive; enabled in the list only applies when it's added. Machines the list doesn't name are kept after it. Open Herdr clients pick up the change. When the Herdr app's core (hc) is installed, it also adds each listed machine hc doesn't have yet with hc machine add --install, named from its label in lowercase ("[HA] SSH" is ha-ssh), and an ssh:// target with a port goes through --via. A machine that can't be reached is tried again next time. dot up runs the same steps and only reports them when they save or add machines or fail, so a device without the list, or whose machines already match, sees nothing. Host keys and remote installs for Herdr stay with Herdr: run herdr machine reconnect <label> once for a new machine.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot setup herdr machines
 ```
 
 ## `dot git`
@@ -4089,35 +2154,6 @@ dot git log show [flags]
 | `--changes` `<choice>` | Preview uncommitted changes including untracked files, commits not pushed upstream, or fetched commits not pulled yet (choices: uncommitted, unpushed, incoming) |
 | `--help` `-h` | Show help information |
 
-### `dot git web`
-
-Open a Git web action using the repository's configured browser
-
-```text
-dot git web [flags]
-```
-
-Resolves repository browser settings from dot-git.yml, including linked worktrees. URL-only actions use the GitHub repository in the URL. Named browsers are argument lists under browsers; each repository can select one with browser, or work-time for links.work during work hours and links.personal otherwise. When links is set, links.sites rules come first and unselected links follow the same routing as dot link open. Without links or a selection, uses the desktop default, and --work-time selects the work browser during work hours outside calendar leave. --browser overrides the selection. The Git panel uses --work-time for web actions and --browser work for Alt+Enter and Alt+click.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--path` `<string>` | Repository directory; defaults to the current directory when no URL is supplied |
-| `--url` `<string>` | Web URL; defaults to the repository's GitHub page |
-| `--browser` `<string>` | Override the repository browser with a name from dot-git.yml |
-| `--work-time` | Use the work browser during work time, otherwise the desktop default |
-| `--actions` | Open the repository's GitHub Actions page |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot git web
-dot git web --browser work
-dot git web --url https://github.com/example/project/issues/1
-```
-
 ### `dot git commit`
 
 Commit staged changes through the guarded gateway. Subjects must be one line, have no trailing full stop, and stay within the hard length limit. Explicit --path scopes never imply git add -A; --amend keeps the existing message unless --message is supplied.
@@ -4189,7 +2225,7 @@ dot git commit -m "Preview only" --dry-run
 
 ### `dot git notifications`
 
-Open the authenticated GitHub notification inbox. Without output, query or action flags, this opens the Omarchy shell panel. --all and --participating return filtered bar JSON.
+Read the authenticated GitHub notification inbox as JSON. --all and --participating filter it.
 
 ```text
 dot git notifications <subcommand> [flags]
@@ -4297,7 +2333,6 @@ Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requ
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
 | `--refresh` | Fetch now instead of using the five-minute cache |
-| `--open` | Open the tracked issue page in the Git panel |
 | `--panel-json` | Return enabled repositories and their open issues as JSON |
 | `--help` `-h` | Show help information |
 
@@ -4306,152 +2341,7 @@ Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requ
 ```bash
 dot git issues --panel-json
 dot git issues --refresh
-dot git issues --open
 ```
-
-### `dot git watch`
-
-Print the Git panel's state from the dot daemon as JSON, then again after each part changes
-
-```text
-dot git watch [flags]
-```
-
-The daemon reads the Git panel's parts every minute: diff (as dot git diff --bar-json prints it), panel (dot git diff --panel-json), notifications (dot git notifications --bar-json), pullRequests (dot pr list --panel-json), issues (dot git issues --panel-json) and log (dot git log --panel-json). Each is { value } or { error }, and is missing until it has been read once. Each part is published as soon as it is read, and the daemon also keeps the whole snapshot in $XDG_RUNTIME_DIR/dot/status/git.json for the Git panel. Exits 1 when the daemon can't be reached or stops.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot git watch
-```
-
-### `dot git refresh`
-
-Ask the dot daemon to read the Git panel's state again
-
-```text
-dot git refresh [flags]
-```
-
-Returns once every part has been read; dot git watch prints the changes. Exits 1 when the daemon can't be reached.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--force` | Fetch pull requests and issues and re-read the commit log instead of using their caches |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot git refresh
-dot git refresh --force
-```
-
-## `dot link`
-
-Route links to the work or personal browser, or to the Git panel
-
-```text
-dot link <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot link open`
-
-Open a link in the work or personal browser, or a dot:// link in the Git panel
-
-```text
-dot link open [flags] [<args...>]
-```
-
-Routes a single HTTP or HTTPS link using links in dot-git.yml: the first matching links.sites rule, then the browser of the tracked repository a GitHub link belongs to, otherwise links.personal. A site rule or repository can select work-time, which opens links.work during work time outside calendar leave and links.personal otherwise. A site rule can be limited to some OMARCHY_HOST values with hosts, and can set a Hyprland workspace: the link opens in the browser's window there that was focused last, found by its links.window_classes pattern, or in a new window moved there. With --background, a link placed on a workspace leaves focus and the cursor where they were; link-open-background runs this for PLANNOTATOR_BROWSER, so reviews Plannotator opens by itself don't pull focus. Anything else, including no arguments, goes to links.personal unchanged. The link-browser desktop entry runs this as the default web browser, so xdg-open and Omarchy's browser launcher use it. A dot://git/issue/<owner>/<repo>/<number> or dot://git/pull/... link opens that item in the Git panel when the panel lists it, and its GitHub page through the same routing otherwise; the dot-link desktop entry handles the dot:// scheme. Failures are also sent as a desktop notification.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--background` | Leave focus and the cursor where they are, for links opened by tools rather than by you |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<args>` | One link, or browser arguments passed after -- |
-
-**Examples**
-
-```bash
-dot link open https://github.com/home-assistant/frontend
-dot link open --background http://localhost:38080/
-dot link open dot://git/issue/timmo001/dotfiles/1076
-dot link open -- --incognito
-```
-
-### `dot link git`
-
-Print the dot:// links that open GitHub issues and pull requests in the Git panel
-
-```text
-dot link git [flags] <urls...>
-```
-
-Read-only. For each URL, reports the dot://git/<issue|pull>/<owner>/<repo>/<number> link (null when the URL isn't a GitHub issue or pull request), whether the Git panel lists the item, read from the panel's cache, and, when it does, a Markdown icon link to put after the GitHub link. Agents add that icon link wherever they share GitHub issue and pull request links. Prints JSON with --json or when run under an AI agent, otherwise one line per URL.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--json` | Print JSON (the default under an AI agent) |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<urls>` | GitHub issue or pull request URLs |
-
-**Examples**
-
-```bash
-dot link git https://github.com/timmo001/dotfiles/issues/1079
-dot link git https://github.com/timmo001/dotfiles/pull/1080 --json
-```
-
-### `dot link native-host`
-
-Native messaging host for the dot links Chromium extension
-
-```text
-dot link native-host [flags] [<origin...>]
-```
-
-Chromium runs this through the link-native-host wrapper; it isn't for running by hand. Reads one length-prefixed JSON request on stdin: resolve {url} replies with the page's dot:// link, whether the Git panel lists it, counting a pull request's tabs such as /changes, and the name of its tracked checkout, open {url} opens it in the Git panel and fails rather than opening the browser when the panel doesn't list it, review {url} opens a pull request, from any of its tabs, in a Plannotator review through uwsm-app, agent {url} starts an OpenCode agent on an issue or pull request in its tracked checkout through dot herdr repo open, with a prompt that loads the repository's matching skills and differs for items you opened, are assigned or (for issues) own the repository of, and clear-deps queues a run of upkeep's notifications job now instead of waiting for its schedule, and route {url} opens any web link through dot link open, for links clicked in web app windows. dot stow builds the extension in chromium-extension/ and writes the host manifest into each browser in links.extension.user_data_dirs in dot-git.yml.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<origin>` | The calling extension's origin, which Chromium passes and this ignores |
 
 ## `dot mcp`
 
@@ -4496,66 +2386,6 @@ Regenerate each active harness's native MCP config from the private spec (mcp.ym
 
 ```bash
 dot mcp sync
-```
-
-## `dot private`
-
-Work with the private package repository
-
-```text
-dot private <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot private pkg`
-
-Manage private packages
-
-```text
-dot private pkg <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-#### `dot private pkg publish`
-
-Build and publish a private package
-
-```text
-dot private pkg publish [flags] <package-name>
-```
-
-Build and publish a mapped private package into the private pacman repo.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--no-git` | Skip package repo commit and push |
-| `--skip-build` | Publish an existing artifact |
-| `--install` | Install after publishing |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<package-name>` | Mapped private package name |
-
-**Examples**
-
-```bash
-dot private pkg publish my-package --install
-dot private pkg publish --skip-build --no-git my-package
 ```
 
 ## `dot skills`
@@ -4835,8 +2665,8 @@ Ranks tracked repositories from private dot-git.yml by fuzzy match on name, alia
 **Examples**
 
 ```bash
-dot repo search pacman
-dot repo search omarchy clock
+dot repo search dotfiles
+dot repo search home assistant
 dot repo search notse --limit 3 --json
 dot repo search ha --all
 ```
@@ -5020,7 +2850,6 @@ Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include draft
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
 | `--refresh` | Fetch now instead of using the five-minute cache |
-| `--open` | Open the tracked pull request page in the Git panel |
 | `--ignore` `<integer>` | Hide a PR locally from the panel and counters; requires --repo |
 | `--panel-json` | Return enabled repositories and their open pull requests as JSON |
 | `--help` `-h` | Show help information |
@@ -5030,174 +2859,6 @@ Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include draft
 ```bash
 dot pr list --panel-json
 dot pr list --refresh
-dot pr list --open
-```
-
-## `dot report`
-
-Configurable reports from code scans, GitHub searches and file checks
-
-```text
-dot report <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot report run`
-
-Run a report and post it to the Plannotator Inbox
-
-```text
-dot report run [flags] <name>
-```
-
-Read ~/.config/dot/reports/<name>.yml and run its sections in order. A code section keeps a shallow clone of a GitHub repository under the dot cache, tests each included file against named regexes, puts it in the first bucket whose patterns match, and counts per-file metrics. A github section runs a GitHub issue or pull request search, with {since} set to the last run's date, and can drop results the decision model in models.decision finds irrelevant. A checks section tests whether a file still matches a pattern and shows each finding while it holds. The run is compared with the last one, an optional OpenCode model in models.summary writes a short paragraph about what changed, and the page is saved under ~/.local/state/dot/reports/<name>/ and attached to a message in the report's Inbox thread. The message ends with a question so it waits in the Inbox, and the next run withdraws it if it's still open. With work_time_only, a real run outside work time (days off, out of hours or calendar leave) posts nothing and exits 3.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--dry-run` | Print the Inbox message and write the page without posting or saving state |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<name>` | Report file name in ~/.config/dot/reports, without .yml |
-
-**Examples**
-
-```bash
-dot report run hass-removal
-dot report run hass-removal --dry-run
-```
-
-### `dot report list`
-
-List report files and whether they're valid
-
-```text
-dot report list [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot report list
-```
-
-## `dot launch`
-
-Launch desktop apps
-
-```text
-dot launch <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot launch floating`
-
-Launch floating windows
-
-```text
-dot launch floating <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-#### `dot launch floating webapp`
-
-Launch one Omarchy webapp and place its new window in the target monitor's bottom-right corner, or reposition an existing window with --address. Width and height must be positive integers; margins must be non-negative.
-
-```text
-dot launch floating webapp [flags] [<url>]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--monitor` `<string>` | Target monitor |
-| `--workspace` `<string>` | Target workspace |
-| `--width` `<integer>` | Window width |
-| `--height` `<integer>` | Window height |
-| `--right-margin` `<integer>` | Right margin |
-| `--bottom-margin` `<integer>` | Bottom margin |
-| `--address` `<string>` | Existing window address |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<url>` | Webapp URL to launch |
-
-**Exit codes**
-
-```text
-0  Window placed and its address printed
-1  Launch detection, Hyprland query, or placement failed
-2  Invalid arguments
-```
-
-## `dot plannotator`
-
-Plannotator tooling
-
-```text
-dot plannotator <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot plannotator inbox`
-
-Open the Plannotator Inbox in its own window, starting it first when it is stopped
-
-```text
-dot plannotator inbox [flags]
-```
-
-Runs plannotator inbox --background, which starts a stopped Inbox detached and prints the running one's loopback URL, then opens that address as an Omarchy web app (omarchy-launch-webapp, a Chromium app window). A running window is raised instead of duplicated. --url opens another base address, such as an HTTPS front in front of the Inbox; without it, the window opens the Inbox's own loopback URL, which needs no login. The Inbox is still started first. --thread shows one thread (the Inbox's #thread= fragment); nothing outside Chromium can navigate an app window, so a new window opens at the thread and takes the running one's place (workspace, tiling slot and tags) before the old one closes. The timmo.plannotator-inbox bar plugin, dot workspace setup and the Plannotator Inbox desktop entry run this. Failures are also sent as a desktop notification.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--url` `<string>` | Base address the Inbox window opens instead of the Inbox's own loopback URL |
-| `--thread` `<string>` | Open one thread by its id |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot plannotator inbox
-dot plannotator inbox --thread thr_01
-dot plannotator inbox --url https://inbox.plannotator.localhost
 ```
 
 ## `dot herdr`
@@ -5216,7 +2877,7 @@ dot herdr <subcommand> [flags]
 
 ### `dot herdr start`
 
-Start the default Herdr server with the desktop autostart launch context
+Start the default Herdr server through herdr.service
 
 ```text
 dot herdr start [flags]
@@ -5843,19 +3504,18 @@ dot ha logs serve --follow
 
 ## `dot reload`
 
-Reload the desktop shell and services, or selected parts
+Reload services, or selected parts
 
 ```text
 dot reload [flags] [<part...>]
 ```
 
-Reload parts of the desktop that can go stale after suspend or a change. With no parts, reloads everything except agents. agents reloads the OpenCode service's config and, through Herdr, types /reload-plugins into idle Claude Code sessions and /reload into idle Pi sessions; busy sessions are left alone, and dot update runs it after a full update. keyboard re-arms the keyboard backlight. upnext rechecks Up Next sources, restarting its service if the recheck fails; it runs alongside the other parts because the YouTube check takes several seconds. shell clears a workspace mutation lock left by a dot workspace command stuck on a shell menu, regenerates shell.json, restarts the Omarchy shell and refreshes shell modules. updates refreshes available updates. doctor starts the dot doctor check.
+Reload parts that can go stale after a change. With no parts, reloads everything except agents. agents reloads the OpenCode service's config and, through Herdr, types /reload-plugins into idle Claude Code sessions and /reload into idle Pi sessions; busy sessions are left alone, and dot update runs it after a full update. updates refreshes available updates. doctor starts the dot doctor check.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
-| `--no-auto-open` | Do not open auto-open live channels during the upnext recheck |
 | `--help` `-h` | Show help information |
 
 **Arguments**
@@ -5868,64 +3528,9 @@ Reload parts of the desktop that can go stale after suspend or a change. With no
 
 ```bash
 dot reload
-dot reload --no-auto-open
-dot reload shell
-dot reload shell updates
+dot reload updates
 dot reload agents
 ```
-
-## `dot workspace`
-
-Set up and lay out desktop workspaces
-
-```text
-dot workspace <subcommand> [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-### `dot workspace setup`
-
-Launch or reuse desktop apps and rebuild the workspace layout
-
-```text
-dot workspace setup [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--sleep` `<number>` | Wait before running setup logic |
-| `--mode` `<choice>` | Use the work or normal layout instead of detecting work time (choices: work, normal) |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot workspace setup
-dot workspace setup --mode=work
-dot workspace setup --mode=normal
-```
-
-### `dot workspace relayout`
-
-Apply or capture a Hyprland workspace layout
-
-```text
-dot workspace relayout [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--edit` | Capture or overwrite a preset |
-| `--help` `-h` | Show help information |
 
 ## `dot help`
 
