@@ -110,8 +110,20 @@ const render = (status: PendingStatus) => {
 
   const working = groups.some(hasWork);
 
+  const total = groups.reduce(
+    (sum, group) => sum + group.pending.length + group.missing.length,
+    0,
+  );
+
+  const blocked = groups.some((group) => group.blocked.length > 0) ? "!" : "";
+
   const bar: BarStatus = {
-    text: attention.length > 0 ? attention.join("  ") : DOT_ICON,
+    text:
+      total > 0 || blocked
+        ? `${DOT_ICON} ${total}${blocked}`
+        : groups.some((group) => group.unknown)
+          ? `${DOT_ICON} ?`
+          : DOT_ICON,
     tooltip: working ? `${tooltip}\n\nClick to run dot up` : tooltip,
     class: groups.some(
       (group) => group.missing.length > 0 || group.blocked.length > 0,
