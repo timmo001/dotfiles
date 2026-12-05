@@ -143,6 +143,7 @@ Item {
   }
 
   component GameRow: CursorSurface {
+    radius: root.look.rowRadius
     id: gameRow
     required property var modelData
     readonly property string rowKey: modelData.key
@@ -228,7 +229,7 @@ Item {
       width: Math.min(Style.space(460), parent.width - Style.space(32))
       height: Math.min(contentColumn.implicitHeight + Style.space(32), Style.space(670), parent.height - Style.space(32))
       color: Commons.Color.background
-      radius: Style.cornerRadius
+      radius: Style.space(8)
 
       MouseArea { anchors.fill: parent; onClicked: {} }
 
@@ -348,6 +349,7 @@ Item {
                 model: root.actionRows
 
                 CursorSurface {
+                  radius: root.look.rowRadius
                   id: actionRow
                   required property var modelData
                   readonly property string rowKey: modelData.key

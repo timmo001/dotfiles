@@ -10,6 +10,7 @@ Column {
   required property string view
   required property string cursorKey
   required property color foreground
+  readonly property PanelLook look: PanelLook { foreground: root.foreground }
   required property string fontFamily
   property bool refreshing: false
   property bool checkingOut: false
@@ -104,6 +105,7 @@ Column {
           id: items
           model: group.entries
           CursorSurface {
+            radius: root.look.rowRadius
             required property var modelData
             x: Style.space(8)
             width: Math.max(0, group.width - Style.space(16))
@@ -151,6 +153,7 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(4)
               PanelActionButton {
+                radius: height / 2
                 iconText: "󱚣"
                 tooltipText: "Open in agent"
                 foreground: root.foreground
@@ -159,6 +162,7 @@ Column {
                 onClicked: root.agentRequested(modelData)
               }
               PanelActionButton {
+                radius: height / 2
                 enabled: !root.checkingOut
                 iconText: "󰘬"
                 tooltipText: "Check out pull request"
@@ -168,6 +172,7 @@ Column {
                 onClicked: root.checkoutRequested(modelData)
               }
               PanelActionButton {
+                radius: height / 2
                 enabled: !root.refreshing
                 iconText: "󰈉"
                 tooltipText: "Ignore pull request"

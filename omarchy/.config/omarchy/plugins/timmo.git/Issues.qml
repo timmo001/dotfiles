@@ -10,6 +10,7 @@ Column {
   required property string view
   required property string cursorKey
   required property color foreground
+  readonly property PanelLook look: PanelLook { foreground: root.foreground }
   required property string fontFamily
   property bool refreshing: false
   property string status: ""
@@ -98,6 +99,7 @@ Column {
           id: items
           model: group.entries
           CursorSurface {
+            radius: root.look.rowRadius
             id: item
             required property var modelData
             readonly property bool issue: modelData.kind === "issue"
@@ -147,6 +149,7 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(4)
               PanelActionButton {
+                radius: height / 2
                 iconText: "󱚣"
                 tooltipText: "Open in agent"
                 foreground: root.foreground
@@ -155,6 +158,7 @@ Column {
                 onClicked: root.agentRequested(modelData)
               }
               PanelActionButton {
+                radius: height / 2
                 iconText: "󰆏"
                 tooltipText: "Copy link"
                 foreground: root.foreground

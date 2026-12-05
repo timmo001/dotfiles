@@ -253,6 +253,7 @@ Panel {
                   model: itemSection.entries
 
                   CursorSurface {
+                    radius: root.look.rowRadius
                     id: rowSurface
                     required property var modelData
                     readonly property var item: modelData.value
@@ -363,6 +364,7 @@ Panel {
                 model: root.actionRows
 
                 CursorSurface {
+                  radius: root.look.rowRadius
                   required property var modelData
                   x: Style.space(8)
                   width: Math.max(0, contentColumn.width - Style.space(16))

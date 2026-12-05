@@ -300,6 +300,7 @@ Panel {
                   model: threadSection.entries
 
                   CursorSurface {
+                    radius: root.look.rowRadius
                     id: rowSurface
                     required property var modelData
                     readonly property var thread: modelData.value
@@ -331,6 +332,7 @@ Panel {
                       spacing: Style.space(4)
 
                       PanelActionButton {
+                        radius: height / 2
                         visible: rowButtons.canMarkRead
                         enabled: root.service !== null && !root.service.acting
                         iconText: "󰇯"
@@ -342,6 +344,7 @@ Panel {
                       }
 
                       PanelActionButton {
+                        radius: height / 2
                         visible: rowButtons.canArchive
                         enabled: root.service !== null && !root.service.acting
                         iconText: "󰀼"
@@ -461,6 +464,7 @@ Panel {
                 model: root.actionRows
 
                 CursorSurface {
+                  radius: root.look.rowRadius
                   required property var modelData
                   x: Style.space(8)
                   width: Math.max(0, contentColumn.width - Style.space(16))

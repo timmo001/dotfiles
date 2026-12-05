@@ -1354,6 +1354,7 @@ Panel {
               id: pullStatusRepeater
               model: root.pullStatusRows
               CursorSurface {
+                radius: root.look.rowRadius
                 required property var modelData
                 x: Style.space(8)
                 width: Math.max(0, contentColumn.width - Style.space(16))
@@ -1525,6 +1526,7 @@ Panel {
               id: contextRepeater
               model: root.contextRows
               CursorSurface {
+                radius: root.look.rowRadius
                 required property var modelData
                 visible: !modelData.hidden
                 x: Style.space(8)
@@ -1558,6 +1560,7 @@ Panel {
                   }
                   Text { visible: !!modelData.quick; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
                   PanelActionButton {
+                    radius: height / 2
                     id: contextQuickButton
                     readonly property var entry: modelData.quick || null
                     visible: entry !== null
@@ -1585,6 +1588,7 @@ Panel {
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(4)
                   PanelActionButton {
+                    radius: height / 2
                     iconText: "󱚣"
                     tooltipText: "Open in agent"
                     foreground: root.contentForeground
@@ -1593,6 +1597,7 @@ Panel {
                     onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
                   }
                   PanelActionButton {
+                    radius: height / 2
                     visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
                     enabled: root.service !== null && !root.service.agentLaunching
                     iconText: "󰘬"
@@ -1603,6 +1608,7 @@ Panel {
                     onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
                   }
                   PanelActionButton {
+                    radius: height / 2
                     visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
                     enabled: root.service !== null && !root.service.pullRequestsBusy
                     iconText: "󰈉"
@@ -1645,6 +1651,7 @@ Panel {
               id: actionRepeater
               model: root.filteredActions
               CursorSurface {
+                radius: root.look.rowRadius
                 required property int index
                 required property var modelData
                 visible: !modelData.hidden
@@ -1673,6 +1680,7 @@ Panel {
                   }
                   Text { visible: !!modelData.quick; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
                   PanelActionButton {
+                    radius: height / 2
                     id: actionQuickButton
                     readonly property var entry: modelData.quick || null
                     visible: entry !== null
@@ -1699,6 +1707,7 @@ Panel {
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(4)
                   PanelActionButton {
+                    radius: height / 2
                     iconText: "󱚣"
                     tooltipText: "Open in agent"
                     foreground: root.contentForeground
@@ -1707,6 +1716,7 @@ Panel {
                     onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
                   }
                   PanelActionButton {
+                    radius: height / 2
                     visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
                     enabled: root.service !== null && !root.service.agentLaunching
                     iconText: "󰘬"
@@ -1717,6 +1727,7 @@ Panel {
                     onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
                   }
                   PanelActionButton {
+                    radius: height / 2
                     visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
                     enabled: root.service !== null && !root.service.pullRequestsBusy
                     iconText: "󰈉"
@@ -1779,6 +1790,7 @@ Panel {
             onRefreshRequested: root.activateAction("repositories-refresh")
             trailingControl: Component {
               PanelActionButton {
+                radius: height / 2
                 visible: root.view === "overview" || root.view === "changed"
                 enabled: root.service !== null && !root.service.pulling && root.service.pullableRepos.length > 0
                 iconText: ""
@@ -1800,6 +1812,7 @@ Panel {
               id: repoRepeater
               model: root.filteredRepos
               CursorSurface {
+                radius: root.look.rowRadius
                 required property int index
                 required property var modelData
                 x: Style.space(8)
@@ -1848,6 +1861,7 @@ Panel {
                 spacing: Style.space(8)
 
                 CursorSurface {
+                  radius: root.look.rowRadius
                   x: Style.space(8)
                   width: Math.max(0, contentColumn.width - Style.space(16))
                   implicitHeight: overviewActionRow.implicitHeight + Style.space(12)
@@ -1890,6 +1904,7 @@ Panel {
             onRefreshRequested: root.activateAction("notifications-refresh")
             trailingControl: Component {
               PanelActionButton {
+                radius: height / 2
                 enabled: root.notificationReviewEnabled
                 iconText: "󰄬"
                 tooltipText: "Review dependency notifications in Dotfiles"
@@ -1910,6 +1925,7 @@ Panel {
               id: threadRepeater
               model: root.filteredThreads
               CursorSurface {
+                radius: root.look.rowRadius
                 required property int index
                 required property var modelData
                 x: Style.space(8)
@@ -1960,6 +1976,7 @@ Panel {
                 spacing: Style.space(8)
 
                 CursorSurface {
+                  radius: root.look.rowRadius
                   x: Style.space(8)
                   width: Math.max(0, contentColumn.width - Style.space(16))
                   implicitHeight: footerActionRow.implicitHeight + Style.space(12)
@@ -2071,6 +2088,7 @@ Panel {
               id: logRepeater
               model: root.filteredLogRows
               CursorSurface {
+                radius: root.look.rowRadius
                 required property var modelData
                 x: Style.space(8)
                 width: Math.max(0, contentColumn.width - Style.space(16))
