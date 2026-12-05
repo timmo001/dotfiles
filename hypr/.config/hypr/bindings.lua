@@ -77,9 +77,6 @@ o.bind(
   "Update",
   [[dot herdr repo open dotfiles "${DOTFILES_PUBLIC_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles}" Update "dot up"]]
 )
-hl.unbind("SUPER + SHIFT + F")
-o.bind("SUPER + SHIFT + F", "Add floating application", "/usr/bin/float-app add")
-
 -- Swap full screen and full width: full width keeps the wallpaper behind
 -- translucent windows, true full screen doesn't draw it.
 hl.unbind("SUPER + F")
