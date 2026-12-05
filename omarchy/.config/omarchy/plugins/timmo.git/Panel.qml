@@ -23,6 +23,14 @@ Panel {
   readonly property color urgentColor: bar ? bar.urgent : Commons.Color.urgent
   readonly property PanelLook look: PanelLook { foreground: root.contentForeground }
   readonly property color dimColor: look.muted
+  // Whether each section shows, read by its card and its heading alike. A
+  // card can't read its heading's visible: a hidden card hides the heading too,
+  // so it would never show again.
+  readonly property bool contextShown: contextRows.length > 0 || filterController.indexForKey("action:context-refresh") >= 0
+  readonly property bool actionsShown: view !== "overview" && filteredActions.length > 0
+  readonly property bool repositoriesShown: ["overview", "changed", "other"].indexOf(view) >= 0 && (!filterController.filterText || filteredRepos.length > 0 || filterController.indexForKey("action:repositories-refresh") >= 0 || filterController.indexForKey("action:pull-changed") >= 0)
+  readonly property bool notificationsShown: (view === "overview" || view === "notifications") && (!filterController.filterText || filteredThreads.length > 0 || filteredFooterActions.length > 0 || filterController.indexForKey("action:notifications-refresh") >= 0 || filterController.indexForKey("action:notifications-dismiss") >= 0)
+  readonly property bool logShown: ["overview", "repo", "commits"].indexOf(view) >= 0 && (!filterController.filterText || filteredLogRows.length > 0 || filterController.indexForKey("action:log-refresh") >= 0)
   property string view: "overview"
   property var selectedRepo: null
   property string selectedRepoView: "changed"
@@ -1389,12 +1397,12 @@ Panel {
           }
 
           PanelCard {
-            visible: contextHeading.visible
+            visible: root.contextShown
             look: root.look
 
             SectionHeading {
               id: contextHeading
-              visible: root.contextRows.length > 0 || filterController.indexForKey("action:context-refresh") >= 0
+              visible: root.contextShown
               icon: ""
               title: [root.workspaceContext?.workspace?.label.trim() || "Current workspace", root.contextSummary()].filter(Boolean).join(" · ")
               foreground: root.contentForeground
@@ -1646,12 +1654,12 @@ Panel {
           }
 
           PanelCard {
-            visible: actionsHeading.visible
+            visible: root.actionsShown
             look: root.look
 
             SectionHeading {
               id: actionsHeading
-              visible: root.view !== "overview" && root.filteredActions.length > 0
+              visible: root.actionsShown
               title: "Actions"
               icon: ""
               foreground: root.contentForeground
@@ -1792,12 +1800,12 @@ Panel {
           }
 
           PanelCard {
-            visible: repositoriesHeading.visible || (root.view === "notifications" && root.filteredActions.length > 0 && root.sectionExpanded("repositories"))
+            visible: root.repositoriesShown || (root.view === "notifications" && root.filteredActions.length > 0 && root.sectionExpanded("repositories"))
             look: root.look
 
             SectionHeading {
               id: repositoriesHeading
-              visible: ["overview", "changed", "other"].indexOf(root.view) >= 0 && (!filterController.filterText || root.filteredRepos.length > 0 || filterController.indexForKey("action:repositories-refresh") >= 0 || filterController.indexForKey("action:pull-changed") >= 0)
+              visible: root.repositoriesShown
               title: "Repositories · " + root.repoSummary(root.filteredRepos)
               icon: ""
               foreground: root.contentForeground
@@ -1909,12 +1917,12 @@ Panel {
           }
 
           PanelCard {
-            visible: notificationsHeading.visible
+            visible: root.notificationsShown
             look: root.look
 
             SectionHeading {
               id: notificationsHeading
-              visible: (root.view === "overview" || root.view === "notifications") && (!filterController.filterText || root.filteredThreads.length > 0 || root.filteredFooterActions.length > 0 || filterController.indexForKey("action:notifications-refresh") >= 0 || filterController.indexForKey("action:notifications-dismiss") >= 0)
+              visible: root.notificationsShown
               title: "Notifications · " + root.threadSummary(root.filteredThreads)
               icon: ""
               foreground: root.contentForeground
@@ -2086,12 +2094,12 @@ Panel {
           }
 
           PanelCard {
-            visible: logHeading.visible
+            visible: root.logShown
             look: root.look
 
             SectionHeading {
               id: logHeading
-              visible: ["overview", "repo", "commits"].indexOf(root.view) >= 0 && (!filterController.filterText || root.filteredLogRows.length > 0 || filterController.indexForKey("action:log-refresh") >= 0)
+              visible: root.logShown
               title: (root.logRepoMode ? "Commits" : "Recent commits") + " · " + root.logHeadingCount()
               icon: ""
               foreground: root.contentForeground
@@ -2110,7 +2118,7 @@ Panel {
 
             Text {
               readonly property string status: root.logStatus()
-              visible: logHeading.visible && !filterController.filterText && root.sectionExpanded("log") && status !== ""
+              visible: root.logShown && !filterController.filterText && root.sectionExpanded("log") && status !== ""
               width: parent.width
               text: status
               textFormat: Text.PlainText
