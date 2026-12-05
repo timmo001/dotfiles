@@ -296,23 +296,33 @@ Panel {
 
               Column {
                 width: parent.width
-                spacing: Style.space(2)
+                spacing: Style.space(3)
 
                 Repeater {
                   id: rowRepeater
                   model: threadSection.entries
 
+                  // Sized as a PanelRow, so it lines up with the other panels' rows
                   CursorSurface {
                     radius: root.look.rowRadius
                     id: rowSurface
+                    required property int index
                     required property var modelData
                     readonly property var thread: modelData.value
                     x: Style.space(8)
                     width: parent.width - Style.space(16)
-                    implicitHeight: rowColumn.implicitHeight + Style.space(12)
+                    implicitHeight: Math.max(root.look.controlHeight + Style.space(8), rowColumn.implicitHeight + Style.space(16))
                     hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                     foreground: root.contentForeground
                     accent: root.sectionColor(modelData.section)
+
+                    // The line between rows, as a PanelRow draws it
+                    Rectangle {
+                      visible: rowSurface.index > 0 && !rowSurface.hasCursor
+                      width: parent.width
+                      height: 1
+                      color: root.look.line
+                    }
 
                     MouseArea {
                       anchors.left: parent.left
