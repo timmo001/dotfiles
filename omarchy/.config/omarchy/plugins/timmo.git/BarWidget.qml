@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "../../components"
 
 BarWidget {
   id: root
@@ -31,8 +32,11 @@ BarWidget {
   // surface when they have local changes, need a pull, need you or have CI or security problems.
   readonly property string activePath: git && git.herdrContext && git.herdrContext.repository
     ? git.herdrContext.repository.path : ""
+  // The theme's colors for each count: changes and branch movement as running,
+  // what needs you as ok, alerts as warning, the rest muted
+  readonly property StatusColors status: StatusColors {}
   readonly property var displaySegments: {
-    var idle = [{ text: "\uF418", color: "#9b9b9b" }]
+    var idle = [{ text: "\uF418", color: status.muted }]
     if (!git) return idle
     var segments = []
     function add(text, count, color) { if (count > 0) segments.push({ text: text + count, color: color }) }
@@ -42,32 +46,32 @@ BarWidget {
     var changedIcon = "\uF440"
 
     if (activePath === "")
-      return changedElsewhere > 0 ? [{ text: changedIcon + elsewhereText, color: "#56b6c2" }] : idle
+      return changedElsewhere > 0 ? [{ text: changedIcon + elsewhereText, color: status.running }] : idle
 
     var active = git.activeStatus && git.activeStatus.path === root.activePath ? git.activeStatus
       : git.repos.find(function(repo) { return repo.path === root.activePath })
     var modified = active ? active.modified : 0
     var changed = modified > 0 || changedElsewhere > 0
-    segments.push({ text: (changed ? changedIcon : "\uF418") + " " + modified + elsewhereText, color: changed ? "#56b6c2" : idle[0].color })
+    segments.push({ text: (changed ? changedIcon : "\uF418") + " " + modified + elsewhereText, color: changed ? status.running : idle[0].color })
     if (active) {
-      add("\u2191", active.ahead, "#c678dd")
-      add("\u2193", active.behind, "#61afef")
+      add("\u2191", active.ahead, status.running)
+      add("\u2193", active.behind, status.running)
     }
     var notificationRepo = git.notificationRepositories.find(function(entry) { return entry.path === root.activePath })
     var kinds = notificationRepo && notificationRepo.kinds ? notificationRepo.kinds : {}
-    add("\uF0F3 ", kinds["needs-you"] || 0, "#98c379")
-    add("\uF071 ", kinds.alert || 0, "#d19a66")
-    add("\uF27A ", kinds.people || 0, "#abb2bf")
-    add("\uDB81\uDEA9 ", kinds.quiet || 0, "#7f848e")
+    add("\uF0F3 ", kinds["needs-you"] || 0, status.ok)
+    add("\uF071 ", kinds.alert || 0, status.warning)
+    add("\uF27A ", kinds.people || 0, status.muted)
+    add("\uDB81\uDEA9 ", kinds.quiet || 0, status.muted)
 
     var activeSlugs = (notificationRepo && notificationRepo.slugs ? notificationRepo.slugs : [])
       .map(function(slug) { return String(slug).toLowerCase() })
     var elsewhere = git.threads.filter(function(thread) {
       return thread.unread && activeSlugs.indexOf(String(thread.repo).toLowerCase()) < 0
     })
-    add("\u2193 ", git.repos.filter(function(repo) { return repo.path !== root.activePath && repo.behind > 0 }).length, "#61afef")
-    add("\uF0F3 ", elsewhere.filter(function(thread) { return thread.kind === "needs-you" }).length, "#98c379")
-    add("\uF071 ", elsewhere.filter(function(thread) { return thread.kind === "alert" }).length, "#d19a66")
+    add("\u2193 ", git.repos.filter(function(repo) { return repo.path !== root.activePath && repo.behind > 0 }).length, status.running)
+    add("\uF0F3 ", elsewhere.filter(function(thread) { return thread.kind === "needs-you" }).length, status.ok)
+    add("\uF071 ", elsewhere.filter(function(thread) { return thread.kind === "alert" }).length, status.warning)
     return segments
   }
   readonly property string tooltipText: git

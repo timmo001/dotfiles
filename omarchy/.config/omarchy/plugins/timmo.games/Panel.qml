@@ -18,7 +18,8 @@ Item {
   property bool opened: false
   readonly property color foreground: Commons.Color.foreground
   readonly property string fontFamily: Style.font.family
-  readonly property color mutedColor: Qt.darker(foreground, 1.4)
+  readonly property PanelComponents.PanelLook look: PanelComponents.PanelLook { foreground: root.foreground }
+  readonly property color mutedColor: look.muted
   readonly property var storeOrder: ["steam", "heroic", "lutris", "app"]
   readonly property var rows: buildRows()
   readonly property var stores: storeOrder.filter(function(store) {

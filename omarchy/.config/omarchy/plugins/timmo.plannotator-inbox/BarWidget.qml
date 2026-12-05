@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../components"
 
 BarWidget {
   id: root
@@ -31,8 +32,9 @@ BarWidget {
   readonly property bool popoutSwitchClosing: panelLoader.item
     ? panelLoader.item.popoutSwitchClosing === true : false
   readonly property real openPanelIndicatorWidth: button.labelWidth
-  readonly property color warningColor: "#e5c07b"
-  readonly property color mutedColor: "#9b9b9b"
+  readonly property StatusColors status: StatusColors {}
+  readonly property color warningColor: status.warning
+  readonly property color mutedColor: status.muted
   readonly property bool ready: !!monitor && monitor.loaded
   readonly property bool hideWhenQuiet: setting("hideWhenQuiet", false)
   property bool quiet: false

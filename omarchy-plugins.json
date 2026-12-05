@@ -68,10 +68,10 @@
         "herdrLaunch": true,
         "onClickRight": "dot updates refresh",
         "classColors": {
-          "updates-current": "#9b9b9b",
-          "updates-unknown": "#9b9b9b",
-          "updates": "#e5c07b",
-          "updates-missing": "#e06c75"
+          "updates-current": "muted",
+          "updates-unknown": "muted",
+          "updates": "warning",
+          "updates-missing": "failed"
         }
       },
       "hosts": {

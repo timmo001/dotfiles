@@ -15,11 +15,14 @@ Panel {
   readonly property var barIdentity: hostWidget || root
   readonly property color contentForeground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color successColor: "#98c379"
-  readonly property color warningColor: "#e5c07b"
-  readonly property color hunkColor: "#56b6c2"
+  // Added, changed, failed and hunk lines in the theme's status colors
+  readonly property StatusColors status: StatusColors {}
+  readonly property color successColor: status.ok
+  readonly property color warningColor: status.warning
+  readonly property color hunkColor: status.running
   readonly property color urgentColor: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dimColor: Qt.darker(contentForeground, 1.4)
+  readonly property PanelLook look: PanelLook { foreground: root.contentForeground }
+  readonly property color dimColor: look.muted
   property string view: "overview"
   property var selectedRepo: null
   property string selectedRepoView: "changed"

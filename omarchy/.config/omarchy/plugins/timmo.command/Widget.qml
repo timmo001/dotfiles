@@ -17,7 +17,8 @@
 //   herdrLaunch    Forward click modifiers to a dot herdr repo open command
 //   onClickRight   Command run on right click
 //   onMiddleClick  Command run on middle click
-//   classColors    Map of class name -> colour string
+//   classColors    Map of class name -> colour string, or a status from
+//                  StatusColors: ok, running, warning, failed or muted
 //   hideClasses    Array of class names that hide the widget
 //   refreshTarget  Optional IPC target id exposing a refresh() method
 //   loadingText    Placeholder shown while (re)loading (e.g. "\uf418 ..")
@@ -36,6 +37,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../components"
 
 BarWidget {
   id: root
@@ -183,8 +185,13 @@ BarWidget {
     root.outClass = ""
   }
 
+  // The theme's status colors, for classColors that name one
+  readonly property StatusColors status: StatusColors {}
+
   function colorForClass(cls) {
-    if (cls && root.classColors && root.classColors[cls]) return root.classColors[cls]
+    var value = cls && root.classColors ? root.classColors[cls] : ""
+    if (value && ["ok", "running", "warning", "failed", "muted"].indexOf(value) >= 0) return root.status[value]
+    if (value) return value
     return root.bar ? root.bar.barForeground : Commons.Color.foreground
   }
 

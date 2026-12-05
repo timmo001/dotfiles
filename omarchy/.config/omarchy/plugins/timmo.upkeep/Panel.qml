@@ -18,8 +18,10 @@ Panel {
   readonly property color contentForeground: bar ? bar.foreground : Commons.Color.foreground
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color urgentColor: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color warningColor: "#e5c07b"
-  readonly property color mutedColor: Qt.darker(contentForeground, 1.4)
+  readonly property PanelComponents.StatusColors status: PanelComponents.StatusColors {}
+  readonly property PanelComponents.PanelLook look: PanelComponents.PanelLook { foreground: root.contentForeground }
+  readonly property color warningColor: status.warning
+  readonly property color mutedColor: look.muted
   readonly property real now: service ? service.currentTime : Date.now()
   readonly property var sectionOrder: ["needs", "skill-change"]
   readonly property var panelRows: buildPanelRows()
