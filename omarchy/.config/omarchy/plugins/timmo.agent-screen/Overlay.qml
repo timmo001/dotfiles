@@ -299,17 +299,25 @@ Item {
     }
   }
 
-  // Play or pause, mute and volume while something plays, and the previous
-  // and next window when there's more than one
+  // Mute and volume, then previous and next either side of play or pause:
+  // tracks when the player has a playlist, windows when there's more than
+  // one. The player playing the window in front shows whether it's playing
+  // or muted and is controlled directly; without one, the dot commands send
+  // a web page its own keys.
   component PlayerPill: Item {
     id: player
 
     property real button: Style.space(26)
     property bool shown: true
-    readonly property bool playing: root.service ? root.service.mediaPlayer : false
+    readonly property bool busy: root.service ? root.service.mediaBusy : false
+    readonly property bool volumes: root.service ? root.service.mediaPlayer : false
     readonly property bool several: root.service ? root.service.mediaWindows.length > 1 : false
+    readonly property var mpris: root.service ? root.service.frontPlayer : null
+    readonly property bool isPlaying: player.mpris !== null && player.mpris.isPlaying
+    // Muting a player sets its volume to 0; a web page's mute can't be seen
+    readonly property bool muted: player.mpris !== null && player.mpris.volumeSupported && player.mpris.volume === 0
 
-    visible: player.shown && (player.playing || player.several)
+    visible: player.shown && player.busy
     width: playerRow.implicitWidth + Style.space(8)
     height: player.button + Style.space(8)
 
@@ -322,45 +330,61 @@ Item {
 
       ControlButton {
         size: player.button
-        icon: String.fromCodePoint(0xf04ae)
-        tooltip: "Previous window"
-        shown: player.several
-        onClicked: root.service.run(["overlay", "previous"])
-      }
-      ControlButton {
-        size: player.button
-        icon: String.fromCodePoint(0xf075f)
-        tooltip: "Mute or unmute"
-        shown: player.playing
+        icon: String.fromCodePoint(player.muted ? 0xf075f : 0xf057e)
+        tooltip: player.muted ? "Unmute" : "Mute"
+        active: player.muted
         onClicked: root.service.run(["overlay", "mute"])
       }
       ControlButton {
         size: player.button
         icon: String.fromCodePoint(0xf075e)
         tooltip: "Quieter"
-        shown: player.playing
+        shown: player.volumes
         onClicked: root.service.run(["overlay", "volume", "down"])
       }
       ControlButton {
         size: player.button
-        icon: String.fromCodePoint(0xf040e)
-        tooltip: "Play or pause"
-        shown: player.playing
-        onClicked: root.service.run(["overlay", "play-pause"])
+        icon: String.fromCodePoint(0xf004d)
+        tooltip: "Previous window"
+        shown: player.several
+        onClicked: root.service.run(["overlay", "previous"])
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf04ae)
+        tooltip: "Previous track"
+        shown: player.mpris !== null && player.mpris.canGoPrevious
+        onClicked: player.mpris.previous()
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(player.mpris === null ? 0xf040e : player.isPlaying ? 0xf03e4 : 0xf040a)
+        tooltip: player.mpris === null ? "Play or pause" : player.isPlaying ? "Pause" : "Play"
+        onClicked: {
+          if (player.mpris !== null && player.mpris.canTogglePlaying) player.mpris.togglePlaying()
+          else root.service.run(["overlay", "play-pause"])
+        }
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf04ad)
+        tooltip: "Next track"
+        shown: player.mpris !== null && player.mpris.canGoNext
+        onClicked: player.mpris.next()
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf0054)
+        tooltip: "Next window"
+        shown: player.several
+        onClicked: root.service.run(["overlay", "next"])
       }
       ControlButton {
         size: player.button
         icon: String.fromCodePoint(0xf075d)
         tooltip: "Louder"
-        shown: player.playing
+        shown: player.volumes
         onClicked: root.service.run(["overlay", "volume", "up"])
-      }
-      ControlButton {
-        size: player.button
-        icon: String.fromCodePoint(0xf04ad)
-        tooltip: "Next window"
-        shown: player.several
-        onClicked: root.service.run(["overlay", "next"])
       }
     }
   }
@@ -451,32 +475,36 @@ Item {
 
     HoverHandler { id: hover }
 
-    // Toward the middle of the monitor, away from its edge
+    // The ring of arrows toward the middle of the monitor, away from its
+    // edge, and the rest on the other side; full screen has no ring, so
+    // the rest sit on the right
     readonly property string place: root.service ? root.service.placeOf("media") : ""
-    readonly property bool controlsLeft: media.corner && media.place.indexOf("right") !== -1
+    readonly property bool controlsLeft: !media.corner || media.place.indexOf("right") !== -1
     // The controls grow and shrink with the view, within reach either way
     readonly property real button: Math.max(Style.space(16), Math.min(Style.space(28), media.height / 7.5))
     readonly property real inset: Style.space(6)
     // Clear of the label along the bottom, when it shows
     readonly property real labelRoom: root.service && root.service.labelShown("media") ? Style.font.body + Style.space(14) : media.inset
 
+    // How it shows, along the bottom, across from the ring of arrows
     ActionPill {
       anchors {
-        top: parent.top
-        right: media.controlsLeft ? undefined : parent.right
-        left: media.controlsLeft ? parent.left : undefined
+        bottom: parent.bottom
+        left: media.controlsLeft ? undefined : parent.left
+        right: media.controlsLeft ? parent.right : undefined
         margins: media.inset
+        bottomMargin: media.labelRoom
       }
       corner: media.corner
       button: media.button
       visible: media.showControls
     }
 
+    // What's playing, in the middle of the top
     PlayerPill {
       anchors {
         top: parent.top
-        left: media.controlsLeft ? undefined : parent.left
-        right: media.controlsLeft ? parent.right : undefined
+        horizontalCenter: parent.horizontalCenter
         margins: media.inset
       }
       button: media.button
@@ -522,18 +550,25 @@ Item {
         onUp: root.service.run(["overlay", "size", "larger"])
         onDown: root.service.run(["overlay", "size", "smaller"])
       }
+    }
 
-      // Solid circle for more solid, hollow for more see-through
-      StepPill {
-        anchors.bottom: parent.bottom
-        button: media.button
-        upIcon: "●"
-        downIcon: "○"
-        upTooltip: "More solid"
-        downTooltip: "More see-through"
-        onUp: root.service.run(["overlay", "opacity", "more"])
-        onDown: root.service.run(["overlay", "opacity", "less"])
+    // How see-through the corner view is, in the top corner on the ring's
+    // side: solid circle for more solid, hollow for more see-through
+    StepPill {
+      anchors {
+        top: parent.top
+        left: media.controlsLeft ? parent.left : undefined
+        right: media.controlsLeft ? undefined : parent.right
+        margins: media.inset
       }
+      visible: media.showControls && media.corner
+      button: media.button
+      upIcon: "●"
+      downIcon: "○"
+      upTooltip: "More solid"
+      downTooltip: "More see-through"
+      onUp: root.service.run(["overlay", "opacity", "more"])
+      onDown: root.service.run(["overlay", "opacity", "less"])
     }
   }
 

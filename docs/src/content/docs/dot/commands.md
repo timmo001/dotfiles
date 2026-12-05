@@ -3672,7 +3672,7 @@ Play or pause what's in front on the media screen
 dot overlay play-pause [flags]
 ```
 
-Controls the MPRIS player of the window in front, or else the newest other player on the media screen, through playerctl, so it works for mpv (with mpv-mpris). A web app is left alone while its browser has windows elsewhere, since they share one player. The play button on the media screen's view runs it.
+A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front gets Space, as Twitch and YouTube take it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. The play button on the media screen's view runs it.
 
 **Options**
 
@@ -3720,7 +3720,7 @@ Mute or unmute what's in front on the media screen
 dot overlay mute [flags]
 ```
 
-The players have no mute of their own, so muting sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.
+A web page in front gets M, as Twitch and YouTube take it, through a moment's focus that then goes back. Players have no mute of their own, so muting one sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.
 
 **Options**
 

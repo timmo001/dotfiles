@@ -100,6 +100,10 @@ const isOverlayView = (value: string): value is OverlayView =>
 const openedFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay.json");
 
+/** The address of the window filling the media screen, for the shell. */
+const frontFile = () =>
+  join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-front");
+
 /** Who opened what, leaving out windows that are gone. */
 const readOpened = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -554,6 +558,12 @@ const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
   );
 
   yield* applyAspect(yield* aspectFor(address));
+
+  // The shell can't tell which window fills the media screen, since the app
+  // isn't told it's full screen, so its controls read it from here
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* fs.writeFileString(frontFile(), address).pipe(Effect.ignore);
 });
 
 /** Turn the media screen on, empty, and show it in its corner. */
@@ -1149,27 +1159,12 @@ export const overlayApp = Effect.fn("Overlay.app")(function* (
  * that owns them on the session bus, since mpv's player name doesn't carry
  * its pid.
  */
-const frontPlayer = Effect.gen(function* () {
+/**
+ * Every MPRIS player, by the process that owns it on the session bus, since
+ * mpv's player name doesn't carry its pid.
+ */
+const playerOwners = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
-  const all = yield* clients;
-  const on = Option.getOrElse(yield* mediaWindows, () => []);
-
-  if (on.length === 0) return yield* fail("Nothing is on the media screen.");
-
-  const front = on.find((window) => window.fullscreen > 0);
-
-  // A web app shares its browser's player with every other browser window,
-  // so it'd play or pause whatever else that browser has going
-  const own = (window: Client) =>
-    !all.some(
-      (client) =>
-        client.pid === window.pid && client.workspace.name !== "overlay",
-    );
-
-  const candidates = [
-    ...(front ? [front] : []),
-    ...on.filter((window) => window !== front).toReversed(),
-  ].filter(own);
 
   const players = (yield* executor
     .run("playerctl", ["--list-all"])
@@ -1199,6 +1194,69 @@ const frontPlayer = Effect.gen(function* () {
     if (pid) owners.set(pid, player);
   }
 
+  return owners;
+}).pipe(Effect.withSpan("Overlay.playerOwners"));
+
+/**
+ * The browser player playing a web page, when what it plays is that page's:
+ * a browser has one player for all its windows, following the media it
+ * last heard from, so it only counts when its artist or title is in the
+ * window's title, as a Twitch channel or a YouTube video's is.
+ */
+const pagePlayer = Effect.fn("Overlay.pagePlayer")(function* (page: Client) {
+  const executor = yield* CommandExecutor;
+  const player = (yield* playerOwners).get(page.pid);
+
+  if (!player) return Option.none<string>();
+
+  const playing = (yield* executor
+    .run("playerctl", [
+      "--player",
+      player,
+      "metadata",
+      "--format",
+      "{{xesam:artist}}\t{{xesam:title}}",
+    ])
+    .pipe(Effect.orElseSucceed(() => "")))
+    .trim()
+    .toLowerCase()
+    .split("\t")
+    .filter((part) => part.length > 1);
+
+  const title = page.title.toLowerCase();
+
+  return playing.some((part) => title.includes(part))
+    ? Option.some(player)
+    : Option.none<string>();
+});
+
+/**
+ * The MPRIS player to control: the front window's, or else the newest other
+ * player on the media screen.
+ */
+const frontPlayer = Effect.gen(function* () {
+  const all = yield* clients;
+  const on = Option.getOrElse(yield* mediaWindows, () => []);
+
+  if (on.length === 0) return yield* fail("Nothing is on the media screen.");
+
+  const front = on.find((window) => window.fullscreen > 0);
+
+  // A web app shares its browser's player with every other browser window,
+  // so it'd play or pause whatever else that browser has going
+  const own = (window: Client) =>
+    !all.some(
+      (client) =>
+        client.pid === window.pid && client.workspace.name !== "overlay",
+    );
+
+  const candidates = [
+    ...(front ? [front] : []),
+    ...on.filter((window) => window !== front).toReversed(),
+  ].filter(own);
+
+  const owners = yield* playerOwners;
+
   for (const window of candidates) {
     const player = owners.get(window.pid);
 
@@ -1210,10 +1268,85 @@ const frontPlayer = Effect.gen(function* () {
   );
 }).pipe(Effect.withSpan("Overlay.frontPlayer"));
 
-/** Play or pause what's in front on the media screen. */
+const CursorSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+
+const decodeCursor = Schema.decodeEffect(Schema.fromJsonString(CursorSchema));
+
+/**
+ * Press a key in a window on the media screen. A browser ignores keys while
+ * it doesn't have focus, so the window has focus for a moment, then your
+ * focus and pointer go back where they were.
+ */
+const pressKey = Effect.fn("Overlay.pressKey")(function* (
+  window: Client,
+  key: string,
+) {
+  const executor = yield* CommandExecutor;
+  const focused = yield* activeWindow;
+
+  const cursor = yield* executor
+    .run("hyprctl", ["-j", "cursorpos"])
+    .pipe(Effect.flatMap(decodeCursor));
+
+  yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
+
+  // Let the window take focus before the key, and the key land before
+  // focus goes back
+  yield* Effect.sleep(Duration.millis(150));
+  yield* dispatch(
+    `hl.dsp.send_shortcut({ mods = "", key = "${key}", window = "address:${window.address}" })`,
+  ).pipe(
+    Effect.andThen(Effect.sleep(Duration.millis(150))),
+    Effect.ensuring(
+      Effect.gen(function* () {
+        if (Option.isSome(focused))
+          yield* dispatch(
+            `hl.dsp.focus({ window = "address:${focused.value}" })`,
+          );
+
+        yield* dispatch(
+          `hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`,
+        );
+      }).pipe(Effect.ignore),
+    ),
+  );
+});
+
+/**
+ * The window in front when it's a web page rather than a player: browser
+ * windows share one player, which could be playing another tab, so these
+ * get the page's own keys instead.
+ */
+const frontPage = Effect.gen(function* () {
+  const front = yield* frontWindow("control");
+  const record = (yield* readOpened)[front.address];
+
+  return record?.player === true ? Option.none<Client>() : Option.some(front);
+}).pipe(Effect.withSpan("Overlay.frontPage"));
+
+/**
+ * Play or pause what's in front on the media screen: a player through
+ * playerctl, a web page through its browser's player when that's playing
+ * the page, else with Space, as YouTube takes it.
+ */
 export const overlayPlayPause = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
-  const player = yield* frontPlayer;
+  const page = yield* frontPage;
+
+  const pagePlaying = Option.isSome(page)
+    ? yield* pagePlayer(page.value)
+    : Option.none<string>();
+
+  if (Option.isSome(page) && Option.isNone(pagePlaying)) {
+    yield* pressKey(page.value, "space");
+    yield* say(`Pressed Space in ${page.value.title}.`);
+
+    return;
+  }
+
+  const player = Option.isSome(pagePlaying)
+    ? pagePlaying.value
+    : yield* frontPlayer;
 
   yield* executor.run("playerctl", ["--player", player, "play-pause"]);
 
@@ -1256,11 +1389,20 @@ const mutedFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-muted.json");
 
 /**
- * Mute what's in front on the media screen, or unmute it. The players have
- * no mute of their own, so muting sets the volume to 0 and keeps the old
- * one to go back to.
+ * Mute what's in front on the media screen, or unmute it. A web page gets
+ * M, as Twitch and YouTube take it. The players have no mute of their own,
+ * so muting one sets the volume to 0 and keeps the old one to go back to.
  */
 export const overlayMute = Effect.gen(function* () {
+  const page = yield* frontPage;
+
+  if (Option.isSome(page)) {
+    yield* pressKey(page.value, "m");
+    yield* say(`Pressed M in ${page.value.title}.`);
+
+    return;
+  }
+
   const executor = yield* CommandExecutor;
   const fs = yield* FileSystem.FileSystem;
   const player = yield* frontPlayer;
@@ -1334,50 +1476,16 @@ export const overlayNext = stepWindow(1);
 /** Bring the previous window on the media screen to the front. */
 export const overlayPrevious = stepWindow(-1);
 
-const CursorSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
-
-const decodeCursor = Schema.decodeEffect(Schema.fromJsonString(CursorSchema));
-
 /**
  * Reload what's in front on the media screen, such as a camera page whose
- * stream froze, by sending it F5. A browser ignores keys while it doesn't
- * have focus, so the window has focus for a moment, then your focus and
- * pointer go back where they were.
+ * stream froze, by pressing F5 in it.
  */
 export const overlayReload = Effect.fn("Overlay.reload")(function* (
   address: string | undefined,
 ) {
-  const executor = yield* CommandExecutor;
   const window = yield* mediaWindow(address, "reload");
-  const focused = yield* activeWindow;
 
-  const cursor = yield* executor
-    .run("hyprctl", ["-j", "cursorpos"])
-    .pipe(Effect.flatMap(decodeCursor));
-
-  yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
-
-  // Let the browser take focus before the key, and the key land before
-  // focus goes back
-  yield* Effect.sleep(Duration.millis(150));
-  yield* dispatch(
-    `hl.dsp.send_shortcut({ mods = "", key = "F5", window = "address:${window.address}" })`,
-  ).pipe(
-    Effect.andThen(Effect.sleep(Duration.millis(150))),
-    Effect.ensuring(
-      Effect.gen(function* () {
-        if (Option.isSome(focused))
-          yield* dispatch(
-            `hl.dsp.focus({ window = "address:${focused.value}" })`,
-          );
-
-        yield* dispatch(
-          `hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`,
-        );
-      }).pipe(Effect.ignore),
-    ),
-  );
-
+  yield* pressKey(window, "F5");
   yield* say(`Reloading ${window.title}.`);
 });
 

@@ -49,6 +49,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.Mpris
 import qs.Commons
 
 Item {
@@ -157,8 +158,42 @@ Item {
     return found
   }
 
-  // Whether the play and volume buttons have something to control
+  // Whether the volume buttons have a player to control
   readonly property bool mediaPlayer: root.mediaWindows.some(function(window) { return window.player })
+
+  // The window filling the media screen, as dot overlay records it, else
+  // the newest
+  FileView {
+    id: frontFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-overlay-front"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  readonly property var frontWindow: {
+    var address = String(frontFile.text() || "").trim()
+    var windows = root.mediaWindows
+    for (var i = 0; i < windows.length; i++) if (windows[i].address === address) return windows[i]
+    return windows.length > 0 ? windows[windows.length - 1] : null
+  }
+
+  // The MPRIS player playing the window in front: one whose track title or
+  // artist is in the window's title, as mpv's and a Twitch or YouTube page's
+  // are. A browser has one player for all its tabs, following whichever
+  // played last, so this is null while it's playing another tab.
+  readonly property var frontPlayer: {
+    var window = root.frontWindow
+    if (!window) return null
+    var title = String(window.title || "").toLowerCase()
+    var players = Mpris.players ? Mpris.players.values : []
+    for (var i = 0; i < players.length; i++) {
+      var track = String(players[i].trackTitle || "").toLowerCase()
+      var artist = String(players[i].trackArtist || "").toLowerCase()
+      if ((track.length > 1 && title.indexOf(track) !== -1) || (artist.length > 1 && title.indexOf(artist) !== -1)) return players[i]
+    }
+    return null
+  }
 
   // The bar widget showing the panel, so `toggle` can reach it
   property var panelHost: null
