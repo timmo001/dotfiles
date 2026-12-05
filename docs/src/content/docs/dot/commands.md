@@ -3419,7 +3419,7 @@ Change the media screen's shape to fit what's in front, or to a ratio you give
 dot overlay aspect [flags] <aspect>
 ```
 
-Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the window in front and every view of the media screen take that shape; the corner view keeps about the same area. fit takes a screenshot of the media screen and measures the picture inside the black bars a player puts around it, snapping to a common ratio within 3%; when there are no bars it keeps the shape it has. The window keeps its shape while it's in front, the link, file or camera page it shows keeps it for next time, and default goes back to 16:9 and forgets it. Other windows come to the front at their own shape.
+Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the window in front and every view of the media screen take that shape; the corner view keeps about the same area. fit takes a screenshot of the media screen and drops the black bars a player puts around its picture, keeping the player's own controls, such as Kestrel's bar along the bottom, so the picture fills the rest edge to edge at whatever shape that takes; it measures again after each change, up to three times, since the controls don't grow with the screen. When there are no bars it keeps the shape it has. The window keeps its shape while it's in front, the link, file or camera page it shows keeps it for next time, and default goes back to 16:9 and forgets it. Other windows come to the front at their own shape.
 
 **Options**
 
@@ -3431,7 +3431,7 @@ Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the wi
 
 | Argument | Description |
 | --- | --- |
-| `<aspect>` | fit (the picture in front), default (16:9), or width:height, such as 4:3 or 9:16 |
+| `<aspect>` | fit (the picture in front, edge to edge), default (16:9), or width:height, such as 4:3 or 1824:1440 |
 
 **Examples**
 

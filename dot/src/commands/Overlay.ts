@@ -222,22 +222,6 @@ const MODE_HEIGHT = 1440;
 /** As wide as a mode gets, for the widest shapes. */
 const MODE_MAX_WIDTH = 3840;
 
-/** Shapes fit snaps to when the picture is within 3% of one. */
-const COMMON_ASPECTS = [
-  "21:9",
-  "16:9",
-  "16:10",
-  "3:2",
-  "4:3",
-  "5:4",
-  "1:1",
-  "4:5",
-  "3:4",
-  "2:3",
-  "10:16",
-  "9:16",
-];
-
 const AspectsSchema = Schema.Record(Schema.String, Schema.String);
 
 const decodeAspects = Schema.decodeEffect(Schema.fromJsonString(AspectsSchema));
@@ -289,17 +273,6 @@ const parseAspect = (value: string) => {
   const divisor = gcd(width, height);
 
   return Option.some(`${width / divisor}:${height / divisor}`);
-};
-
-/** The common shape a measured one is within 3% of, or it in lowest terms. */
-const snapAspect = (width: number, height: number) => {
-  const ratio = width / height;
-
-  const near = COMMON_ASPECTS.find(
-    (aspect) => Math.abs(aspectValue(aspect) / ratio - 1) < 0.03,
-  );
-
-  return near ?? Option.getOrElse(parseAspect(`${width}:${height}`), () => "");
 };
 
 /** The media screen's mode for a shape: 1440 high, or 3840 wide at most. */
@@ -359,11 +332,12 @@ const aspectFor = Effect.fn("Overlay.aspectFor")(function* (address: string) {
 const BAR_LEVEL = 16;
 
 /**
- * Measure the picture on the media screen inside the black bars a player
- * puts around it, from a screenshot. The bars' own extent gives the
- * picture's other side, so a player's controls along an edge don't count.
+ * The size the media screen would be without the black bars a player puts
+ * around its picture, from a screenshot: its controls, such as a bar along
+ * the bottom, stay, so the picture fills the rest edge to edge. Its own size
+ * when there are no bars.
  */
-const measurePicture = Effect.gen(function* () {
+const measureFit = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
   const fs = yield* FileSystem.FileSystem;
 
@@ -400,22 +374,32 @@ const measurePicture = Effect.gen(function* () {
     );
   };
 
-  // How far a bar runs from the top along the left edge, or along the top
-  // from the left
-  let sideRun = 0;
+  // Where a bar runs down the left edge, below any controls along the top,
+  // and along the top edge, right of any along the left
+  let sideTop = 0;
 
-  while (sideRun < height && dark(2, sideRun)) sideRun++;
+  while (sideTop < height && !dark(2, sideTop)) sideTop++;
 
-  let topRun = 0;
+  let sideEnd = sideTop;
 
-  while (topRun < width && dark(topRun, 2)) topRun++;
+  while (sideEnd < height && dark(2, sideEnd)) sideEnd++;
+
+  let topStart = 0;
+
+  while (topStart < width && !dark(topStart, 2)) topStart++;
+
+  let topEnd = topStart;
+
+  while (topEnd < width && dark(topEnd, 2)) topEnd++;
 
   const step = 8;
 
-  if (sideRun > height / 2) {
-    // Bars left and right, as tall as the picture
+  if (sideEnd - sideTop > height / 2) {
+    // Bars left and right, as tall as the picture: a column is bar when
+    // it's dark all the way down them
     const bar = (x: number) => {
-      for (let y = 0; y < sideRun; y += step) if (!dark(x, y)) return false;
+      for (let y = sideTop; y < sideEnd; y += step)
+        if (!dark(x, y)) return false;
 
       return true;
     };
@@ -428,13 +412,14 @@ const measurePicture = Effect.gen(function* () {
 
     while (right > left && bar(right)) right--;
 
-    return { width: right - left + 1, height: sideRun };
+    return { width: right - left + 1, height };
   }
 
-  if (topRun > width / 2) {
+  if (topEnd - topStart > width / 2) {
     // Bars above and below, as wide as the picture
     const bar = (y: number) => {
-      for (let x = 0; x < topRun; x += step) if (!dark(x, y)) return false;
+      for (let x = topStart; x < topEnd; x += step)
+        if (!dark(x, y)) return false;
 
       return true;
     };
@@ -447,11 +432,52 @@ const measurePicture = Effect.gen(function* () {
 
     while (bottom > top && bar(bottom)) bottom--;
 
-    return { width: topRun, height: bottom - top + 1 };
+    return { width, height: bottom - top + 1 };
   }
 
   return { width, height };
-}).pipe(Effect.withSpan("Overlay.measurePicture"));
+}).pipe(Effect.withSpan("Overlay.measureFit"));
+
+/** How many times fit reshapes and measures again, until no bars are left. */
+const FIT_ROUNDS = 3;
+
+/** How long a page gets to lay itself out again after the screen reshapes. */
+const FIT_SETTLE = Duration.millis(1200);
+
+/**
+ * Reshape the media screen until the picture in front fills it, and return
+ * the shape. A player's controls stay the same size as the screen grows or
+ * shrinks around them, so one measurement can be a little off; each round
+ * measures again at the new shape.
+ */
+const fitAspect = Effect.gen(function* () {
+  let aspect = "";
+
+  for (let round = 0; round < FIT_ROUNDS; round++) {
+    const output = yield* findOutput(MEDIA);
+
+    if (Option.isNone(output)) return yield* fail("The media screen is off.");
+
+    const fitted = yield* measureFit;
+
+    // Within a few pixels is as close as a mode can get
+    const close =
+      Math.abs(fitted.width - output.value.width) <= 8 &&
+      Math.abs(fitted.height - output.value.height) <= 8;
+
+    aspect = Option.getOrElse(
+      parseAspect(`${fitted.width}:${fitted.height}`),
+      () => "",
+    );
+
+    if (close || aspect === "") break;
+
+    yield* applyAspect(aspect);
+    yield* Effect.sleep(FIT_SETTLE);
+  }
+
+  return aspect;
+}).pipe(Effect.withSpan("Overlay.fitAspect"));
 
 /**
  * Make a window fill the media screen, without the bar or gaps by default,
@@ -667,11 +693,8 @@ export const overlayAspect = Effect.fn("Overlay.aspect")(function* (
 
   let aspect: string;
 
-  if (requested === "fit") {
-    const picture = yield* measurePicture;
-
-    aspect = snapAspect(picture.width, picture.height);
-  } else if (requested === "default") aspect = DEFAULT_ASPECT;
+  if (requested === "fit") aspect = yield* fitAspect;
+  else if (requested === "default") aspect = DEFAULT_ASPECT;
   else {
     const parsed = parseAspect(requested);
 
