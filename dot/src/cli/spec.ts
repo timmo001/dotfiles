@@ -3535,7 +3535,7 @@ const agentScreenCommand = describe(
           {
             size: Argument.String("size").pipe(
               Argument.withDescription(
-                "smaller, larger, or a percentage of the monitor's width from 10 to 50, such as 25",
+                "smaller, larger, or a percentage of the monitor's width from 5 to 100, such as 25",
               ),
             ),
           },
@@ -3545,7 +3545,7 @@ const agentScreenCommand = describe(
         ["dot agent screen size smaller", "dot agent screen size 25"],
         {
           description:
-            "Each view is that share of the monitor's width, 30% at first; smaller and larger step it by 4. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.",
+            "Each view is that share of the monitor's width, 30% at first; smaller and larger step through round sizes, every 5% up to 50% and every 10% after, from a size between them to the nearest. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.",
         },
       ),
       describe(
@@ -3583,7 +3583,7 @@ const agentScreenCommand = describe(
         ["dot agent screen padding more", "dot agent screen padding 48"],
         {
           description:
-            "Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
+            "Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
         },
       ),
       describe(
@@ -3745,7 +3745,7 @@ const overlayCommand = describe(
           {
             size: Argument.String("size").pipe(
               Argument.withDescription(
-                "smaller, larger, or a percentage of the monitor's width from 10 to 50, such as 25",
+                "smaller, larger, or a percentage of the monitor's width from 5 to 100, such as 25",
               ),
             ),
           },
@@ -3755,7 +3755,7 @@ const overlayCommand = describe(
         ["dot overlay size larger", "dot overlay size 25"],
         {
           description:
-            "The view is that share of the monitor's width, 22% at first; smaller and larger step it by 4, as its + and − do. The shell keeps the size across restarts.",
+            "The view is that share of the monitor's width, 25% at first; smaller and larger step through round sizes, every 5% up to 50% and every 10% after, from a size between them to the nearest, as its + and − do. The shell keeps the size across restarts.",
         },
       ),
       describe(
@@ -3793,7 +3793,7 @@ const overlayCommand = describe(
         ["dot overlay padding less", "dot overlay padding 0"],
         {
           description:
-            "Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
+            "Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
         },
       ),
       describe(

@@ -2890,7 +2890,7 @@ Make the agent screens' corner views bigger or smaller
 dot agent screen size [flags] <size>
 ```
 
-Each view is that share of the monitor's width, 30% at first; smaller and larger step it by 4. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.
+Each view is that share of the monitor's width, 30% at first; smaller and larger step through round sizes, every 5% up to 50% and every 10% after, from a size between them to the nearest. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.
 
 **Options**
 
@@ -2902,7 +2902,7 @@ Each view is that share of the monitor's width, 30% at first; smaller and larger
 
 | Argument | Description |
 | --- | --- |
-| `<size>` | smaller, larger, or a percentage of the monitor's width from 10 to 50, such as 25 |
+| `<size>` | smaller, larger, or a percentage of the monitor's width from 5 to 100, such as 25 |
 
 **Examples**
 
@@ -2948,7 +2948,7 @@ Move the agent screens' corner views further from or nearer the monitor's edges
 dot agent screen padding [flags] <padding>
 ```
 
-Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
+Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
 
 **Options**
 
@@ -3274,7 +3274,7 @@ Make the media screen's corner view bigger or smaller
 dot overlay size [flags] <size>
 ```
 
-The view is that share of the monitor's width, 22% at first; smaller and larger step it by 4, as its + and − do. The shell keeps the size across restarts.
+The view is that share of the monitor's width, 25% at first; smaller and larger step through round sizes, every 5% up to 50% and every 10% after, from a size between them to the nearest, as its + and − do. The shell keeps the size across restarts.
 
 **Options**
 
@@ -3286,7 +3286,7 @@ The view is that share of the monitor's width, 22% at first; smaller and larger 
 
 | Argument | Description |
 | --- | --- |
-| `<size>` | smaller, larger, or a percentage of the monitor's width from 10 to 50, such as 25 |
+| `<size>` | smaller, larger, or a percentage of the monitor's width from 5 to 100, such as 25 |
 
 **Examples**
 
@@ -3332,7 +3332,7 @@ Move the media screen's corner view further from or nearer the monitor's edges
 dot overlay padding [flags] <padding>
 ```
 
-Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
+Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step through 0, 4, 6 and 8, then by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
 
 **Options**
 

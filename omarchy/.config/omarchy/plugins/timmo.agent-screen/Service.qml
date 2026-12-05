@@ -363,11 +363,24 @@ Item {
     return desk && desk.session ? name + " · " + desk.session : name
   }
 
-  // How wide each kind's corner view is, in percent of the monitor's width
-  readonly property var defaultSizes: ({ agent: 30, media: 22 })
-  readonly property int minSize: 10
-  readonly property int maxSize: 50
-  readonly property int sizeStep: 4
+  // The stop after a value, up or down, in a list sorted low to high. A
+  // value between stops goes to the nearest one that way, so an old value
+  // lands back on the list.
+  function nextStop(stops, current, up) {
+    if (up) {
+      for (var i = 0; i < stops.length; i++) if (stops[i] > current) return stops[i]
+      return stops[stops.length - 1]
+    }
+    for (var j = stops.length - 1; j >= 0; j--) if (stops[j] < current) return stops[j]
+    return stops[0]
+  }
+
+  // How wide each kind's corner view is, in percent of the monitor's width,
+  // stepping through round sizes: every 5 to 50, then every 10
+  readonly property var defaultSizes: ({ agent: 30, media: 25 })
+  readonly property var sizeStops: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100]
+  readonly property int minSize: root.sizeStops[0]
+  readonly property int maxSize: root.sizeStops[root.sizeStops.length - 1]
   property var sizes: root.defaultSizes
 
   function sizeOf(kind) {
@@ -404,7 +417,13 @@ Item {
   readonly property var defaultPaddings: ({ agent: 24, media: 24 })
   readonly property int minPadding: 0
   readonly property int maxPadding: 200
-  readonly property int paddingStep: 8
+  // Less and more step through 0, 4 and 6 for a view that sits nearly
+  // flush, then every 8 up to the most
+  readonly property var paddingStops: {
+    var stops = [0, 4, 6]
+    for (var value = 8; value <= root.maxPadding; value += 8) stops.push(value)
+    return stops
+  }
   property var paddings: root.defaultPaddings
 
   function paddingOf(kind) {
@@ -538,8 +557,8 @@ Item {
     var text = String(value || "").replace(/%$/, "")
     var current = root.sizes[kind] || root.defaultSizes[kind]
     var next
-    if (text === "smaller") next = current - root.sizeStep
-    else if (text === "larger") next = current + root.sizeStep
+    if (text === "smaller") next = root.nextStop(root.sizeStops, current, false)
+    else if (text === "larger") next = root.nextStop(root.sizeStops, current, true)
     else if (/^\d+$/.test(text)) next = parseInt(text, 10)
     else return "unknown size: " + value
     next = Math.max(root.minSize, Math.min(root.maxSize, next))
@@ -577,8 +596,8 @@ Item {
     var text = String(value || "").replace(/px$/, "")
     var current = root.paddingOf(kind)
     var next
-    if (text === "less") next = current - root.paddingStep
-    else if (text === "more") next = current + root.paddingStep
+    if (text === "less") next = root.nextStop(root.paddingStops, current, false)
+    else if (text === "more") next = root.nextStop(root.paddingStops, current, true)
     else if (/^\d+$/.test(text)) next = parseInt(text, 10)
     else return "unknown padding: " + value
     next = Math.max(root.minPadding, Math.min(root.maxPadding, next))
