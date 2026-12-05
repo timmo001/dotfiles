@@ -18,10 +18,8 @@ Item {
   property string icon: ""
   property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
-  // The "Look" folds, closed until opened: they hold what rarely changes
-  property bool mediaLookOpen: false
-  property bool agentLookOpen: false
-  property bool keysOpen: false
+  // The "Keys" fold, open until folded away
+  property bool keysOpen: true
   // The control whose command is still on its way, until the service shows
   // the change or a few seconds pass
   property string pendingKey: ""
@@ -145,12 +143,6 @@ Item {
     return kind === "media" ? ["overlay"] : ["agent", "screen"]
   }
 
-  function lookSummary(kind) {
-    var border = borderOf(kind)
-    return ["Opacity " + opacityOf(kind) + "%", "padding " + paddingOf(kind) + "px",
-      border === 0 ? "no border" : "border " + border + "px", labelShown(kind) ? "label on" : "label off"].join(" · ")
-  }
-
   function heroMeta() {
     var parts = []
     parts.push(mediaOn ? "Media screen " + (mediaView === "hidden" ? "hidden" : viewLabel(mediaViews, mediaView)) : "Media screen off")
@@ -212,14 +204,11 @@ Item {
       add("media:show", { adjustable: true })
       add("media:place", { adjustable: true })
       add("media:size", { adjustable: true })
-      add("media:look")
-      if (mediaLookOpen) {
-        add("media:opacity", { adjustable: true })
-        add("media:padding", { adjustable: true })
-        add("media:border", { adjustable: true })
-        if (mediaWindows.length > 0) add("media:aspect", { adjustable: true })
-        add("media:label", { adjustable: true })
-      }
+      add("media:opacity", { adjustable: true })
+      add("media:padding", { adjustable: true })
+      add("media:border", { adjustable: true })
+      if (mediaWindows.length > 0) add("media:aspect", { adjustable: true })
+      add("media:label", { adjustable: true })
       add("media:take")
       add("media:off")
     }
@@ -228,13 +217,10 @@ Item {
     if (agentsOn) add("agent:view", { adjustable: true })
     add("agent:place", { adjustable: true })
     add("agent:size", { adjustable: true })
-    add("agent:look")
-    if (agentLookOpen) {
-      add("agent:opacity", { adjustable: true })
-      add("agent:padding", { adjustable: true })
-      add("agent:border", { adjustable: true })
-      add("agent:label", { adjustable: true })
-    }
+    add("agent:opacity", { adjustable: true })
+    add("agent:padding", { adjustable: true })
+    add("agent:border", { adjustable: true })
+    add("agent:label", { adjustable: true })
 
     if (keys.length > 0) add("keys")
     return result
@@ -252,12 +238,10 @@ Item {
     else if (key === "media:playback") run(key, ["overlay", "play-pause"])
     else if (key === "media:next") run(key, ["overlay", "next"])
     else if (key === "media:show") run(key, ["overlay", "view", mediaView === "hidden" ? "corner" : "hidden"])
-    else if (key === "media:look") mediaLookOpen = !mediaLookOpen
     else if (key === "media:label") run(key, ["overlay", "label", labelShown("media") ? "off" : "on"])
     else if (key === "media:take") root.takeRequested("OVERLAY")
     else if (key === "media:off") run(key, ["overlay", "close"])
     else if (key.indexOf("agent:screen:") === 0) root.takeRequested(entry.screen)
-    else if (key === "agent:look") agentLookOpen = !agentLookOpen
     else if (key === "agent:label") run(key, ["agent", "screen", "label", labelShown("agent") ? "off" : "on"])
     else if (key === "keys") keysOpen = !keysOpen
   }
@@ -532,27 +516,13 @@ Item {
             }
           }
 
-          SectionHeading {
-            visible: root.mediaOn
-            title: "Look"
-            detail: root.mediaLookOpen ? "" : root.lookSummary("media")
-            collapsible: true
-            expanded: root.mediaLookOpen
-            toggleHasCursor: root.hasCursor("media:look")
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            look: root.look
-            onToggleHovered: function(globalPoint) { filterController.hoverKey("media:look", globalPoint) }
-            onToggleRequested: root.mediaLookOpen = !root.mediaLookOpen
-          }
-
           ScreenLook {
-            visible: root.mediaOn && root.mediaLookOpen
+            visible: root.mediaOn
             kind: "media"
           }
 
           SettingRow {
-            visible: root.mediaOn && root.mediaLookOpen && root.mediaWindows.length > 0
+            visible: root.mediaOn && root.mediaWindows.length > 0
             controller: filterController
             entryKey: "media:aspect"
             label: "Aspect"
@@ -587,7 +557,7 @@ Item {
           }
 
           LabelRow {
-            visible: root.mediaOn && root.mediaLookOpen
+            visible: root.mediaOn
             kind: "media"
           }
 
@@ -754,26 +724,11 @@ Item {
             }
           }
 
-          SectionHeading {
-            title: "Look"
-            detail: root.agentLookOpen ? "" : root.lookSummary("agent")
-            collapsible: true
-            expanded: root.agentLookOpen
-            toggleHasCursor: root.hasCursor("agent:look")
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            look: root.look
-            onToggleHovered: function(globalPoint) { filterController.hoverKey("agent:look", globalPoint) }
-            onToggleRequested: root.agentLookOpen = !root.agentLookOpen
-          }
-
           ScreenLook {
-            visible: root.agentLookOpen
             kind: "agent"
           }
 
           LabelRow {
-            visible: root.agentLookOpen
             kind: "agent"
           }
         }
@@ -814,7 +769,10 @@ Item {
   component ScreenLook: Column {
     id: screenLook
     property string kind: ""
+    // Set by the PanelCard and handed to the rows, so they line up with the card's own
+    property real indent: 0
     width: parent ? parent.width : 0
+    spacing: Style.space(3)
 
     Repeater {
       model: [
@@ -830,6 +788,7 @@ Item {
           : (modelData.setting === "padding" ? root.paddingOf(screenLook.kind) : root.borderOf(screenLook.kind))
         controller: filterController
         entryKey: screenLook.kind + ":" + modelData.setting
+        indent: screenLook.indent
         label: modelData.label
         foreground: root.foreground
         fontFamily: root.fontFamily
