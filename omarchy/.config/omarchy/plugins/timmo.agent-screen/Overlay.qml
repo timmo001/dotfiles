@@ -379,9 +379,9 @@ Item {
     }
   }
 
-  // The windows on it: the previous and next one when there's more than
-  // one, then for the one in front, fit the screen to it, reload it, send
-  // it to your desktop or close just it, in a column
+  // The windows on it, in a column: close the one in front, the previous
+  // and next one when there's more than one, then fit the screen to the one
+  // in front, reload it or send it to your desktop
   component WindowPill: Item {
     id: windowActions
 
@@ -397,6 +397,13 @@ Item {
       id: windowColumn
       anchors.centerIn: parent
       spacing: Style.space(2)
+
+      ControlButton {
+        size: windowActions.button
+        icon: "󰅙"
+        tooltip: "Close this window"
+        onClicked: root.service.run(["overlay", "close", "front"])
+      }
 
       ControlButton {
         size: windowActions.button
@@ -430,12 +437,6 @@ Item {
         icon: "󰍹"
         tooltip: "Send to your desktop"
         onClicked: root.service.run(["overlay", "send"])
-      }
-      ControlButton {
-        size: windowActions.button
-        icon: "󰅙"
-        tooltip: "Close this window"
-        onClicked: root.service.run(["overlay", "close", "front"])
       }
     }
   }
