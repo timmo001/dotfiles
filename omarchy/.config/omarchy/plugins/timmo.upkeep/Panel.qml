@@ -22,6 +22,8 @@ Panel {
   readonly property PanelComponents.PanelLook look: PanelComponents.PanelLook { foreground: root.contentForeground }
   readonly property color warningColor: status.warning
   readonly property color mutedColor: look.muted
+  // Font Awesome's wrench, as the bar shows it
+  readonly property string wrenchIcon: String.fromCodePoint(0xf0ad)
   readonly property real now: service ? service.currentTime : Date.now()
   readonly property var sectionOrder: ["needs", "skill-change"]
   readonly property var panelRows: buildPanelRows()
@@ -108,7 +110,7 @@ Panel {
 
   function heroDetail() {
     if (!service || !service.loaded || service.errorText !== "") return ""
-    return (service.workers.length === 0 ? "No worker live" : "Workers: " + service.workers.join(", ")).toUpperCase()
+    return service.workers.length === 0 ? "No worker live" : service.workers.join(", ")
   }
 
   function activateEntry(entry) {
@@ -198,34 +200,37 @@ Panel {
           spacing: Style.space(12)
 
           PanelComponents.PanelHeader {
-            title: "Upkeep"
+            title: filterController.filterText !== "" ? "“" + filterController.filterText + "”" : "Upkeep"
             meta: root.heroMeta()
             detail: root.heroDetail()
+            detailTone: root.service && root.service.workers.length === 0 ? root.warningColor : root.contentForeground
+            detailTinted: !!root.service && root.service.workers.length === 0
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
+            look: root.look
             iconComponent: Component {
               Text {
-                text: "\uf0ad"
+                text: root.wrenchIcon
                 color: root.hostWidget ? root.hostWidget.displayColor : root.contentForeground
                 font.family: root.contentFontFamily
-                font.pixelSize: Style.font.display
+                font.pixelSize: Style.font.title
               }
             }
           }
 
+          // Each kind of item on a card of its own
           Repeater {
             id: sectionRepeater
             model: root.itemSections
 
-            Column {
+            PanelComponents.PanelCard {
               id: itemSection
               required property string modelData
               required property int index
               readonly property var entries: filterController.filteredModel.filter(function(row) {
                 return row.section === itemSection.modelData && row.kind === "item"
               })
-              width: contentColumn.width
-              spacing: Style.space(12)
+              look: root.look
 
               function itemForKey(key) {
                 for (var i = 0; i < entries.length; i++)
@@ -235,227 +240,84 @@ Panel {
 
               // Refresh sits on whichever section is shown first.
               PanelComponents.SectionHeading {
-                title: root.sectionTitle(itemSection.modelData) + " · " + itemSection.entries.length
+                title: root.sectionTitle(itemSection.modelData)
+                detail: String(itemSection.entries.length)
                 icon: root.sectionIcon(itemSection.modelData)
                 foreground: root.contentForeground
                 fontFamily: root.contentFontFamily
+                look: root.look
                 refreshable: itemSection.index === 0
                 refreshing: root.service ? root.service.refreshing : false
                 onRefreshRequested: if (root.service) root.service.refresh()
               }
 
-              Column {
-                width: parent.width
-                spacing: Style.space(2)
+              Repeater {
+                id: rowRepeater
+                model: itemSection.entries
 
-                Repeater {
-                  id: rowRepeater
-                  model: itemSection.entries
-
-                  CursorSurface {
-                    radius: root.look.rowRadius
-                    id: rowSurface
-                    required property var modelData
-                    readonly property var item: modelData.value
-                    width: contentColumn.width
-                    implicitHeight: rowColumn.implicitHeight + Style.space(12)
-                    hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                    foreground: root.contentForeground
-                    accent: root.warningColor
-
-                    MouseArea {
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onEntered: filterController.cursorIndex = filterController.indexForKey(rowSurface.modelData.key)
-                      onClicked: root.activateEntry(rowSurface.modelData)
-                    }
-
-                    Item {
-                      id: rowColumn
-                      anchors.left: parent.left
-                      anchors.right: parent.right
-                      anchors.verticalCenter: parent.verticalCenter
-                      anchors.leftMargin: Style.space(8)
-                      anchors.rightMargin: Style.space(8)
-                      implicitHeight: textColumn.implicitHeight
-
-                      Text {
-                        id: icon
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Style.space(22)
-                        text: root.itemIcon(rowSurface.item)
-                        color: root.warningColor
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.icon
-                        horizontalAlignment: Text.AlignHCenter
-                      }
-
-                      Column {
-                        id: textColumn
-                        anchors.left: icon.right
-                        anchors.leftMargin: Style.space(10)
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Style.space(2)
-
-                        Text {
-                          width: parent.width
-                          text: rowSurface.modelData.primaryText
-                          textFormat: Text.PlainText
-                          color: root.contentForeground
-                          font.family: root.contentFontFamily
-                          font.pixelSize: Style.font.body
-                          wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                        }
-
-                        Text {
-                          width: parent.width
-                          text: root.metaText(rowSurface.item)
-                          textFormat: Text.PlainText
-                          color: root.mutedColor
-                          font.family: root.contentFontFamily
-                          font.pixelSize: Style.font.caption
-                          elide: Text.ElideRight
-                        }
-                      }
-                    }
-                  }
+                PanelComponents.PanelRow {
+                  required property var modelData
+                  required property int index
+                  controller: filterController
+                  entryKey: modelData.key
+                  showDivider: index > 0
+                  icon: root.itemIcon(modelData.value)
+                  iconColor: root.warningColor
+                  primaryText: modelData.primaryText
+                  secondaryText: root.metaText(modelData.value)
+                  foreground: root.contentForeground
+                  fontFamily: root.contentFontFamily
+                  look: root.look
+                  onActivated: root.activateEntry(modelData)
                 }
               }
             }
           }
 
-          Text {
+          PanelComponents.EmptyState {
             visible: root.service !== null && root.service.loaded && root.service.errorText === ""
               && root.service.count === 0 && !filterController.filterText
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
+            icon: "󰄬"
             text: "Nothing needs you"
-            textFormat: Text.PlainText
-            color: root.mutedColor
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
+            horizontalAlignment: Text.AlignHCenter
+            fontFamily: root.contentFontFamily
+            look: root.look
           }
 
-          Column {
+          PanelComponents.PanelCard {
             visible: root.actionRows.length > 0
-            width: parent.width
-            spacing: Style.space(12)
+            look: root.look
 
             // Refresh moves here when no item section is shown.
             PanelComponents.SectionHeading {
               title: "Other actions"
-              icon: ""
               foreground: root.contentForeground
               fontFamily: root.contentFontFamily
+              look: root.look
               refreshable: root.itemSections.length === 0
               refreshing: root.service ? root.service.refreshing : false
               onRefreshRequested: if (root.service) root.service.refresh()
             }
 
-            Column {
-              width: parent.width
-              spacing: Style.space(2)
+            Repeater {
+              id: actionRepeater
+              model: root.actionRows
 
-              Repeater {
-                id: actionRepeater
-                model: root.actionRows
-
-                CursorSurface {
-                  radius: root.look.rowRadius
-                  required property var modelData
-                  x: Style.space(8)
-                  width: Math.max(0, contentColumn.width - Style.space(16))
-                  // At least two lines tall, so a row without a description
-                  // matches the rest.
-                  implicitHeight: Math.max(actionColumn.implicitHeight,
-                    bodyMetrics.height + captionMetrics.height + actionColumn.spacing) + Style.space(12)
-                  hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                  foreground: root.contentForeground
-                  accent: root.contentForeground
-
-                  FontMetrics {
-                    id: bodyMetrics
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.body
-                  }
-
-                  FontMetrics {
-                    id: captionMetrics
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-
-                  Row {
-                    id: actionRow
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.space(8)
-                    anchors.rightMargin: Style.space(8)
-                    spacing: Style.space(10)
-
-                    Text {
-                      width: Style.space(22)
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: modelData.icon
-                      color: root.contentForeground
-                      font.family: root.contentFontFamily
-                      font.pixelSize: Style.font.icon
-                      horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    Column {
-                      id: actionColumn
-                      width: Math.max(0, actionRow.width - Style.space(32))
-                      anchors.verticalCenter: parent.verticalCenter
-                      spacing: Style.space(2)
-
-                      Text {
-                        width: parent.width
-                        text: modelData.primaryText
-                        textFormat: Text.PlainText
-                        color: root.contentForeground
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.body
-                        elide: Text.ElideRight
-                      }
-
-                      Text {
-                        width: parent.width
-                        visible: text !== ""
-                        text: modelData.secondaryText
-                        textFormat: Text.PlainText
-                        color: root.mutedColor
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.caption
-                        elide: Text.ElideRight
-                      }
-                    }
-                  }
-
-                  MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
-                    onClicked: root.activateEntry(modelData)
-                  }
-                }
+              PanelComponents.PanelRow {
+                required property var modelData
+                required property int index
+                controller: filterController
+                entryKey: modelData.key
+                showDivider: index > 0
+                icon: modelData.icon
+                primaryText: modelData.primaryText
+                secondaryText: modelData.secondaryText
+                foreground: root.contentForeground
+                fontFamily: root.contentFontFamily
+                look: root.look
+                onActivated: root.activateEntry(modelData)
               }
             }
-          }
-
-          Text {
-            visible: !!filterController.filterText
-            width: parent.width
-            text: "Filter: " + filterController.filterText
-            textFormat: Text.PlainText
-            color: root.mutedColor
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
           }
         }
       }

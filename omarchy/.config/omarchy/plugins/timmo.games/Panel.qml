@@ -20,6 +20,7 @@ Item {
   readonly property string fontFamily: Style.font.family
   readonly property PanelComponents.PanelLook look: PanelComponents.PanelLook { foreground: root.foreground }
   readonly property color mutedColor: look.muted
+  readonly property PanelComponents.StatusColors status: PanelComponents.StatusColors {}
   readonly property var storeOrder: ["steam", "heroic", "lutris", "app"]
   readonly property var rows: buildRows()
   readonly property var stores: storeOrder.filter(function(store) {
@@ -142,70 +143,6 @@ Item {
     else close()
   }
 
-  component GameRow: CursorSurface {
-    radius: root.look.rowRadius
-    id: gameRow
-    required property var modelData
-    readonly property string rowKey: modelData.key
-    width: contentColumn.width
-    implicitHeight: Style.space(40)
-    hasCursor: filterController.cursorIndex === filterController.indexForKey(rowKey)
-    foreground: root.foreground
-    accent: root.foreground
-
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onEntered: filterController.cursorIndex = filterController.indexForKey(gameRow.rowKey)
-      onClicked: root.activateEntry(gameRow.modelData)
-    }
-
-    Item {
-      anchors.fill: parent
-      anchors.leftMargin: Style.space(8)
-      anchors.rightMargin: Style.space(8)
-
-      Image {
-        id: gameIcon
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(24)
-        height: Style.space(24)
-        sourceSize.width: width
-        sourceSize.height: height
-        fillMode: Image.PreserveAspectFit
-        source: gameRow.modelData.value ? root.iconSource(gameRow.modelData.value.icon) : ""
-        visible: status === Image.Ready
-      }
-
-      Text {
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: Style.space(24)
-        visible: !gameIcon.visible
-        text: root.storeIcon(gameRow.modelData.section)
-        color: root.mutedColor
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.icon
-        horizontalAlignment: Text.AlignHCenter
-      }
-
-      Text {
-        anchors.left: parent.left
-        anchors.leftMargin: Style.space(34)
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        text: gameRow.modelData.primaryText
-        textFormat: Text.PlainText
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.body
-        elide: Text.ElideRight
-      }
-    }
-  }
-
   PanelWindow {
     visible: root.opened
     anchors { top: true; bottom: true; left: true; right: true }
@@ -263,24 +200,28 @@ Item {
             PanelComponents.PanelHeader {
               title: filterController.filterText || "Games"
               meta: root.heroMeta()
+              detail: root.service && root.service.active ? "Gaming mode" : ""
+              detailTone: root.status.ok
+              detailTinted: true
               foreground: root.foreground
               fontFamily: root.fontFamily
+              look: root.look
               iconComponent: Component {
                 Text {
                   text: "󰊴"
                   color: root.foreground
-                  opacity: root.service && root.service.active ? 1 : 0.6
                   font.family: root.fontFamily
-                  font.pixelSize: Style.font.display
+                  font.pixelSize: Style.font.title
                 }
               }
             }
 
+            // Each store on a card of its own, its games under its heading
             Repeater {
               id: storeRepeater
               model: root.stores
 
-              Column {
+              PanelComponents.PanelCard {
                 id: storeSection
                 required property string modelData
                 required property int index
@@ -288,8 +229,7 @@ Item {
                   return row.kind === "game" && row.section === storeSection.modelData
                 })
                 readonly property bool bodyShown: root.sectionExpanded(modelData)
-                width: contentColumn.width
-                spacing: Style.space(4)
+                look: root.look
 
                 function itemForKey(key) {
                   if (key === "toggle:" + modelData) return storeHeading
@@ -300,113 +240,78 @@ Item {
 
                 PanelComponents.SectionHeading {
                   id: storeHeading
-                  title: root.storeTitle(storeSection.modelData) + " · " + storeSection.entries.length
+                  title: root.storeTitle(storeSection.modelData)
+                  detail: String(storeSection.entries.length)
                   icon: root.storeIcon(storeSection.modelData)
                   foreground: root.foreground
                   fontFamily: root.fontFamily
+                  look: root.look
                   refreshable: storeSection.index === 0
                   refreshing: root.service ? root.service.refreshing : false
                   collapsible: root.sectionsCollapsible
                   expanded: storeSection.bodyShown
                   toggleHasCursor: filterController.cursorIndex === filterController.indexForKey("toggle:" + storeSection.modelData)
-                  onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:" + storeSection.modelData)
+                  onToggleHovered: function(globalPoint) { filterController.hoverKey("toggle:" + storeSection.modelData, globalPoint) }
                   onToggleRequested: root.toggleSection(storeSection.modelData)
                   onRefreshRequested: if (root.service) root.service.refresh()
                 }
 
-                Column {
-                  visible: storeSection.bodyShown
-                  width: parent.width
-                  spacing: Style.space(2)
+                Repeater {
+                  id: gameRepeater
+                  model: storeSection.bodyShown ? storeSection.entries : []
 
-                  Repeater {
-                    id: gameRepeater
-                    model: storeSection.entries
-                    GameRow {}
+                  PanelComponents.PanelRow {
+                    required property var modelData
+                    required property int index
+                    controller: filterController
+                    entryKey: modelData.key
+                    showDivider: index > 0
+                    iconSource: modelData.value ? root.iconSource(modelData.value.icon) : ""
+                    icon: root.storeIcon(modelData.section)
+                    iconColor: root.mutedColor
+                    iconSize: Style.font.icon
+                    iconWidth: Style.space(24)
+                    primaryText: modelData.primaryText
+                    foreground: root.foreground
+                    fontFamily: root.fontFamily
+                    look: root.look
+                    onActivated: root.activateEntry(modelData)
                   }
                 }
               }
             }
 
-            Text {
+            PanelComponents.EmptyState {
               visible: root.service !== null && root.service.loaded && root.stores.length === 0
-              width: parent.width
-              horizontalAlignment: Text.AlignHCenter
               text: filterController.filterText ? "No games match" : "No game shortcuts found"
-              textFormat: Text.PlainText
-              color: root.mutedColor
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
+              horizontalAlignment: Text.AlignHCenter
+              fontFamily: root.fontFamily
+              look: root.look
             }
 
-            Column {
+            PanelComponents.PanelCard {
               visible: root.actionRows.length > 0
-              width: parent.width
-              spacing: Style.space(2)
+              look: root.look
 
               Repeater {
                 id: actionRepeater
                 model: root.actionRows
 
-                CursorSurface {
-                  radius: root.look.rowRadius
-                  id: actionRow
+                PanelComponents.PanelRow {
                   required property var modelData
+                  required property int index
                   readonly property string rowKey: modelData.key
-                  width: contentColumn.width
-                  implicitHeight: actionColumn.implicitHeight + Style.space(12)
-                  hasCursor: filterController.cursorIndex === filterController.indexForKey(rowKey)
+                  controller: filterController
+                  entryKey: modelData.key
+                  showDivider: index > 0
+                  icon: modelData.icon
+                  iconColor: root.status.warning
+                  primaryText: modelData.primaryText
+                  secondaryText: modelData.secondaryText
                   foreground: root.foreground
-                  accent: root.foreground
-
-                  MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: filterController.cursorIndex = filterController.indexForKey(actionRow.rowKey)
-                    onClicked: root.activateEntry(actionRow.modelData)
-                  }
-
-                  Column {
-                    id: actionColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.space(42)
-                    anchors.rightMargin: Style.space(8)
-                    spacing: Style.space(2)
-
-                    Text {
-                      width: parent.width
-                      text: actionRow.modelData.primaryText
-                      textFormat: Text.PlainText
-                      color: root.foreground
-                      font.family: root.fontFamily
-                      font.pixelSize: Style.font.body
-                    }
-
-                    Text {
-                      width: parent.width
-                      text: actionRow.modelData.secondaryText
-                      textFormat: Text.PlainText
-                      color: root.mutedColor
-                      font.family: root.fontFamily
-                      font.pixelSize: Style.font.caption
-                      elide: Text.ElideRight
-                    }
-                  }
-
-                  Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: Style.space(8)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Style.space(24)
-                    text: actionRow.modelData.icon
-                    color: root.foreground
-                    font.family: root.fontFamily
-                    font.pixelSize: Style.font.icon
-                    horizontalAlignment: Text.AlignHCenter
-                  }
+                  fontFamily: root.fontFamily
+                  look: root.look
+                  onActivated: root.activateEntry(modelData)
                 }
               }
             }

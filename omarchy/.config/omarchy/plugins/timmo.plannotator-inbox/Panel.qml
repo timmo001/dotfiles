@@ -154,7 +154,7 @@ Panel {
     var parts = []
     if (service.version) parts.push("v" + service.version)
     if (service.update && service.update.available) parts.push("update " + service.update.version)
-    return parts.join(" · ").toUpperCase()
+    return parts.join(" · ")
   }
 
   function activateEntry(entry) {
@@ -245,34 +245,35 @@ Panel {
 
           PanelComponents.PanelHeader {
             id: panelHeader
-            title: "Plannotator Inbox"
+            title: filterController.filterText !== "" ? "“" + filterController.filterText + "”" : "Plannotator Inbox"
             meta: root.heroMeta()
             detail: root.heroDetail()
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
+            look: root.look
             iconComponent: Component {
               Text {
                 text: "󰚇"
                 color: root.hostWidget ? root.hostWidget.displayColor : root.contentForeground
                 font.family: root.contentFontFamily
-                font.pixelSize: Style.font.display
+                font.pixelSize: Style.font.title
               }
             }
           }
 
+          // Each of the Inbox's sections on a card of its own
           Repeater {
             id: sectionRepeater
             model: root.threadSections
 
-            Column {
+            PanelComponents.PanelCard {
               id: threadSection
               required property string modelData
               required property int index
               readonly property var entries: filterController.filteredModel.filter(function(row) {
                 return row.section === threadSection.modelData && row.kind === "thread"
               })
-              width: contentColumn.width
-              spacing: Style.space(12)
+              look: root.look
 
               function itemForKey(key) {
                 for (var i = 0; i < entries.length; i++)
@@ -282,10 +283,12 @@ Panel {
 
               // Refresh sits on whichever section is shown first.
               PanelComponents.SectionHeading {
-                title: root.sectionTitle(threadSection.modelData) + " · " + threadSection.entries.length
+                title: root.sectionTitle(threadSection.modelData)
+                detail: String(threadSection.entries.length)
                 icon: root.sectionIcon(threadSection.modelData)
                 foreground: root.contentForeground
                 fontFamily: root.contentFontFamily
+                look: root.look
                 refreshable: threadSection.index === 0
                 refreshing: root.service ? root.service.refreshing : false
                 onRefreshRequested: if (root.service) root.service.refresh()
@@ -304,7 +307,7 @@ Panel {
                     id: rowSurface
                     required property var modelData
                     readonly property var thread: modelData.value
-                    width: contentColumn.width
+                    width: parent.width
                     implicitHeight: rowColumn.implicitHeight + Style.space(12)
                     hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                     foreground: root.contentForeground
@@ -425,137 +428,52 @@ Panel {
             }
           }
 
-          Text {
+          PanelComponents.EmptyState {
             visible: root.service !== null && root.service.running && root.service.attentionCount === 0
               && root.service.sentCount === 0 && !filterController.filterText
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
+            icon: "󰄬"
             text: root.service && root.service.quietCount > 0
               ? root.service.quietCount + " quiet thread" + (root.service.quietCount === 1 ? "" : "s") + " in the Inbox"
               : "No threads yet"
-            textFormat: Text.PlainText
-            color: root.mutedColor
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
+            horizontalAlignment: Text.AlignHCenter
+            fontFamily: root.contentFontFamily
+            look: root.look
           }
 
-          Column {
+          PanelComponents.PanelCard {
             visible: root.actionRows.length > 0
-            width: parent.width
-            spacing: Style.space(12)
+            look: root.look
 
             // Refresh moves here when no thread section is shown.
             PanelComponents.SectionHeading {
               title: "Other actions"
-              icon: ""
               foreground: root.contentForeground
               fontFamily: root.contentFontFamily
+              look: root.look
               refreshable: root.threadSections.length === 0
               refreshing: root.service ? root.service.refreshing : false
               onRefreshRequested: if (root.service) root.service.refresh()
             }
 
-            Column {
-              width: parent.width
-              spacing: Style.space(2)
+            Repeater {
+              id: actionRepeater
+              model: root.actionRows
 
-              Repeater {
-                id: actionRepeater
-                model: root.actionRows
-
-                CursorSurface {
-                  radius: root.look.rowRadius
-                  required property var modelData
-                  x: Style.space(8)
-                  width: Math.max(0, contentColumn.width - Style.space(16))
-                  // At least two lines tall, so a row without a description
-                  // matches the rest.
-                  implicitHeight: Math.max(actionColumn.implicitHeight,
-                    bodyMetrics.height + captionMetrics.height + actionColumn.spacing) + Style.space(12)
-                  hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                  foreground: root.contentForeground
-                  accent: root.contentForeground
-
-                  FontMetrics {
-                    id: bodyMetrics
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.body
-                  }
-
-                  FontMetrics {
-                    id: captionMetrics
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-
-                  Row {
-                    id: actionRow
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.space(8)
-                    anchors.rightMargin: Style.space(8)
-                    spacing: Style.space(10)
-
-                    Text {
-                      width: Style.space(22)
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: modelData.icon
-                      color: root.contentForeground
-                      font.family: root.contentFontFamily
-                      font.pixelSize: Style.font.icon
-                      horizontalAlignment: Text.AlignHCenter
-                    }
-
-                    Column {
-                      id: actionColumn
-                      width: Math.max(0, actionRow.width - Style.space(32))
-                      anchors.verticalCenter: parent.verticalCenter
-                      spacing: Style.space(2)
-
-                      Text {
-                        width: parent.width
-                        text: modelData.primaryText
-                        textFormat: Text.PlainText
-                        color: root.contentForeground
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.body
-                        elide: Text.ElideRight
-                      }
-
-                      Text {
-                        width: parent.width
-                        visible: text !== ""
-                        text: modelData.secondaryText
-                        textFormat: Text.PlainText
-                        color: root.mutedColor
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.caption
-                        elide: Text.ElideRight
-                      }
-                    }
-                  }
-
-                  MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
-                    onClicked: root.activateEntry(modelData)
-                  }
-                }
+              PanelComponents.PanelRow {
+                required property var modelData
+                required property int index
+                controller: filterController
+                entryKey: modelData.key
+                showDivider: index > 0
+                icon: modelData.icon
+                primaryText: modelData.primaryText
+                secondaryText: modelData.secondaryText
+                foreground: root.contentForeground
+                fontFamily: root.contentFontFamily
+                look: root.look
+                onActivated: root.activateEntry(modelData)
               }
             }
-          }
-
-          Text {
-            visible: !!filterController.filterText
-            width: parent.width
-            text: "Filter: " + filterController.filterText
-            textFormat: Text.PlainText
-            color: root.mutedColor
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
           }
         }
       }
