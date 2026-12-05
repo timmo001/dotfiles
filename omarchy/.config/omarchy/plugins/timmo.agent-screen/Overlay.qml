@@ -116,6 +116,8 @@ Item {
     }
 
     visible: shown
+    // Dimmed and still while there's nothing to do, such as no next track
+    opacity: enabled ? 1 : 0.35
     width: size
     height: size
     radius: size / 2
@@ -299,9 +301,9 @@ Item {
     }
   }
 
-  // Mute and volume, then previous and next either side of play or pause:
-  // tracks when the player has a playlist, windows when there's more than
-  // one. The player playing the window in front shows whether it's playing
+  // Mute and volume, with the previous and next track either side of play
+  // or pause while the player has a playlist, dimmed when there's none that
+  // way. The player playing the window in front shows whether it's playing
   // or muted and is controlled directly; without one, the dot commands send
   // a web page its own keys.
   component PlayerPill: Item {
@@ -311,8 +313,8 @@ Item {
     property bool shown: true
     readonly property bool busy: root.service ? root.service.mediaBusy : false
     readonly property bool volumes: root.service ? root.service.mediaPlayer : false
-    readonly property bool several: root.service ? root.service.mediaWindows.length > 1 : false
     readonly property var mpris: root.service ? root.service.frontPlayer : null
+    readonly property bool playlist: player.mpris !== null && (player.mpris.canGoNext || player.mpris.canGoPrevious)
     readonly property bool isPlaying: player.mpris !== null && player.mpris.isPlaying
     // Muting a player sets its volume to 0; a web page's mute can't be seen
     readonly property bool muted: player.mpris !== null && player.mpris.volumeSupported && player.mpris.volume === 0
@@ -344,16 +346,10 @@ Item {
       }
       ControlButton {
         size: player.button
-        icon: String.fromCodePoint(0xf004d)
-        tooltip: "Previous window"
-        shown: player.several
-        onClicked: root.service.run(["overlay", "previous"])
-      }
-      ControlButton {
-        size: player.button
         icon: String.fromCodePoint(0xf04ae)
         tooltip: "Previous track"
-        shown: player.mpris !== null && player.mpris.canGoPrevious
+        shown: player.playlist
+        enabled: player.mpris !== null && player.mpris.canGoPrevious
         onClicked: player.mpris.previous()
       }
       ControlButton {
@@ -369,15 +365,9 @@ Item {
         size: player.button
         icon: String.fromCodePoint(0xf04ad)
         tooltip: "Next track"
-        shown: player.mpris !== null && player.mpris.canGoNext
+        shown: player.playlist
+        enabled: player.mpris !== null && player.mpris.canGoNext
         onClicked: player.mpris.next()
-      }
-      ControlButton {
-        size: player.button
-        icon: String.fromCodePoint(0xf0054)
-        tooltip: "Next window"
-        shown: player.several
-        onClicked: root.service.run(["overlay", "next"])
       }
       ControlButton {
         size: player.button
@@ -389,12 +379,14 @@ Item {
     }
   }
 
-  // What to do with the window in front: fit the screen to it, reload it,
-  // send it to your desktop or close just it, in a column
+  // The windows on it: the previous and next one when there's more than
+  // one, then for the one in front, fit the screen to it, reload it, send
+  // it to your desktop or close just it, in a column
   component WindowPill: Item {
     id: windowActions
 
     property real button: Style.space(26)
+    readonly property bool several: root.service ? root.service.mediaWindows.length > 1 : false
 
     width: windowActions.button + Style.space(8)
     height: windowColumn.implicitHeight + Style.space(8)
@@ -405,6 +397,21 @@ Item {
       id: windowColumn
       anchors.centerIn: parent
       spacing: Style.space(2)
+
+      ControlButton {
+        size: windowActions.button
+        icon: String.fromCodePoint(0xf005d)
+        tooltip: "Previous window"
+        shown: windowActions.several
+        onClicked: root.service.run(["overlay", "previous"])
+      }
+      ControlButton {
+        size: windowActions.button
+        icon: String.fromCodePoint(0xf0045)
+        tooltip: "Next window"
+        shown: windowActions.several
+        onClicked: root.service.run(["overlay", "next"])
+      }
 
       ControlButton {
         size: windowActions.button
@@ -511,10 +518,11 @@ Item {
       shown: media.showControls
     }
 
-    // Down the outer side, clear of the controls along the top and bottom
+    // From the top corner on the outer side, clear of the controls along
+    // the bottom
     WindowPill {
       anchors {
-        verticalCenter: parent.verticalCenter
+        top: parent.top
         left: media.controlsLeft ? undefined : parent.left
         right: media.controlsLeft ? parent.right : undefined
         margins: media.inset
