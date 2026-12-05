@@ -4,6 +4,15 @@
     "output-view": "omarchy/.config/omarchy/components",
     "panel-flickable": "omarchy/.config/omarchy/components",
     "panel-header": "omarchy/.config/omarchy/components",
-    "section-heading": "omarchy/.config/omarchy/components"
+    "section-heading": "omarchy/.config/omarchy/components",
+    "status-colors": "omarchy/.config/omarchy/components",
+    "panel-card": "omarchy/.config/omarchy/components",
+    "panel-row": "omarchy/.config/omarchy/components",
+    "setting-row": "omarchy/.config/omarchy/components",
+    "panel-segmented": "omarchy/.config/omarchy/components",
+    "stepper": "omarchy/.config/omarchy/components",
+    "place-picker": "omarchy/.config/omarchy/components",
+    "key-list": "omarchy/.config/omarchy/components",
+    "empty-state": "omarchy/.config/omarchy/components"
   }
 }

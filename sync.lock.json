@@ -25,6 +25,51 @@
       "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
       "hash": "c7bae190464187e4a88ca31406e0c91ce25c5bf065365be7cb5389a290b90d4b"
     },
+    "omarchy/.config/omarchy/components/StatusColors.qml": {
+      "item": "status-colors",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "168699cb6917fd87463037ebeeaca880bbccce9f549fee4d73fb016f28d6f2d5"
+    },
+    "omarchy/.config/omarchy/components/PanelCard.qml": {
+      "item": "panel-card",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "0abcd65a4aca4e65d95a8067a5fe7ac6fee01f75b836c18df32ce5b9b45b541e"
+    },
+    "omarchy/.config/omarchy/components/PanelRow.qml": {
+      "item": "panel-row",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "84799853e0754565008b80f57a34b15f62b538a6741b668dd518aabab093740e"
+    },
+    "omarchy/.config/omarchy/components/SettingRow.qml": {
+      "item": "setting-row",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "ce3a538e4654fe2277ab7439ef80715ba035408ed56a4236aced076c7cbf3cda"
+    },
+    "omarchy/.config/omarchy/components/PanelSegmented.qml": {
+      "item": "panel-segmented",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "ba5b0784de46d2aa9af4959215539da42fd9bd297b52bd47ff8dc5e57b1926de"
+    },
+    "omarchy/.config/omarchy/components/Stepper.qml": {
+      "item": "stepper",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "271739d69effeaf8d571f174ca401f3765d2ff291805448f59374ae99c34b4a5"
+    },
+    "omarchy/.config/omarchy/components/PlacePicker.qml": {
+      "item": "place-picker",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "56dee49a619118773e786cc356d747f4229824e45e104e21a4f9dcbc6827b6ff"
+    },
+    "omarchy/.config/omarchy/components/KeyList.qml": {
+      "item": "key-list",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "5edaac5a4cec8731c3f7ebb57f1e5672607cf05d484c297b1047962dadc907d8"
+    },
+    "omarchy/.config/omarchy/components/EmptyState.qml": {
+      "item": "empty-state",
+      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
+      "hash": "8ea61e5492cfece5d874d217779a78a7673b15ef3b07cc14fca3ff7a16c370ce"
+    },
     "omarchy/.config/omarchy/components/PanelLook.qml": {
       "item": "panel-look",
       "sha": "0727fdc23d4e989cea6cf8b87d10b315cd659925",
