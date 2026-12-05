@@ -377,11 +377,11 @@ Item {
 
   // How wide each kind's corner view is, in percent of the monitor's width,
   // stepping through round sizes: finest where corner views usually sit,
-  // every 2 to 30, then every 5 to 60 and every 10 to 100
+  // every 2 from 10 to 30, then every 5 to 60 and every 10 to 100
   readonly property var defaultSizes: ({ agent: 30, media: 24 })
   readonly property var sizeStops: {
     var stops = []
-    for (var small = 4; small <= 30; small += 2) stops.push(small)
+    for (var small = 10; small <= 30; small += 2) stops.push(small)
     for (var middle = 35; middle <= 60; middle += 5) stops.push(middle)
     for (var large = 70; large <= 100; large += 10) stops.push(large)
     return stops

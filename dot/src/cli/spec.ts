@@ -3535,7 +3535,7 @@ const agentScreenCommand = describe(
           {
             size: Argument.String("size").pipe(
               Argument.withDescription(
-                "smaller, larger, or a percentage of the monitor's width from 4 to 100, such as 24",
+                "smaller, larger, or a percentage of the monitor's width from 10 to 100, such as 24",
               ),
             ),
           },
@@ -3545,7 +3545,7 @@ const agentScreenCommand = describe(
         ["dot agent screen size smaller", "dot agent screen size 25"],
         {
           description:
-            "Each view is that share of the monitor's width, 30% at first; smaller and larger step through round sizes, every 2% up to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.",
+            "Each view is that share of the monitor's width, 30% at first; smaller and larger step through round sizes, every 2% from 10% to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest. A stack that would run off the monitor shrinks to fit. The shell keeps the size across restarts.",
         },
       ),
       describe(
@@ -3745,7 +3745,7 @@ const overlayCommand = describe(
           {
             size: Argument.String("size").pipe(
               Argument.withDescription(
-                "smaller, larger, or a percentage of the monitor's width from 4 to 100, such as 24",
+                "smaller, larger, or a percentage of the monitor's width from 10 to 100, such as 24",
               ),
             ),
           },
@@ -3755,7 +3755,7 @@ const overlayCommand = describe(
         ["dot overlay size larger", "dot overlay size 25"],
         {
           description:
-            "The view is that share of the monitor's width, 24% at first; smaller and larger step through round sizes, every 2% up to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest, as its + and − do. The shell keeps the size across restarts.",
+            "The view is that share of the monitor's width, 24% at first; smaller and larger step through round sizes, every 2% from 10% to 30%, every 5% up to 60% and every 10% after, from a size between them to the nearest, as its + and − do. The shell keeps the size across restarts.",
         },
       ),
       describe(
