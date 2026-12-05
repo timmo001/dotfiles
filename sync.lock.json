@@ -47,8 +47,8 @@
     },
     "omarchy/.config/omarchy/components/PanelSegmented.qml": {
       "item": "panel-segmented",
-      "sha": "93f7545f27c5be9cd7b75b39b260e5bbd95cca0f",
-      "hash": "ba5b0784de46d2aa9af4959215539da42fd9bd297b52bd47ff8dc5e57b1926de"
+      "sha": "37a2d6a4f9be0e6a9148dc078d04a069cf2d344b",
+      "hash": "f51f88d85e3b2fd76ad9eccc0014f71d4255caf1485c3e392b4f5ef7897c3a71"
     },
     "omarchy/.config/omarchy/components/Stepper.qml": {
       "item": "stepper",
