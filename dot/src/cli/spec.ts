@@ -39,6 +39,7 @@ import {
   overlayClose,
   overlayLabel,
   overlayMove,
+  overlayMute,
   overlayNext,
   overlayOn,
   overlayOpen,
@@ -46,6 +47,9 @@ import {
   overlayPadding,
   overlayPlace,
   overlayPlayPause,
+  overlayPrevious,
+  overlayReload,
+  overlaySend,
   overlaySize,
   overlayStatus,
   overlayToggle,
@@ -3866,7 +3870,7 @@ const overlayCommand = describe(
           {
             window: Argument.String("window").pipe(
               Argument.withDescription(
-                "The address of one window to close, as dot overlay status lists it; without it, everything, and the media screen turns off",
+                "The address of one window to close, as dot overlay status lists it, or front for the one in front; without it, everything, and the media screen turns off",
               ),
               Argument.optional,
             ),
@@ -3874,10 +3878,54 @@ const overlayCommand = describe(
           (input) => overlayClose(optional(input.window)),
         ),
         "Close what's on the media screen and turn it off, or close one window",
-        ["dot overlay close", "dot overlay close 0x55d0c0a1b2c0"],
+        [
+          "dot overlay close",
+          "dot overlay close front",
+          "dot overlay close 0x55d0c0a1b2c0",
+        ],
         {
           description:
-            "With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left. The shell runs dot overlay close by itself once the last window on it closes.",
+            "With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left; the media screen view's close this window button runs it with front. The shell runs dot overlay close by itself once the last window on it closes.",
+        },
+      ),
+      describe(
+        Command.make(
+          "send",
+          {
+            window: Argument.String("window").pipe(
+              Argument.withDescription(
+                "The address of the window to send, as dot overlay status lists it; without it, the one in front",
+              ),
+              Argument.optional,
+            ),
+          },
+          (input) => overlaySend(optional(input.window)),
+        ),
+        "Send a window on the media screen to your desktop",
+        ["dot overlay send", "dot overlay send 0x55d0c0a1b2c0"],
+        {
+          description:
+            "Moves it onto the workspace showing on your focused monitor, or the one you took the media screen over from, as a normal window with focus, and fills the media screen with the newest window left. Unlike dot overlay move it needs no focus on the window. The media screen view's send to desktop button runs it.",
+        },
+      ),
+      describe(
+        Command.make(
+          "reload",
+          {
+            window: Argument.String("window").pipe(
+              Argument.withDescription(
+                "The address of the window to reload; without it, the one in front",
+              ),
+              Argument.optional,
+            ),
+          },
+          (input) => overlayReload(optional(input.window)),
+        ),
+        "Reload what's in front on the media screen",
+        ["dot overlay reload"],
+        {
+          description:
+            "Sends the window F5 through Hyprland, so a page such as a camera whose stream froze loads again. A browser ignores keys while it doesn't have focus, so the window has focus for a moment, then your focus and pointer go back where they were. Players such as mpv ignore it. The media screen view's reload button runs it.",
         },
       ),
       describe(
@@ -4012,9 +4060,23 @@ const overlayCommand = describe(
         ["dot overlay volume up"],
       ),
       describe(
+        Command.make("mute", {}, () => overlayMute),
+        "Mute or unmute what's in front on the media screen",
+        ["dot overlay mute"],
+        {
+          description:
+            "The players have no mute of their own, so muting sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.",
+        },
+      ),
+      describe(
         Command.make("next", {}, () => overlayNext),
         "Bring the next window on the media screen to the front",
         ["dot overlay next"],
+      ),
+      describe(
+        Command.make("previous", {}, () => overlayPrevious),
+        "Bring the previous window on the media screen to the front",
+        ["dot overlay previous"],
       ),
     ]),
   ),
@@ -4031,7 +4093,7 @@ const overlayCommand = describe(
   ],
   {
     description:
-      "On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; and tile, full screen, take over, hide and close. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.",
+      "On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; tile, full screen, take over, hide, settings (the Overlays panel) and close; previous and next window, mute, volume and play or pause; and, for the window in front, fit, reload, send to desktop and close. Every button says what it does in a tooltip. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.",
   },
 );
 

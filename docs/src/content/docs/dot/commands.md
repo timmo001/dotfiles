@@ -3145,7 +3145,7 @@ The media screen: one off-screen screen for videos, cameras, files and apps, sho
 dot overlay <subcommand> [flags]
 ```
 
-On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; and tile, full screen, take over, hide and close. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.
+On adds a headless Hyprland output named OVERLAY with one workspace, set up in hypr/monitors.lua beside the agent screens. The timmo.agent-screen Omarchy shell plugin shows it on the focused monitor at one of eight places, see-through at an opacity you set (dot overlay opacity), where it stays put and shows its controls when the pointer reaches it: a ring of arrows that moves it to any place, with step aside in the middle, which sends it to the opposite place until the pointer leaves the area it covered; + and − for its size; ● and ○ for its opacity; tile, full screen, take over, hide, settings (the Overlays panel) and close; previous and next window, mute, volume and play or pause; and, for the window in front, fit, reload, send to desktop and close. Every button says what it does in a tooltip. It keeps clear of the bar. Its bar icon, after the display icon, opens the Overlays panel (Ctrl + Alt + O), which does what the keys do for both kinds of screen. If the agent screens' views share its place, they stack. Take it over with dot agent screen take (Super + Ctrl + S) to use what's on it.
 
 **Options**
 
@@ -3470,7 +3470,7 @@ Close what's on the media screen and turn it off, or close one window
 dot overlay close [flags] [<window>]
 ```
 
-With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left. The shell runs dot overlay close by itself once the last window on it closes.
+With no window it closes everything on the media screen, then removes it; it stays on if anything refuses to close, since Omarchy would move it onto a real monitor. With a window it closes just that one and fills the screen with the newest left; the media screen view's close this window button runs it with front. The shell runs dot overlay close by itself once the last window on it closes.
 
 **Options**
 
@@ -3482,13 +3482,71 @@ With no window it closes everything on the media screen, then removes it; it sta
 
 | Argument | Description |
 | --- | --- |
-| `<window>` | The address of one window to close, as dot overlay status lists it; without it, everything, and the media screen turns off |
+| `<window>` | The address of one window to close, as dot overlay status lists it, or front for the one in front; without it, everything, and the media screen turns off |
 
 **Examples**
 
 ```bash
 dot overlay close
+dot overlay close front
 dot overlay close 0x55d0c0a1b2c0
+```
+
+### `dot overlay send`
+
+Send a window on the media screen to your desktop
+
+```text
+dot overlay send [flags] [<window>]
+```
+
+Moves it onto the workspace showing on your focused monitor, or the one you took the media screen over from, as a normal window with focus, and fills the media screen with the newest window left. Unlike dot overlay move it needs no focus on the window. The media screen view's send to desktop button runs it.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<window>` | The address of the window to send, as dot overlay status lists it; without it, the one in front |
+
+**Examples**
+
+```bash
+dot overlay send
+dot overlay send 0x55d0c0a1b2c0
+```
+
+### `dot overlay reload`
+
+Reload what's in front on the media screen
+
+```text
+dot overlay reload [flags] [<window>]
+```
+
+Sends the window F5 through Hyprland, so a page such as a camera whose stream froze loads again. A browser ignores keys while it doesn't have focus, so the window has focus for a moment, then your focus and pointer go back where they were. Players such as mpv ignore it. The media screen view's reload button runs it.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<window>` | The address of the window to reload; without it, the one in front |
+
+**Examples**
+
+```bash
+dot overlay reload
 ```
 
 ### `dot overlay status`
@@ -3654,6 +3712,28 @@ dot overlay volume [flags] <direction>
 dot overlay volume up
 ```
 
+### `dot overlay mute`
+
+Mute or unmute what's in front on the media screen
+
+```text
+dot overlay mute [flags]
+```
+
+The players have no mute of their own, so muting sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay mute
+```
+
 ### `dot overlay next`
 
 Bring the next window on the media screen to the front
@@ -3672,6 +3752,26 @@ dot overlay next [flags]
 
 ```bash
 dot overlay next
+```
+
+### `dot overlay previous`
+
+Bring the previous window on the media screen to the front
+
+```text
+dot overlay previous [flags]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay previous
 ```
 
 ## `dot notes`

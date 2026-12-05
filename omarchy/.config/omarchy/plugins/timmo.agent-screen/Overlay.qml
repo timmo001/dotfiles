@@ -3,6 +3,7 @@
 // view nearest the edge and the agent views stacked beside it; the full
 // screen and takeover views each get their own.
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
@@ -80,14 +81,39 @@ Item {
   }
 
   // A round button on the media view's controls; each runs a dot command
+  // and says what it does in a tooltip, in the theme's tooltip colours
   component ControlButton: Rectangle {
     id: button
 
     required property string icon
+    required property string tooltip
     property bool shown: true
     property bool active: false
     property real size: Style.space(28)
     signal clicked()
+
+    ToolTip {
+      visible: buttonArea.containsMouse
+      text: button.tooltip
+      delay: 400
+      padding: 0
+      background: Rectangle {
+        color: Commons.Color.tooltip.background
+        border.width: Math.max(1, Style.normalBorderWidth)
+        border.color: Commons.Color.tooltip.border
+      }
+      contentItem: Text {
+        textFormat: Text.PlainText
+        text: button.tooltip
+        color: Commons.Color.tooltip.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+        leftPadding: Style.spacing.controlPaddingX
+        rightPadding: Style.spacing.controlPaddingX
+        topPadding: Style.spacing.controlPaddingY
+        bottomPadding: Style.spacing.controlPaddingY
+      }
+    }
 
     visible: shown
     width: size
@@ -152,6 +178,7 @@ Item {
         x: pad.width / 2 + pad.ring * Math.cos(index * Math.PI / 4) - size / 2
         y: pad.height / 2 + pad.ring * Math.sin(index * Math.PI / 4) - size / 2
         icon: modelData.glyph
+        tooltip: "Move to the " + modelData.place.replace("-", " ")
         active: pad.current === modelData.place
         onClicked: root.service.run(["overlay", "place", modelData.place])
       }
@@ -162,6 +189,7 @@ Item {
       anchors.centerIn: parent
       size: pad.button
       icon: "󰓡"
+      tooltip: "Step aside until the pointer leaves"
       onClicked: pad.stepAsideRequested()
     }
   }
@@ -173,6 +201,8 @@ Item {
     property real button: Style.space(26)
     required property string upIcon
     required property string downIcon
+    required property string upTooltip
+    required property string downTooltip
     signal up()
     signal down()
 
@@ -189,11 +219,13 @@ Item {
       ControlButton {
         size: steps.button
         icon: steps.upIcon
+        tooltip: steps.upTooltip
         onClicked: steps.up()
       }
       ControlButton {
         size: steps.button
         icon: steps.downIcon
+        tooltip: steps.downTooltip
         onClicked: steps.down()
       }
     }
@@ -220,41 +252,55 @@ Item {
       ControlButton {
         size: actions.button
         icon: "󰊔"
+        tooltip: "Back to the corner"
         shown: !actions.corner
         onClicked: root.service.run(["overlay", "view", "corner"])
       }
       ControlButton {
         size: actions.button
         icon: "󰕰"
+        tooltip: "Tile it as a window"
         onClicked: root.service.run(["overlay", "view", "tile"])
       }
       ControlButton {
         size: actions.button
         icon: "󰊓"
+        tooltip: "Full screen"
         shown: actions.corner
         onClicked: root.service.run(["overlay", "view", "fullscreen"])
       }
       ControlButton {
         size: actions.button
         icon: "󰍽"
+        tooltip: "Take over with your pointer and keyboard"
         shown: root.service ? root.service.mediaBusy : false
         onClicked: root.service.run(["agent", "screen", "take", root.service.mediaName])
       }
       ControlButton {
         size: actions.button
         icon: "󰈉"
+        tooltip: "Hide"
         onClicked: root.service.run(["overlay", "view", "hidden"])
+      }
+      // Padding, border, label and the other shapes live in the panel
+      ControlButton {
+        size: actions.button
+        icon: "󰒓"
+        tooltip: "Settings"
+        shown: root.service ? root.service.panelHost !== null : false
+        onClicked: root.service.panelHost.open()
       }
       ControlButton {
         size: actions.button
         icon: "󰅖"
+        tooltip: "Close everything and turn the media screen off"
         onClicked: root.service.run(["overlay", "close"])
       }
     }
   }
 
-  // Play or pause and volume while something plays, and the next window
-  // when there's more than one
+  // Play or pause, mute and volume while something plays, and the previous
+  // and next window when there's more than one
   component PlayerPill: Item {
     id: player
 
@@ -276,27 +322,89 @@ Item {
 
       ControlButton {
         size: player.button
+        icon: String.fromCodePoint(0xf04ae)
+        tooltip: "Previous window"
+        shown: player.several
+        onClicked: root.service.run(["overlay", "previous"])
+      }
+      ControlButton {
+        size: player.button
+        icon: String.fromCodePoint(0xf075f)
+        tooltip: "Mute or unmute"
+        shown: player.playing
+        onClicked: root.service.run(["overlay", "mute"])
+      }
+      ControlButton {
+        size: player.button
         icon: String.fromCodePoint(0xf075e)
+        tooltip: "Quieter"
         shown: player.playing
         onClicked: root.service.run(["overlay", "volume", "down"])
       }
       ControlButton {
         size: player.button
         icon: String.fromCodePoint(0xf040e)
+        tooltip: "Play or pause"
         shown: player.playing
         onClicked: root.service.run(["overlay", "play-pause"])
       }
       ControlButton {
         size: player.button
         icon: String.fromCodePoint(0xf075d)
+        tooltip: "Louder"
         shown: player.playing
         onClicked: root.service.run(["overlay", "volume", "up"])
       }
       ControlButton {
         size: player.button
         icon: String.fromCodePoint(0xf04ad)
+        tooltip: "Next window"
         shown: player.several
         onClicked: root.service.run(["overlay", "next"])
+      }
+    }
+  }
+
+  // What to do with the window in front: fit the screen to it, reload it,
+  // send it to your desktop or close just it, in a column
+  component WindowPill: Item {
+    id: windowActions
+
+    property real button: Style.space(26)
+
+    width: windowActions.button + Style.space(8)
+    height: windowColumn.implicitHeight + Style.space(8)
+
+    ControlBacking {}
+
+    Column {
+      id: windowColumn
+      anchors.centerIn: parent
+      spacing: Style.space(2)
+
+      ControlButton {
+        size: windowActions.button
+        icon: "󰩨"
+        tooltip: "Fit the screen to the picture"
+        onClicked: root.service.run(["overlay", "aspect", "fit"])
+      }
+      ControlButton {
+        size: windowActions.button
+        icon: "󰑐"
+        tooltip: "Reload"
+        onClicked: root.service.run(["overlay", "reload"])
+      }
+      ControlButton {
+        size: windowActions.button
+        icon: "󰍹"
+        tooltip: "Send to your desktop"
+        onClicked: root.service.run(["overlay", "send"])
+      }
+      ControlButton {
+        size: windowActions.button
+        icon: "󰅙"
+        tooltip: "Close this window"
+        onClicked: root.service.run(["overlay", "close", "front"])
       }
     }
   }
@@ -375,6 +483,18 @@ Item {
       shown: media.showControls
     }
 
+    // Down the outer side, clear of the controls along the top and bottom
+    WindowPill {
+      anchors {
+        verticalCenter: parent.verticalCenter
+        left: media.controlsLeft ? undefined : parent.left
+        right: media.controlsLeft ? parent.right : undefined
+        margins: media.inset
+      }
+      button: media.button
+      visible: media.showControls && (root.service ? root.service.mediaBusy : false)
+    }
+
     Row {
       anchors {
         bottom: parent.bottom
@@ -397,6 +517,8 @@ Item {
         button: media.button
         upIcon: "+"
         downIcon: "−"
+        upTooltip: "Bigger"
+        downTooltip: "Smaller"
         onUp: root.service.run(["overlay", "size", "larger"])
         onDown: root.service.run(["overlay", "size", "smaller"])
       }
@@ -407,6 +529,8 @@ Item {
         button: media.button
         upIcon: "●"
         downIcon: "○"
+        upTooltip: "More solid"
+        downTooltip: "More see-through"
         onUp: root.service.run(["overlay", "opacity", "more"])
         onDown: root.service.run(["overlay", "opacity", "less"])
       }

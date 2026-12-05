@@ -782,6 +782,7 @@ Panel {
     PanelButton {
       anchors.verticalCenter: parent.verticalCenter
       text: "−"
+      tooltipText: stepRow.label + ": " + stepRow.lowerWord
       enabled: stepRow.percent > stepRow.minimum
       onClicked: stepRow.step(stepRow.lowerWord)
     }
@@ -800,6 +801,7 @@ Panel {
     PanelButton {
       anchors.verticalCenter: parent.verticalCenter
       text: "+"
+      tooltipText: stepRow.label + ": " + stepRow.higherWord
       enabled: stepRow.percent < stepRow.maximum
       onClicked: stepRow.step(stepRow.higherWord)
     }

@@ -156,6 +156,35 @@ const mediaWindows = Effect.gen(function* () {
   );
 }).pipe(Effect.withSpan("Overlay.mediaWindows"));
 
+/**
+ * The window in front on the media screen: the one filling it, else the
+ * newest. Fails when nothing is on it, saying what couldn't be done.
+ */
+const frontWindow = Effect.fn("Overlay.frontWindow")(function* (doing: string) {
+  const on = Option.getOrElse(yield* mediaWindows, () => []);
+  const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
+
+  if (!front) return yield* fail(`Nothing is on the media screen to ${doing}.`);
+
+  return front;
+});
+
+/** A window on the media screen by address, or the one in front. */
+const mediaWindow = Effect.fn("Overlay.mediaWindow")(function* (
+  address: string | undefined,
+  doing: string,
+) {
+  if (!address || address === "front") return yield* frontWindow(doing);
+
+  const window = Option.getOrElse(yield* mediaWindows, () => []).find(
+    (candidate) => candidate.address === address,
+  );
+
+  if (!window) return yield* fail(`${address} isn't on the media screen.`);
+
+  return window;
+});
+
 /** The media screen's view, as the shell has it. */
 const currentView = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
@@ -394,6 +423,14 @@ const measureFit = Effect.gen(function* () {
 
   const step = 8;
 
+  // Two bars a player put either side of a picture: both there, the same
+  // within 1% of the screen, and not the whole screen
+  const balanced = (first: number, second: number, across: number) =>
+    first > 0 &&
+    second > 0 &&
+    first + second < across &&
+    Math.abs(first - second) <= Math.max(4, across / 100);
+
   if (sideEnd - sideTop > height / 2) {
     // Bars left and right, as tall as the picture: a column is bar when
     // it's dark all the way down them
@@ -412,7 +449,10 @@ const measureFit = Effect.gen(function* () {
 
     while (right > left && bar(right)) right--;
 
-    return { width: right - left + 1, height };
+    // A player centres the picture, so real bars match; dark picture along
+    // one edge doesn't
+    if (balanced(left, width - 1 - right, width))
+      return { width: right - left + 1, height };
   }
 
   if (topEnd - topStart > width / 2) {
@@ -432,7 +472,8 @@ const measureFit = Effect.gen(function* () {
 
     while (bottom > top && bar(bottom)) bottom--;
 
-    return { width, height: bottom - top + 1 };
+    if (balanced(top, height - 1 - bottom, height))
+      return { width, height: bottom - top + 1 };
   }
 
   return { width, height };
@@ -526,10 +567,11 @@ export const overlayOn = Effect.gen(function* () {
 
 /**
  * Close what's on the media screen and turn it off, or close one window on
- * it and fill the screen with the newest one left.
+ * it, by address or front for the one in front, and fill the screen with the
+ * newest one left.
  */
 export const overlayClose = Effect.fn("Overlay.close")(function* (
-  address: string | undefined,
+  requested: string | undefined,
 ) {
   const on = yield* mediaWindows;
 
@@ -539,19 +581,22 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
     return;
   }
 
-  if (address) {
-    if (!on.value.some((window) => window.address === address))
-      return yield* fail(`${address} isn't on the media screen.`);
+  if (requested) {
+    const { address } = yield* mediaWindow(requested, "close");
 
     yield* dispatch(`hl.dsp.window.close({ window = "address:${address}" })`);
 
-    for (let attempt = 0; attempt < 20; attempt++) {
+    // Some apps, such as mpv, take a few seconds to go
+    for (let attempt = 0; attempt < 50; attempt++) {
       if (!(yield* clients).some((client) => client.address === address)) break;
 
       yield* Effect.sleep(Duration.millis(100));
     }
 
-    const newest = Option.getOrElse(yield* mediaWindows, () => []).at(-1);
+    // Never the one closing, even if it's still on its way out
+    const newest = Option.getOrElse(yield* mediaWindows, () => [])
+      .filter((window) => window.address !== address)
+      .at(-1);
 
     if (newest) yield* fillScreen(newest.address, "fullscreen");
 
@@ -684,11 +729,7 @@ export const overlayPadding = Effect.fn("Overlay.padding")(function* (
 export const overlayAspect = Effect.fn("Overlay.aspect")(function* (
   value: string,
 ) {
-  const on = Option.getOrElse(yield* mediaWindows, () => []);
-  const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
-
-  if (!front) return yield* fail("Nothing is on the media screen to shape.");
-
+  const front = yield* frontWindow("shape");
   const requested = value.trim().toLowerCase();
 
   let aspect: string;
@@ -767,6 +808,52 @@ const workspaceSelector = (workspace: { id: number; name: string }) =>
     : `name:${workspace.name}`;
 
 /**
+ * Move a window off the media screen onto the workspace showing on the
+ * monitor the takeover came from, else the focused monitor, as a normal
+ * window with focus, and fill the media screen with the newest one left.
+ */
+const moveOff = Effect.fn("Overlay.moveOff")(function* (window: Client) {
+  const all = yield* monitors;
+  const taken = yield* readTakeover;
+  const real = all.filter((monitor) => !isHiddenOutput(monitor.name));
+
+  const host =
+    real.find(
+      (monitor) => Option.isSome(taken) && monitor.name === taken.value.host,
+    ) ??
+    real.find((monitor) => monitor.focused) ??
+    real[0];
+
+  if (!host) return yield* fail("No real monitor to move it to.");
+
+  yield* dispatch(
+    `hl.dsp.window.fullscreen_state({ internal = 0, client = 0, window = "address:${window.address}" })`,
+  ).pipe(Effect.ignore);
+  yield* dispatch(
+    `hl.dsp.window.move({ workspace = "${workspaceSelector(host.activeWorkspace)}", follow = false, window = "address:${window.address}" })`,
+  );
+
+  const newest = Option.getOrElse(yield* mediaWindows, () => []).at(-1);
+
+  if (newest) yield* fillScreen(newest.address, "fullscreen");
+
+  if (Option.isSome(taken)) yield* agentScreenGive;
+
+  yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
+  yield* say(`Moved ${window.title} to ${host.name}.`);
+});
+
+/**
+ * Send a window on the media screen, the one in front without an address,
+ * to your desktop as a normal window, as the view's button does.
+ */
+export const overlaySend = Effect.fn("Overlay.send")(function* (
+  address: string | undefined,
+) {
+  yield* moveOff(yield* mediaWindow(address, "send"));
+});
+
+/**
  * Move the focused window onto the media screen, full screen there, or back
  * off it onto the monitor the takeover came from.
  */
@@ -781,35 +868,7 @@ export const overlayMove = Effect.gen(function* () {
 
   if (!window) return yield* fail(`${address.value} has gone.`);
 
-  if (window.workspace.name === "overlay") {
-    const all = yield* monitors;
-    const taken = yield* readTakeover;
-
-    const host =
-      all.find(
-        (monitor) => Option.isSome(taken) && monitor.name === taken.value.host,
-      ) ?? all.find((monitor) => !isHiddenOutput(monitor.name));
-
-    if (!host) return yield* fail("No real monitor to move it to.");
-
-    yield* dispatch(
-      `hl.dsp.window.fullscreen_state({ internal = 0, client = 0, window = "address:${window.address}" })`,
-    ).pipe(Effect.ignore);
-    yield* dispatch(
-      `hl.dsp.window.move({ workspace = "${workspaceSelector(host.activeWorkspace)}", follow = false, window = "address:${window.address}" })`,
-    );
-
-    const newest = Option.getOrElse(yield* mediaWindows, () => []).at(-1);
-
-    if (newest) yield* fillScreen(newest.address, "fullscreen");
-
-    if (Option.isSome(taken)) yield* agentScreenGive;
-
-    yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
-    yield* say(`Moved ${window.title} back to ${host.name}.`);
-
-    return;
-  }
+  if (window.workspace.name === "overlay") return yield* moveOff(window);
 
   yield* addOutput(MEDIA);
   yield* dispatch(
@@ -1188,8 +1247,63 @@ export const overlayVolume = Effect.fn("Overlay.volume")(function* (
   yield* say(`Volume ${Math.round(volume * 100)}%.`);
 });
 
-/** Bring the next window on the media screen to the front. */
-export const overlayNext = Effect.gen(function* () {
+const MutedSchema = Schema.Record(Schema.String, Schema.Finite);
+
+const decodeMuted = Schema.decodeEffect(Schema.fromJsonString(MutedSchema));
+
+/** The volume each muted player had, by player name, until it's unmuted. */
+const mutedFile = () =>
+  join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-muted.json");
+
+/**
+ * Mute what's in front on the media screen, or unmute it. The players have
+ * no mute of their own, so muting sets the volume to 0 and keeps the old
+ * one to go back to.
+ */
+export const overlayMute = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+  const player = yield* frontPlayer;
+
+  const muted = yield* fs.readFileString(mutedFile()).pipe(
+    Effect.flatMap(decodeMuted),
+    Effect.orElseSucceed((): Record<string, number> => ({})),
+  );
+
+  const volume = Number(
+    yield* executor.run("playerctl", ["--player", player, "volume"]),
+  );
+
+  const { [player]: previous, ...rest } = muted;
+
+  if (volume > 0) {
+    yield* executor.run("playerctl", ["--player", player, "volume", "0"]);
+    yield* fs.writeFileString(
+      mutedFile(),
+      JSON.stringify({ ...rest, [player]: volume }),
+    );
+    yield* say("Muted.");
+
+    return;
+  }
+
+  // Muted some other way, with nothing kept: back to full
+  const restored = previous && previous > 0 ? previous : 1;
+
+  yield* executor.run("playerctl", [
+    "--player",
+    player,
+    "volume",
+    String(restored),
+  ]);
+  yield* fs.writeFileString(mutedFile(), JSON.stringify(rest));
+  yield* say(`Unmuted, volume ${Math.round(restored * 100)}%.`);
+}).pipe(Effect.withSpan("Overlay.mute"));
+
+/** Bring the next or previous window on the media screen to the front. */
+const stepWindow = Effect.fn("Overlay.stepWindow")(function* (
+  direction: 1 | -1,
+) {
   const on = Option.getOrElse(yield* mediaWindows, () => []);
 
   if (on.length < 2) {
@@ -1202,14 +1316,70 @@ export const overlayNext = Effect.gen(function* () {
     return;
   }
 
-  const front = on.findIndex((window) => window.fullscreen > 0);
-  const next = on[(front + 1) % on.length] ?? on[0];
+  // The one filling it, else the newest, as frontWindow has it
+  const filling = on.findIndex((window) => window.fullscreen > 0);
+  const front = filling === -1 ? on.length - 1 : filling;
 
-  if (!next) return;
+  const target = on[(front + direction + on.length) % on.length] ?? on[0];
 
-  yield* fillScreen(next.address, "fullscreen");
-  yield* say(`${next.title} is in front.`);
-}).pipe(Effect.withSpan("Overlay.next"));
+  if (!target) return;
+
+  yield* fillScreen(target.address, "fullscreen");
+  yield* say(`${target.title} is in front.`);
+});
+
+/** Bring the next window on the media screen to the front. */
+export const overlayNext = stepWindow(1);
+
+/** Bring the previous window on the media screen to the front. */
+export const overlayPrevious = stepWindow(-1);
+
+const CursorSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+
+const decodeCursor = Schema.decodeEffect(Schema.fromJsonString(CursorSchema));
+
+/**
+ * Reload what's in front on the media screen, such as a camera page whose
+ * stream froze, by sending it F5. A browser ignores keys while it doesn't
+ * have focus, so the window has focus for a moment, then your focus and
+ * pointer go back where they were.
+ */
+export const overlayReload = Effect.fn("Overlay.reload")(function* (
+  address: string | undefined,
+) {
+  const executor = yield* CommandExecutor;
+  const window = yield* mediaWindow(address, "reload");
+  const focused = yield* activeWindow;
+
+  const cursor = yield* executor
+    .run("hyprctl", ["-j", "cursorpos"])
+    .pipe(Effect.flatMap(decodeCursor));
+
+  yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
+
+  // Let the browser take focus before the key, and the key land before
+  // focus goes back
+  yield* Effect.sleep(Duration.millis(150));
+  yield* dispatch(
+    `hl.dsp.send_shortcut({ mods = "", key = "F5", window = "address:${window.address}" })`,
+  ).pipe(
+    Effect.andThen(Effect.sleep(Duration.millis(150))),
+    Effect.ensuring(
+      Effect.gen(function* () {
+        if (Option.isSome(focused))
+          yield* dispatch(
+            `hl.dsp.focus({ window = "address:${focused.value}" })`,
+          );
+
+        yield* dispatch(
+          `hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`,
+        );
+      }).pipe(Effect.ignore),
+    ),
+  );
+
+  yield* say(`Reloading ${window.title}.`);
+});
 
 /** Say whether the media screen is on, how it shows, and what's on it. */
 export const overlayStatus = Effect.gen(function* () {
