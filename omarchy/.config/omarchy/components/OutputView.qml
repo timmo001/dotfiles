@@ -17,9 +17,11 @@ Rectangle {
   // The fill and border's opacity over `foreground`.
   property real fillAlpha: 0.05
   property real borderAlpha: 0.12
+  property PanelLook look: PanelLook { foreground: root.foreground }
 
   width: parent ? parent.width : implicitWidth
   implicitHeight: Math.min(maxHeight, output.implicitHeight + Style.space(12))
+  radius: look.rowRadius
   color: Qt.rgba(foreground.r, foreground.g, foreground.b, fillAlpha)
   border.width: 1
   border.color: Qt.rgba(foreground.r, foreground.g, foreground.b, borderAlpha)
