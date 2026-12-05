@@ -1292,12 +1292,13 @@ Panel {
             meta: root.view === "commit" ? (root.selectedCommit ? root.selectedCommit.repo.name + " · " + root.selectedCommit.commit.sha.slice(0, 7) : "") : root.pullRequestView ? (root.view === "pull-repo" ? "Open pull requests · recently updated first" : "Pull request tracking") : root.issueView ? (root.view === "issue-repo" ? "Open issues · recently updated first" : "Issue tracking") : (root.view === "agent" && root.selectedRepo ? String(root.selectedRepo.name) : (root.view === "repo" && root.selectedRepo ? root.repoDetail(root.selectedRepo) : (root.view === "commits" ? "Last " + root.logWindowHours + " hours" + (root.logRepoMode ? "" : " · all repositories") : (root.view === "overview" ? root.changedRepoCount + " changed · " + root.notificationCountText : (root.view === "changed" ? root.changedRepoCount + " repositories" : (root.view === "notifications" ? root.notificationCountText : root.otherRepoCount + " repositories"))))))
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
+            look: root.look
             iconComponent: Component {
               Text {
                 text: ""
                 color: root.contentForeground
                 font.family: root.contentFontFamily
-                font.pixelSize: Style.font.display
+                font.pixelSize: Style.font.title
               }
             }
           }
@@ -1313,429 +1314,448 @@ Panel {
             font.pixelSize: Style.font.caption
           }
 
-          SectionHeading {
-            id: pullStatusHeading
+          PanelCard {
             visible: root.pullStatusShown
-            icon: "󰜷"
-            title: root.pullStatusTitle()
-            foreground: root.pullRun && root.pullRun.ok === false ? root.urgentColor : root.contentForeground
-            fontFamily: root.contentFontFamily
-            collapsible: root.sectionsCollapsible
-            expanded: root.sectionExpanded("pull-status")
-            toggleHasCursor: root.cursorKey === "toggle:pull-status"
-            onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:pull-status")
-            onToggleRequested: root.toggleSection("pull-status")
-          }
+            look: root.look
 
-          Column {
-            visible: root.pullStatusShown && root.sectionExpanded("pull-status")
-            width: parent.width
-            spacing: Style.space(8)
-            Text {
-              x: Style.space(16)
-              width: parent.width - Style.space(32)
-              text: root.pullStatusDetail()
-              textFormat: Text.PlainText
-              wrapMode: Text.WrapAnywhere
-              color: root.pullRun && root.pullRun.ok === false ? root.urgentColor : root.dimColor
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.caption
-            }
-            // dot update's output, followed live while the pull runs.
-            OutputView {
-              x: Style.space(16)
-              width: parent.width - Style.space(32)
-              text: root.service && root.service.pullOutput.trim() ? root.service.pullOutput.trim() : (root.service && root.service.pulling ? "Waiting for output…" : "No output")
-              followTail: true
-              foreground: root.contentForeground
+            SectionHeading {
+              id: pullStatusHeading
+              visible: root.pullStatusShown
+              icon: "󰜷"
+              title: root.pullStatusTitle()
+              foreground: root.pullRun && root.pullRun.ok === false ? root.urgentColor : root.contentForeground
               fontFamily: root.contentFontFamily
+              collapsible: root.sectionsCollapsible
+              expanded: root.sectionExpanded("pull-status")
+              toggleHasCursor: root.cursorKey === "toggle:pull-status"
+              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:pull-status")
+              onToggleRequested: root.toggleSection("pull-status")
             }
-            Repeater {
-              id: pullStatusRepeater
-              model: root.pullStatusRows
-              CursorSurface {
-                radius: root.look.rowRadius
-                required property var modelData
-                x: Style.space(8)
-                width: Math.max(0, contentColumn.width - Style.space(16))
-                implicitHeight: pullStatusRow.implicitHeight + Style.space(12)
-                hasCursor: root.cursorKey === modelData.key
-                foreground: root.contentForeground
-                accent: root.contentForeground
-                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
-                Row {
-                  id: pullStatusRow
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.leftMargin: Style.space(8)
-                  anchors.rightMargin: Style.space(8)
-                  spacing: Style.space(10)
-                  Text { width: Style.space(22); anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
-                  Column {
-                    width: Math.max(0, pullStatusRow.width - Style.space(32))
-                    spacing: Style.space(2)
-                    Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                    Text { visible: !!modelData.secondaryText; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: Qt.darker(root.contentForeground, 1.25); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                  }
-                }
-              }
-            }
-          }
 
-          SectionHeading {
-            id: contextHeading
-            visible: root.contextRows.length > 0 || filterController.indexForKey("action:context-refresh") >= 0
-            icon: ""
-            title: [root.workspaceContext?.workspace?.label.trim() || "Current workspace", root.contextSummary()].filter(Boolean).join(" · ")
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            refreshable: true
-            refreshing: root.service ? root.service.contextRefreshing : false
-            hasCursor: root.cursorKey === "action:context-refresh"
-            collapsible: root.sectionsCollapsible
-            expanded: root.sectionExpanded("context")
-            toggleHasCursor: root.cursorKey === "toggle:context"
-            onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:context")
-            onToggleRequested: root.toggleSection("context")
-            onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:context-refresh")
-            onRefreshRequested: root.activateAction("context-refresh")
-          }
-
-          Component {
-            id: filesSectionDelegate
             Column {
-              id: filesSection
-              required property var modelData
-              readonly property alias heading: filesHeading
-              readonly property string sectionId: "files:" + modelData.target
-              readonly property bool bodyShown: root.view === "overview" || root.sectionExpanded(sectionId)
-              readonly property string expandKey: "files:" + modelData.path + "@" + modelData.target + "#" + (modelData.files || []).join("\n")
-              readonly property bool expanded: !!root.expandedSections[expandKey]
-              readonly property var detail: root.service ? root.service.changeDetail(modelData.path, modelData.target, modelData.files) : null
-              readonly property string error: root.service ? root.service.changeDetailError(modelData.path, modelData.target, modelData.files) : ""
-              readonly property bool overflowing: filesContent.implicitHeight > root.filesCollapsedHeight
-              // On the overview these are the workspace's changes, shown under its heading.
-              visible: root.view !== "overview" || root.sectionExpanded("context")
-              width: contentColumn.width
-              spacing: contentColumn.spacing
-              SectionHeading {
-                id: filesHeading
-                visible: root.view !== "overview"
-                icon: ""
-                title: modelData.title
-                foreground: root.contentForeground
-                fontFamily: root.contentFontFamily
-                collapsible: root.sectionsCollapsible
-                expanded: filesSection.bodyShown
-                toggleHasCursor: root.cursorKey === "toggle:" + filesSection.sectionId
-                onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:" + filesSection.sectionId)
-                onToggleRequested: root.toggleSection(filesSection.sectionId)
-              }
-              Item {
-                visible: filesSection.bodyShown
+              visible: root.pullStatusShown && root.sectionExpanded("pull-status")
+              width: parent.width
+              spacing: Style.space(8)
+              Text {
                 x: Style.space(16)
                 width: parent.width - Style.space(32)
-                height: filesSection.overflowing && !filesSection.expanded ? root.filesCollapsedHeight : filesContent.implicitHeight
-                clip: true
-                Column {
-                  id: filesContent
-                  width: parent.width
-                  Text {
-                    width: parent.width
-                    text: root.changeFilesText(filesSection.detail, filesSection.error, root.view === "overview" ? filesSection.modelData.title : "")
-                    textFormat: Text.RichText
-                    wrapMode: Text.Wrap
-                    color: root.contentForeground
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                  Repeater {
-                    model: filesSection.detail ? filesSection.detail.files.slice(0, 50) : []
-                    Row {
-                      id: fileRow
-                      required property var modelData
-                      width: filesContent.width
-                      spacing: Style.space(8)
-                      Text {
-                        id: fileStatus
-                        text: String(fileRow.modelData.status).charAt(0)
-                        color: root.fileStatusColour(fileRow.modelData)
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.caption
-                      }
-                      Text {
-                        width: Math.max(0, fileRow.width - fileStatus.implicitWidth - fileCounts.implicitWidth - fileRow.spacing * 2)
-                        text: fileRow.modelData.path
-                        textFormat: Text.PlainText
-                        elide: Text.ElideMiddle
-                        color: root.contentForeground
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.caption
-                      }
-                      Text {
-                        id: fileCounts
-                        text: root.fileCountsText(fileRow.modelData)
-                        textFormat: Text.RichText
-                        color: root.contentForeground
-                        font.family: root.contentFontFamily
-                        font.pixelSize: Style.font.caption
-                      }
-                    }
-                  }
-                  Text {
-                    visible: !!filesSection.detail && filesSection.detail.files.length > 50
-                    text: filesSection.detail ? "…and " + (filesSection.detail.files.length - 50) + " more" : ""
-                    color: root.dimColor
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-                }
-              }
-              Text {
-                visible: filesSection.bodyShown && filesSection.overflowing
-                x: Style.space(16)
-                text: filesSection.expanded ? "Show less" : "Show more"
-                color: root.dimColor
+                text: root.pullStatusDetail()
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                color: root.pullRun && root.pullRun.ok === false ? root.urgentColor : root.dimColor
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.caption
-                font.underline: filesToggle.containsMouse
-                MouseArea {
-                  id: filesToggle
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.toggleExpanded(filesSection.expandKey)
-                }
               }
-              DiffBody {
-                readonly property string expandKey: "diff:" + filesSection.modelData.path + "@" + filesSection.modelData.target + "#" + (filesSection.modelData.files || []).join("\n")
-                visible: !!filesSection.modelData.withDiff && filesSection.bodyShown && !!filesSection.detail && !!filesSection.detail.preview
-                text: visible ? root.changeDiffText(filesSection.detail) : ""
-                expanded: !!root.expandedSections[expandKey]
-                onToggleRequested: root.toggleExpanded(expandKey)
-              }
-            }
-          }
-
-          Column {
-            visible: root.contextRows.length > 0 && root.sectionExpanded("context")
-            width: parent.width
-            spacing: Style.space(2)
-            Repeater {
-              id: contextRepeater
-              model: root.contextRows
-              CursorSurface {
-                radius: root.look.rowRadius
-                required property var modelData
-                visible: !modelData.hidden
-                x: Style.space(8)
-                width: Math.max(0, contentColumn.width - Style.space(16))
-                implicitHeight: contextActionRow.implicitHeight + Style.space(12)
-                hasCursor: root.cursorKey === modelData.key
+              // dot update's output, followed live while the pull runs.
+              OutputView {
+                x: Style.space(16)
+                width: parent.width - Style.space(32)
+                text: root.service && root.service.pullOutput.trim() ? root.service.pullOutput.trim() : (root.service && root.service.pulling ? "Waiting for output…" : "No output")
+                followTail: true
                 foreground: root.contentForeground
-                accent: root.contentForeground
-                MouseArea {
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
-                  onClicked: function(mouse) { root.activateEntry(modelData, mouse.modifiers) }
-                }
-                Row {
-                  id: contextActionRow
-                  anchors.left: parent.left
-                  anchors.right: contextItemButtons.visible ? contextItemButtons.left : parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.margins: Style.space(8)
-                  anchors.leftMargin: Style.space(modelData.child ? 28 : 8)
-                  spacing: Style.space(10)
-                  Text { width: Style.space(22); anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
-                  Column {
-                    visible: !modelData.quick
-                    width: Math.max(0, contextActionRow.width - Style.space(32))
-                    spacing: Style.space(2)
-                    Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                    Text { visible: !!modelData.showSecondary; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: Qt.darker(root.contentForeground, 1.25); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                  }
-                  Text { visible: !!modelData.quick; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
-                  PanelActionButton {
-                    radius: height / 2
-                    id: contextQuickButton
-                    readonly property var entry: modelData.quick || null
-                    visible: entry !== null
+                fontFamily: root.contentFontFamily
+              }
+              Repeater {
+                id: pullStatusRepeater
+                model: root.pullStatusRows
+                CursorSurface {
+                  radius: root.look.rowRadius
+                  required property var modelData
+                  width: parent.width
+                  implicitHeight: pullStatusRow.implicitHeight + Style.space(12)
+                  hasCursor: root.cursorKey === modelData.key
+                  foreground: root.contentForeground
+                  accent: root.contentForeground
+                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
+                  Row {
+                    id: pullStatusRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: contextQuickMetrics.width + Style.space(20)
-                    iconText: entry ? entry.icon + "  " + entry.chip : ""
-                    tooltipText: entry ? entry.primaryText : ""
-                    bordered: true
-                    fontSize: Style.font.body
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    hasCursor: entry !== null && root.cursorKey === entry.key
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(entry.key) }
-                    onClicked: root.activateEntry(entry, Qt.NoModifier)
-                    TextMetrics { id: contextQuickMetrics; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; text: contextQuickButton.iconText }
-                  }
-                }
-                Text { visible: !!modelData.quick; anchors.right: parent.right; anchors.rightMargin: Style.space(16); anchors.verticalCenter: parent.verticalCenter; text: modelData.chevron || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
-                // Mouse only, like the pull request ignore button; the keyboard opens the row itself.
-                Row {
-                  id: contextItemButtons
-                  visible: !!modelData.agentItem
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(4)
-                  PanelActionButton {
-                    radius: height / 2
-                    iconText: "󱚣"
-                    tooltipText: "Open in agent"
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                    onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
-                  }
-                  PanelActionButton {
-                    radius: height / 2
-                    visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                    enabled: root.service !== null && !root.service.agentLaunching
-                    iconText: "󰘬"
-                    tooltipText: "Check out pull request"
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                    onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
-                  }
-                  PanelActionButton {
-                    radius: height / 2
-                    visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                    enabled: root.service !== null && !root.service.pullRequestsBusy
-                    iconText: "󰈉"
-                    tooltipText: "Ignore pull request"
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                    onClicked: root.service.ignorePullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                    anchors.leftMargin: Style.space(8)
+                    anchors.rightMargin: Style.space(8)
+                    spacing: Style.space(10)
+                    Text { width: Style.space(22); anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
+                    Column {
+                      width: Math.max(0, pullStatusRow.width - Style.space(32))
+                      spacing: Style.space(2)
+                      Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                      Text { visible: !!modelData.secondaryText; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                    }
                   }
                 }
               }
             }
           }
 
-          // The workspace repository's local changes follow its actions.
-          Repeater {
-            model: root.contextChangeSections
-            delegate: filesSectionDelegate
-          }
+          PanelCard {
+            visible: contextHeading.visible
+            look: root.look
 
-          SectionHeading {
-            id: actionsHeading
-            visible: root.view !== "overview" && root.filteredActions.length > 0
-            title: "Actions"
-            icon: ""
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            collapsible: root.sectionsCollapsible
-            expanded: root.sectionExpanded("actions")
-            toggleHasCursor: root.cursorKey === "toggle:actions"
-            onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:actions")
-            onToggleRequested: root.toggleSection("actions")
-          }
+            SectionHeading {
+              id: contextHeading
+              visible: root.contextRows.length > 0 || filterController.indexForKey("action:context-refresh") >= 0
+              icon: ""
+              title: [root.workspaceContext?.workspace?.label.trim() || "Current workspace", root.contextSummary()].filter(Boolean).join(" · ")
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              refreshable: true
+              refreshing: root.service ? root.service.contextRefreshing : false
+              hasCursor: root.cursorKey === "action:context-refresh"
+              collapsible: root.sectionsCollapsible
+              expanded: root.sectionExpanded("context")
+              toggleHasCursor: root.cursorKey === "toggle:context"
+              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:context")
+              onToggleRequested: root.toggleSection("context")
+              onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:context-refresh")
+              onRefreshRequested: root.activateAction("context-refresh")
+            }
 
-          Column {
-            visible: root.view !== "overview" && root.sectionExpanded("actions")
-            width: parent.width
-            spacing: Style.space(2)
-            Repeater {
-              id: actionRepeater
-              model: root.filteredActions
-              CursorSurface {
-                radius: root.look.rowRadius
-                required property int index
+            Component {
+              id: filesSectionDelegate
+              // A card of its own, or plain inside the workspace's card on the overview
+              PanelCard {
+                id: filesSection
+                readonly property bool nested: root.view === "overview"
+                look: root.look
+                color: nested ? "transparent" : look.raised
+                border.width: nested ? 0 : 1
+                horizontalPadding: nested ? 0 : Style.space(12)
+                verticalPadding: nested ? 0 : Style.space(6)
                 required property var modelData
-                visible: !modelData.hidden
-                x: Style.space(8)
-                width: Math.max(0, contentColumn.width - Style.space(16))
-                implicitHeight: actionRow.implicitHeight + Style.space(12)
-                hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                foreground: root.contentForeground
-                accent: root.contentForeground
-                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
-                Row {
-                  id: actionRow
-                  anchors.left: parent.left
-                  anchors.right: actionItemButtons.visible ? actionItemButtons.left : parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.leftMargin: Style.space(modelData.child ? 28 : 8)
-                  anchors.rightMargin: Style.space(8)
-                  spacing: Style.space(10)
-                  Text { width: Style.space(22); anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
+                readonly property alias heading: filesHeading
+                readonly property string sectionId: "files:" + modelData.target
+                readonly property bool bodyShown: root.view === "overview" || root.sectionExpanded(sectionId)
+                readonly property string expandKey: "files:" + modelData.path + "@" + modelData.target + "#" + (modelData.files || []).join("\n")
+                readonly property bool expanded: !!root.expandedSections[expandKey]
+                readonly property var detail: root.service ? root.service.changeDetail(modelData.path, modelData.target, modelData.files) : null
+                readonly property string error: root.service ? root.service.changeDetailError(modelData.path, modelData.target, modelData.files) : ""
+                readonly property bool overflowing: filesContent.implicitHeight > root.filesCollapsedHeight
+                // On the overview these are the workspace's changes, shown under its heading.
+                visible: root.view !== "overview" || root.sectionExpanded("context")
+                width: parent ? parent.width : 0
+                spacing: Style.space(8)
+                SectionHeading {
+                  id: filesHeading
+                  visible: root.view !== "overview"
+                  icon: ""
+                  title: modelData.title
+                  foreground: root.contentForeground
+                  fontFamily: root.contentFontFamily
+                  collapsible: root.sectionsCollapsible
+                  expanded: filesSection.bodyShown
+                  toggleHasCursor: root.cursorKey === "toggle:" + filesSection.sectionId
+                  onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:" + filesSection.sectionId)
+                  onToggleRequested: root.toggleSection(filesSection.sectionId)
+                }
+                Item {
+                  visible: filesSection.bodyShown
+                  x: Style.space(16)
+                  width: parent.width - Style.space(32)
+                  height: filesSection.overflowing && !filesSection.expanded ? root.filesCollapsedHeight : filesContent.implicitHeight
+                  clip: true
                   Column {
-                    visible: !modelData.quick
-                    width: Math.max(0, actionRow.width - Style.space(32))
-                    spacing: Style.space(2)
-                    Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                    Text { visible: !!modelData.secondaryText; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: Qt.darker(root.contentForeground, 1.25); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                  }
-                  Text { visible: !!modelData.quick; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
-                  PanelActionButton {
-                    radius: height / 2
-                    id: actionQuickButton
-                    readonly property var entry: modelData.quick || null
-                    visible: entry !== null
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: actionQuickMetrics.width + Style.space(20)
-                    iconText: entry ? entry.icon + "  " + entry.chip : ""
-                    tooltipText: entry ? entry.primaryText : ""
-                    bordered: true
-                    fontSize: Style.font.body
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    hasCursor: entry !== null && root.cursorKey === entry.key
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(entry.key) }
-                    onClicked: root.activateEntry(entry, Qt.NoModifier)
-                    TextMetrics { id: actionQuickMetrics; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; text: actionQuickButton.iconText }
+                    id: filesContent
+                    width: parent.width
+                    Text {
+                      width: parent.width
+                      text: root.changeFilesText(filesSection.detail, filesSection.error, root.view === "overview" ? filesSection.modelData.title : "")
+                      textFormat: Text.RichText
+                      wrapMode: Text.Wrap
+                      color: root.contentForeground
+                      font.family: root.contentFontFamily
+                      font.pixelSize: Style.font.caption
+                    }
+                    Repeater {
+                      model: filesSection.detail ? filesSection.detail.files.slice(0, 50) : []
+                      Row {
+                        id: fileRow
+                        required property var modelData
+                        width: filesContent.width
+                        spacing: Style.space(8)
+                        Text {
+                          id: fileStatus
+                          text: String(fileRow.modelData.status).charAt(0)
+                          color: root.fileStatusColour(fileRow.modelData)
+                          font.family: root.contentFontFamily
+                          font.pixelSize: Style.font.caption
+                        }
+                        Text {
+                          width: Math.max(0, fileRow.width - fileStatus.implicitWidth - fileCounts.implicitWidth - fileRow.spacing * 2)
+                          text: fileRow.modelData.path
+                          textFormat: Text.PlainText
+                          elide: Text.ElideMiddle
+                          color: root.contentForeground
+                          font.family: root.contentFontFamily
+                          font.pixelSize: Style.font.caption
+                        }
+                        Text {
+                          id: fileCounts
+                          text: root.fileCountsText(fileRow.modelData)
+                          textFormat: Text.RichText
+                          color: root.contentForeground
+                          font.family: root.contentFontFamily
+                          font.pixelSize: Style.font.caption
+                        }
+                      }
+                    }
+                    Text {
+                      visible: !!filesSection.detail && filesSection.detail.files.length > 50
+                      text: filesSection.detail ? "…and " + (filesSection.detail.files.length - 50) + " more" : ""
+                      color: root.dimColor
+                      font.family: root.contentFontFamily
+                      font.pixelSize: Style.font.caption
+                    }
                   }
                 }
-                Text { visible: !!modelData.quick; anchors.right: parent.right; anchors.rightMargin: Style.space(16); anchors.verticalCenter: parent.verticalCenter; text: modelData.chevron || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
-                Row {
-                  id: actionItemButtons
-                  visible: !!modelData.agentItem
-                  anchors.right: parent.right
-                  anchors.rightMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(4)
-                  PanelActionButton {
-                    radius: height / 2
-                    iconText: "󱚣"
-                    tooltipText: "Open in agent"
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                    onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
+                Text {
+                  visible: filesSection.bodyShown && filesSection.overflowing
+                  x: Style.space(16)
+                  text: filesSection.expanded ? "Show less" : "Show more"
+                  color: root.dimColor
+                  font.family: root.contentFontFamily
+                  font.pixelSize: Style.font.caption
+                  font.underline: filesToggle.containsMouse
+                  MouseArea {
+                    id: filesToggle
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.toggleExpanded(filesSection.expandKey)
                   }
-                  PanelActionButton {
-                    radius: height / 2
-                    visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                    enabled: root.service !== null && !root.service.agentLaunching
-                    iconText: "󰘬"
-                    tooltipText: "Check out pull request"
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                    onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                }
+                DiffBody {
+                  readonly property string expandKey: "diff:" + filesSection.modelData.path + "@" + filesSection.modelData.target + "#" + (filesSection.modelData.files || []).join("\n")
+                  visible: !!filesSection.modelData.withDiff && filesSection.bodyShown && !!filesSection.detail && !!filesSection.detail.preview
+                  text: visible ? root.changeDiffText(filesSection.detail) : ""
+                  expanded: !!root.expandedSections[expandKey]
+                  onToggleRequested: root.toggleExpanded(expandKey)
+                }
+              }
+            }
+
+            Column {
+              visible: root.contextRows.length > 0 && root.sectionExpanded("context")
+              width: parent.width
+              spacing: Style.space(2)
+              Repeater {
+                id: contextRepeater
+                model: root.contextRows
+                CursorSurface {
+                  radius: root.look.rowRadius
+                  required property var modelData
+                  visible: !modelData.hidden
+                  width: parent.width
+                  implicitHeight: contextActionRow.implicitHeight + Style.space(12)
+                  hasCursor: root.cursorKey === modelData.key
+                  foreground: root.contentForeground
+                  accent: root.contentForeground
+                  MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
+                    onClicked: function(mouse) { root.activateEntry(modelData, mouse.modifiers) }
                   }
-                  PanelActionButton {
-                    radius: height / 2
-                    visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                    enabled: root.service !== null && !root.service.pullRequestsBusy
-                    iconText: "󰈉"
-                    tooltipText: "Ignore pull request"
-                    foreground: root.contentForeground
-                    fontFamily: root.contentFontFamily
-                    onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                    onClicked: root.service.ignorePullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                  Row {
+                    id: contextActionRow
+                    anchors.left: parent.left
+                    anchors.right: contextItemButtons.visible ? contextItemButtons.left : parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: Style.space(8)
+                    anchors.leftMargin: Style.space(modelData.child ? 28 : 8)
+                    spacing: Style.space(10)
+                    Text { width: Style.space(22); anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
+                    Column {
+                      visible: !modelData.quick
+                      width: Math.max(0, contextActionRow.width - Style.space(32))
+                      spacing: Style.space(2)
+                      Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                      Text { visible: !!modelData.showSecondary; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                    }
+                    Text { visible: !!modelData.quick; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
+                    PanelActionButton {
+                      radius: height / 2
+                      id: contextQuickButton
+                      readonly property var entry: modelData.quick || null
+                      visible: entry !== null
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: contextQuickMetrics.width + Style.space(20)
+                      iconText: entry ? entry.icon + "  " + entry.chip : ""
+                      tooltipText: entry ? entry.primaryText : ""
+                      bordered: true
+                      fontSize: Style.font.body
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      hasCursor: entry !== null && root.cursorKey === entry.key
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(entry.key) }
+                      onClicked: root.activateEntry(entry, Qt.NoModifier)
+                      TextMetrics { id: contextQuickMetrics; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; text: contextQuickButton.iconText }
+                    }
+                  }
+                  Text { visible: !!modelData.quick; anchors.right: parent.right; anchors.rightMargin: Style.space(16); anchors.verticalCenter: parent.verticalCenter; text: modelData.chevron || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
+                  // Mouse only, like the pull request ignore button; the keyboard opens the row itself.
+                  Row {
+                    id: contextItemButtons
+                    visible: !!modelData.agentItem
+                    anchors.right: parent.right
+                    anchors.rightMargin: Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(4)
+                    PanelActionButton {
+                      radius: height / 2
+                      iconText: "󱚣"
+                      tooltipText: "Open in agent"
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
+                      onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
+                    }
+                    PanelActionButton {
+                      radius: height / 2
+                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
+                      enabled: root.service !== null && !root.service.agentLaunching
+                      iconText: "󰘬"
+                      tooltipText: "Check out pull request"
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
+                      onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                    }
+                    PanelActionButton {
+                      radius: height / 2
+                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
+                      enabled: root.service !== null && !root.service.pullRequestsBusy
+                      iconText: "󰈉"
+                      tooltipText: "Ignore pull request"
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
+                      onClicked: root.service.ignorePullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                    }
+                  }
+                }
+              }
+            }
+
+            // The workspace repository's local changes follow its actions.
+            Repeater {
+              model: root.contextChangeSections
+              delegate: filesSectionDelegate
+            }
+          }
+
+          PanelCard {
+            visible: actionsHeading.visible
+            look: root.look
+
+            SectionHeading {
+              id: actionsHeading
+              visible: root.view !== "overview" && root.filteredActions.length > 0
+              title: "Actions"
+              icon: ""
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              collapsible: root.sectionsCollapsible
+              expanded: root.sectionExpanded("actions")
+              toggleHasCursor: root.cursorKey === "toggle:actions"
+              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:actions")
+              onToggleRequested: root.toggleSection("actions")
+            }
+
+            Column {
+              visible: root.view !== "overview" && root.sectionExpanded("actions")
+              width: parent.width
+              spacing: Style.space(2)
+              Repeater {
+                id: actionRepeater
+                model: root.filteredActions
+                CursorSurface {
+                  radius: root.look.rowRadius
+                  required property int index
+                  required property var modelData
+                  visible: !modelData.hidden
+                  width: parent.width
+                  implicitHeight: actionRow.implicitHeight + Style.space(12)
+                  hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
+                  foreground: root.contentForeground
+                  accent: root.contentForeground
+                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
+                  Row {
+                    id: actionRow
+                    anchors.left: parent.left
+                    anchors.right: actionItemButtons.visible ? actionItemButtons.left : parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: Style.space(modelData.child ? 28 : 8)
+                    anchors.rightMargin: Style.space(8)
+                    spacing: Style.space(10)
+                    Text { width: Style.space(22); anchors.verticalCenter: parent.verticalCenter; text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
+                    Column {
+                      visible: !modelData.quick
+                      width: Math.max(0, actionRow.width - Style.space(32))
+                      spacing: Style.space(2)
+                      Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                      Text { visible: !!modelData.secondaryText; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                    }
+                    Text { visible: !!modelData.quick; anchors.verticalCenter: parent.verticalCenter; text: modelData.label || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
+                    PanelActionButton {
+                      radius: height / 2
+                      id: actionQuickButton
+                      readonly property var entry: modelData.quick || null
+                      visible: entry !== null
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: actionQuickMetrics.width + Style.space(20)
+                      iconText: entry ? entry.icon + "  " + entry.chip : ""
+                      tooltipText: entry ? entry.primaryText : ""
+                      bordered: true
+                      fontSize: Style.font.body
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      hasCursor: entry !== null && root.cursorKey === entry.key
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(entry.key) }
+                      onClicked: root.activateEntry(entry, Qt.NoModifier)
+                      TextMetrics { id: actionQuickMetrics; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; text: actionQuickButton.iconText }
+                    }
+                  }
+                  Text { visible: !!modelData.quick; anchors.right: parent.right; anchors.rightMargin: Style.space(16); anchors.verticalCenter: parent.verticalCenter; text: modelData.chevron || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
+                  Row {
+                    id: actionItemButtons
+                    visible: !!modelData.agentItem
+                    anchors.right: parent.right
+                    anchors.rightMargin: Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(4)
+                    PanelActionButton {
+                      radius: height / 2
+                      iconText: "󱚣"
+                      tooltipText: "Open in agent"
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
+                      onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
+                    }
+                    PanelActionButton {
+                      radius: height / 2
+                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
+                      enabled: root.service !== null && !root.service.agentLaunching
+                      iconText: "󰘬"
+                      tooltipText: "Check out pull request"
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
+                      onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                    }
+                    PanelActionButton {
+                      radius: height / 2
+                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
+                      enabled: root.service !== null && !root.service.pullRequestsBusy
+                      iconText: "󰈉"
+                      tooltipText: "Ignore pull request"
+                      foreground: root.contentForeground
+                      fontFamily: root.contentFontFamily
+                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
+                      onClicked: root.service.ignorePullRequest(modelData.agentItem.repo, modelData.agentItem.value)
+                    }
                   }
                 }
               }
@@ -1771,352 +1791,372 @@ Panel {
             font.pixelSize: Style.font.caption
           }
 
-          SectionHeading {
-            id: repositoriesHeading
-            visible: ["overview", "changed", "other"].indexOf(root.view) >= 0 && (!filterController.filterText || root.filteredRepos.length > 0 || filterController.indexForKey("action:repositories-refresh") >= 0 || filterController.indexForKey("action:pull-changed") >= 0)
-            title: "Repositories · " + root.repoSummary(root.filteredRepos)
-            icon: ""
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            refreshable: true
-            refreshing: root.service ? root.service.repositoriesBusy : false
-            hasCursor: root.cursorKey === "action:repositories-refresh"
-            collapsible: root.sectionsCollapsible
-            expanded: root.sectionExpanded("repositories")
-            toggleHasCursor: root.cursorKey === "toggle:repositories"
-            onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:repositories")
-            onToggleRequested: root.toggleSection("repositories")
-            onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:repositories-refresh")
-            onRefreshRequested: root.activateAction("repositories-refresh")
-            trailingControl: Component {
-              PanelActionButton {
-                radius: height / 2
-                visible: root.view === "overview" || root.view === "changed"
-                enabled: root.service !== null && !root.service.pulling && root.service.pullableRepos.length > 0
-                iconText: ""
-                tooltipText: root.service && root.service.pulling ? "Pulling repositories" : "Pull incoming repository changes"
-                foreground: root.contentForeground
-                fontFamily: root.contentFontFamily
-                hasCursor: root.cursorKey === "action:pull-changed"
-                onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey("action:pull-changed") }
-                onClicked: root.activateAction("pull-changed")
-              }
-            }
-          }
+          PanelCard {
+            visible: repositoriesHeading.visible || (root.view === "notifications" && root.filteredActions.length > 0 && root.sectionExpanded("repositories"))
+            look: root.look
 
-          Column {
-            visible: root.sectionExpanded("repositories")
-            width: parent.width
-            spacing: Style.space(2)
-            Repeater {
-              id: repoRepeater
-              model: root.filteredRepos
-              CursorSurface {
-                radius: root.look.rowRadius
-                required property int index
-                required property var modelData
-                x: Style.space(8)
-                width: Math.max(0, contentColumn.width - Style.space(16))
-                implicitHeight: repoColumn.implicitHeight + Style.space(12)
-                hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                foreground: root.contentForeground
-                accent: root.contentForeground
-                Column {
-                  id: repoColumn
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.leftMargin: Style.space(8)
-                  anchors.rightMargin: Style.space(8)
-                  spacing: Style.space(2)
-                  Text { width: parent.width; text: (modelData.value.locked === true ? "󰌾 " : "") + String(modelData.value.name || ""); color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                  Text { width: parent.width; text: root.repoDetail(modelData.value); color: Qt.darker(root.contentForeground, 1.4); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+            SectionHeading {
+              id: repositoriesHeading
+              visible: ["overview", "changed", "other"].indexOf(root.view) >= 0 && (!filterController.filterText || root.filteredRepos.length > 0 || filterController.indexForKey("action:repositories-refresh") >= 0 || filterController.indexForKey("action:pull-changed") >= 0)
+              title: "Repositories · " + root.repoSummary(root.filteredRepos)
+              icon: ""
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              refreshable: true
+              refreshing: root.service ? root.service.repositoriesBusy : false
+              hasCursor: root.cursorKey === "action:repositories-refresh"
+              collapsible: root.sectionsCollapsible
+              expanded: root.sectionExpanded("repositories")
+              toggleHasCursor: root.cursorKey === "toggle:repositories"
+              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:repositories")
+              onToggleRequested: root.toggleSection("repositories")
+              onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:repositories-refresh")
+              onRefreshRequested: root.activateAction("repositories-refresh")
+              trailingControl: Component {
+                PanelActionButton {
+                  radius: height / 2
+                  visible: root.view === "overview" || root.view === "changed"
+                  enabled: root.service !== null && !root.service.pulling && root.service.pullableRepos.length > 0
+                  iconText: ""
+                  tooltipText: root.service && root.service.pulling ? "Pulling repositories" : "Pull incoming repository changes"
+                  foreground: root.contentForeground
+                  fontFamily: root.contentFontFamily
+                  hasCursor: root.cursorKey === "action:pull-changed"
+                  onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey("action:pull-changed") }
+                  onClicked: root.activateAction("pull-changed")
                 }
-                 MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: root.showRepoActions(modelData.value) }
               }
             }
-          }
 
-          Text {
-            visible: !filterController.filterText && (root.view === "overview" || root.view === "changed" || root.view === "other") && root.sectionExpanded("repositories") && root.filteredRepos.length === 0 && root.service && (root.service.panelError !== "" || !root.service.panelLoaded)
-            width: parent.width
-            text: root.service && root.service.panelError !== "" ? root.service.panelError : "Loading repositories"
-            color: Qt.darker(root.contentForeground, 1.4)
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.body
-            horizontalAlignment: Text.AlignHCenter
-          }
-
-          Column {
-            visible: (root.view === "overview" || root.view === "notifications") && root.sectionExpanded("repositories")
-            width: parent.width
-            spacing: Style.space(2)
-            Repeater {
-              id: overviewActionRepeater
-              model: root.filteredActions
-              Column {
-                required property int index
-                required property var modelData
-                width: contentColumn.width
-                spacing: Style.space(8)
-
+            Column {
+              visible: root.sectionExpanded("repositories")
+              width: parent.width
+              spacing: Style.space(2)
+              Repeater {
+                id: repoRepeater
+                model: root.filteredRepos
                 CursorSurface {
                   radius: root.look.rowRadius
-                  x: Style.space(8)
-                  width: Math.max(0, contentColumn.width - Style.space(16))
-                  implicitHeight: overviewActionRow.implicitHeight + Style.space(12)
+                  required property int index
+                  required property var modelData
+                  width: parent.width
+                  implicitHeight: repoColumn.implicitHeight + Style.space(12)
                   hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                   foreground: root.contentForeground
                   accent: root.contentForeground
-                  Row {
-                    id: overviewActionRow
+                  Column {
+                    id: repoColumn
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Style.space(8)
                     anchors.rightMargin: Style.space(8)
-                    spacing: Style.space(10)
-                    Text { width: Style.space(22); text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
-                    Text { width: Math.max(0, overviewActionRow.width - Style.space(32)); text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                    spacing: Style.space(2)
+                    Text { width: parent.width; text: (modelData.value.locked === true ? "󰌾 " : "") + String(modelData.value.name || ""); color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                    Text { width: parent.width; text: root.repoDetail(modelData.value); color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
                   }
-                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
+                   MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: root.showRepoActions(modelData.value) }
                 }
               }
             }
-          }
 
-          SectionHeading {
-            id: notificationsHeading
-            visible: (root.view === "overview" || root.view === "notifications") && (!filterController.filterText || root.filteredThreads.length > 0 || root.filteredFooterActions.length > 0 || filterController.indexForKey("action:notifications-refresh") >= 0 || filterController.indexForKey("action:notifications-dismiss") >= 0)
-            title: "Notifications · " + root.threadSummary(root.filteredThreads)
-            icon: ""
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            refreshable: true
-            refreshing: root.service ? root.service.notificationsBusy : false
-            hasCursor: root.cursorKey === "action:notifications-refresh"
-            collapsible: root.sectionsCollapsible
-            expanded: root.sectionExpanded("notifications")
-            toggleHasCursor: root.cursorKey === "toggle:notifications"
-            onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:notifications")
-            onToggleRequested: root.toggleSection("notifications")
-            onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:notifications-refresh")
-            onRefreshRequested: root.activateAction("notifications-refresh")
-            trailingControl: Component {
-              PanelActionButton {
-                radius: height / 2
-                enabled: root.notificationReviewEnabled
-                iconText: "󰄬"
-                tooltipText: "Review dependency notifications in Dotfiles"
-                foreground: root.contentForeground
-                fontFamily: root.contentFontFamily
-                hasCursor: root.cursorKey === "action:notifications-dismiss"
-                onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey("action:notifications-dismiss") }
-                onClicked: root.activateAction("notifications-dismiss")
-              }
+            Text {
+              visible: !filterController.filterText && (root.view === "overview" || root.view === "changed" || root.view === "other") && root.sectionExpanded("repositories") && root.filteredRepos.length === 0 && root.service && (root.service.panelError !== "" || !root.service.panelLoaded)
+              width: parent.width
+              text: root.service && root.service.panelError !== "" ? root.service.panelError : "Loading repositories"
+              color: root.dimColor
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.body
+              horizontalAlignment: Text.AlignHCenter
             }
-          }
 
-          Column {
-            visible: root.sectionExpanded("notifications")
-            width: parent.width
-            spacing: Style.space(2)
-            Repeater {
-              id: threadRepeater
-              model: root.filteredThreads
-              CursorSurface {
-                radius: root.look.rowRadius
-                required property int index
-                required property var modelData
-                x: Style.space(8)
-                width: Math.max(0, contentColumn.width - Style.space(16))
-                implicitHeight: threadColumn.implicitHeight + Style.space(12)
-                hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                foreground: root.contentForeground
-                accent: modelData.value.important === true && root.bar ? root.bar.urgent : root.contentForeground
+            Column {
+              visible: (root.view === "overview" || root.view === "notifications") && root.sectionExpanded("repositories")
+              width: parent.width
+              spacing: Style.space(2)
+              Repeater {
+                id: overviewActionRepeater
+                model: root.filteredActions
                 Column {
-                  id: threadColumn
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.leftMargin: Style.space(8)
-                  anchors.rightMargin: Style.space(8)
-                  spacing: Style.space(2)
-                  Text { width: parent.width; text: String(modelData.value.repo || ""); color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; font.bold: modelData.value.unread === true; elide: Text.ElideRight }
-                  Text { width: parent.width; text: String(modelData.value.title || ""); color: Qt.darker(root.contentForeground, 1.25); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                  Text { width: parent.width; text: (modelData.value.bot === true ? "dependency · " : "") + String(modelData.value.reason || "") + " · " + String(modelData.value.type || ""); color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                  required property int index
+                  required property var modelData
+                  width: parent.width
+                  spacing: Style.space(8)
+
+                  CursorSurface {
+                    radius: root.look.rowRadius
+                    width: parent.width
+                    implicitHeight: overviewActionRow.implicitHeight + Style.space(12)
+                    hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
+                    foreground: root.contentForeground
+                    accent: root.contentForeground
+                    Row {
+                      id: overviewActionRow
+                      anchors.left: parent.left
+                      anchors.right: parent.right
+                      anchors.verticalCenter: parent.verticalCenter
+                      anchors.leftMargin: Style.space(8)
+                      anchors.rightMargin: Style.space(8)
+                      spacing: Style.space(10)
+                      Text { width: Style.space(22); text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
+                      Text { width: Math.max(0, overviewActionRow.width - Style.space(32)); text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                    }
+                    MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
+                  }
                 }
-                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateThread(modelData.value, mouse.modifiers) } }
               }
             }
           }
 
-          Text {
-            visible: (root.view === "overview" || root.view === "notifications") && !filterController.filterText && root.sectionExpanded("notifications") && root.threadCount === 0 && root.service && (root.service.notificationsError !== "" || !root.service.notificationsLoaded)
-            width: parent.width
-            text: root.service && root.service.notificationsError !== "" ? root.service.notificationsError : "Loading notifications"
-            color: Qt.darker(root.contentForeground, 1.4)
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.body
-            horizontalAlignment: Text.AlignHCenter
-          }
+          PanelCard {
+            visible: notificationsHeading.visible
+            look: root.look
 
-          Column {
-            visible: (root.view === "overview" || root.view === "notifications") && root.sectionExpanded("notifications") && root.filteredFooterActions.length > 0
-            width: parent.width
-            spacing: Style.space(8)
+            SectionHeading {
+              id: notificationsHeading
+              visible: (root.view === "overview" || root.view === "notifications") && (!filterController.filterText || root.filteredThreads.length > 0 || root.filteredFooterActions.length > 0 || filterController.indexForKey("action:notifications-refresh") >= 0 || filterController.indexForKey("action:notifications-dismiss") >= 0)
+              title: "Notifications · " + root.threadSummary(root.filteredThreads)
+              icon: ""
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              refreshable: true
+              refreshing: root.service ? root.service.notificationsBusy : false
+              hasCursor: root.cursorKey === "action:notifications-refresh"
+              collapsible: root.sectionsCollapsible
+              expanded: root.sectionExpanded("notifications")
+              toggleHasCursor: root.cursorKey === "toggle:notifications"
+              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:notifications")
+              onToggleRequested: root.toggleSection("notifications")
+              onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:notifications-refresh")
+              onRefreshRequested: root.activateAction("notifications-refresh")
+              trailingControl: Component {
+                PanelActionButton {
+                  radius: height / 2
+                  enabled: root.notificationReviewEnabled
+                  iconText: "󰄬"
+                  tooltipText: "Review dependency notifications in Dotfiles"
+                  foreground: root.contentForeground
+                  fontFamily: root.contentFontFamily
+                  hasCursor: root.cursorKey === "action:notifications-dismiss"
+                  onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey("action:notifications-dismiss") }
+                  onClicked: root.activateAction("notifications-dismiss")
+                }
+              }
+            }
 
-            Repeater {
-              id: footerActionRepeater
-              model: root.filteredFooterActions
-              Column {
-                required property int index
-                required property var modelData
-                width: contentColumn.width
-                spacing: Style.space(8)
-
+            Column {
+              visible: root.sectionExpanded("notifications")
+              width: parent.width
+              spacing: Style.space(2)
+              Repeater {
+                id: threadRepeater
+                model: root.filteredThreads
                 CursorSurface {
                   radius: root.look.rowRadius
-                  x: Style.space(8)
-                  width: Math.max(0, contentColumn.width - Style.space(16))
-                  implicitHeight: footerActionRow.implicitHeight + Style.space(12)
+                  required property int index
+                  required property var modelData
+                  width: parent.width
+                  implicitHeight: threadColumn.implicitHeight + Style.space(12)
                   hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                   foreground: root.contentForeground
-                  accent: root.contentForeground
-                  Row {
-                    id: footerActionRow
+                  accent: modelData.value.important === true && root.bar ? root.bar.urgent : root.contentForeground
+                  Column {
+                    id: threadColumn
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Style.space(8)
                     anchors.rightMargin: Style.space(8)
+                    spacing: Style.space(2)
+                    Text { width: parent.width; text: String(modelData.value.repo || ""); color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; font.bold: modelData.value.unread === true; elide: Text.ElideRight }
+                    Text { width: parent.width; text: String(modelData.value.title || ""); color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                    Text { width: parent.width; text: (modelData.value.bot === true ? "dependency · " : "") + String(modelData.value.reason || "") + " · " + String(modelData.value.type || ""); color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                  }
+                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateThread(modelData.value, mouse.modifiers) } }
+                }
+              }
+            }
+
+            Text {
+              visible: (root.view === "overview" || root.view === "notifications") && !filterController.filterText && root.sectionExpanded("notifications") && root.threadCount === 0 && root.service && (root.service.notificationsError !== "" || !root.service.notificationsLoaded)
+              width: parent.width
+              text: root.service && root.service.notificationsError !== "" ? root.service.notificationsError : "Loading notifications"
+              color: root.dimColor
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.body
+              horizontalAlignment: Text.AlignHCenter
+            }
+
+            Column {
+              visible: (root.view === "overview" || root.view === "notifications") && root.sectionExpanded("notifications") && root.filteredFooterActions.length > 0
+              width: parent.width
+              spacing: Style.space(8)
+
+              Repeater {
+                id: footerActionRepeater
+                model: root.filteredFooterActions
+                Column {
+                  required property int index
+                  required property var modelData
+                  width: parent.width
+                  spacing: Style.space(8)
+
+                  CursorSurface {
+                    radius: root.look.rowRadius
+                    width: parent.width
+                    implicitHeight: footerActionRow.implicitHeight + Style.space(12)
+                    hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
+                    foreground: root.contentForeground
+                    accent: root.contentForeground
+                    Row {
+                      id: footerActionRow
+                      anchors.left: parent.left
+                      anchors.right: parent.right
+                      anchors.verticalCenter: parent.verticalCenter
+                      anchors.leftMargin: Style.space(8)
+                      anchors.rightMargin: Style.space(8)
+                      spacing: Style.space(10)
+                      Text { width: Style.space(22); text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
+                      Column {
+                        width: Math.max(0, footerActionRow.width - Style.space(32))
+                        spacing: Style.space(2)
+                        Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                        Text { width: parent.width; text: modelData.secondaryText; color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                      }
+                    }
+                    MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
+                  }
+                }
+              }
+            }
+          }
+
+          PanelCard {
+            visible: root.view === "overview" || root.pullRequestView
+            look: root.look
+
+            PullRequests {
+              id: pullRequestsSection
+              visible: root.view === "overview" || root.pullRequestView
+              width: parent.width
+              rows: root.filteredPullRequestRows
+              view: root.view
+              cursorKey: root.cursorKey
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              refreshing: root.service ? root.service.pullRequestsBusy : false
+              status: root.pullRequestStatus()
+              onHovered: function(key) { filterController.cursorIndex = filterController.indexForKey(key) }
+              onActivated: function(entry, modifiers) { root.activateEntry(entry, modifiers) }
+              onRefreshRequested: root.activateAction("pulls-refresh")
+              sectionsCollapsible: root.sectionsCollapsible
+              expanded: ({ pulls: root.sectionExpanded("pulls"), "pulls-empty": root.sectionExpanded("pulls-empty") })
+              onToggleRequested: function(id) { root.toggleSection(id) }
+              onIgnoreRequested: function(entry) { if (root.service) root.service.ignorePullRequest(root.selectedPullRequests, entry.value) }
+              onAgentRequested: function(entry) { root.showItemAgentPicker("pull", root.selectedPullRequests, entry.value) }
+              checkingOut: root.service ? root.service.agentLaunching : false
+              onCheckoutRequested: function(entry) { if (root.service) root.service.checkoutPullRequest(root.selectedPullRequests, entry.value) }
+            }
+          }
+
+          PanelCard {
+            visible: root.view === "overview" || root.issueView
+            look: root.look
+
+            Issues {
+              id: issuesSection
+              visible: root.view === "overview" || root.issueView
+              width: parent.width
+              rows: root.filteredIssueRows
+              view: root.view
+              cursorKey: root.cursorKey
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              refreshing: root.service ? root.service.issuesBusy : false
+              status: root.issueStatus()
+              onHovered: function(key) { filterController.cursorIndex = filterController.indexForKey(key) }
+              onActivated: function(entry, modifiers) { root.activateEntry(entry, modifiers) }
+              onRefreshRequested: root.activateAction("issues-refresh")
+              sectionsCollapsible: root.sectionsCollapsible
+              expanded: ({ issues: root.sectionExpanded("issues"), "issues-empty": root.sectionExpanded("issues-empty") })
+              onToggleRequested: function(id) { root.toggleSection(id) }
+              onAgentRequested: function(entry) { root.showItemAgentPicker("issue", root.selectedIssues, entry.value) }
+              onCopyRequested: function(entry) { if (root.service) root.service.copyIssueLink(entry.value) }
+            }
+          }
+
+          PanelCard {
+            visible: logHeading.visible
+            look: root.look
+
+            SectionHeading {
+              id: logHeading
+              visible: ["overview", "repo", "commits"].indexOf(root.view) >= 0 && (!filterController.filterText || root.filteredLogRows.length > 0 || filterController.indexForKey("action:log-refresh") >= 0)
+              title: (root.logRepoMode ? "Commits" : "Recent commits") + " · " + root.logHeadingCount()
+              icon: ""
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+              refreshable: true
+              refreshing: root.service ? root.service.logBusy : false
+              hasCursor: root.cursorKey === "action:log-refresh"
+              collapsible: root.sectionsCollapsible
+              expanded: root.sectionExpanded("log")
+              toggleHasCursor: root.cursorKey === "toggle:log"
+              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:log")
+              onToggleRequested: root.toggleSection("log")
+              onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:log-refresh")
+              onRefreshRequested: root.activateAction("log-refresh")
+            }
+
+            Text {
+              readonly property string status: root.logStatus()
+              visible: logHeading.visible && !filterController.filterText && root.sectionExpanded("log") && status !== ""
+              width: parent.width
+              text: status
+              textFormat: Text.PlainText
+              wrapMode: Text.WrapAnywhere
+              color: root.dimColor
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.caption
+            }
+
+            Column {
+              visible: ["overview", "repo", "commits"].indexOf(root.view) >= 0 && root.sectionExpanded("log")
+              width: parent.width
+              spacing: Style.space(2)
+              Repeater {
+                id: logRepeater
+                model: root.filteredLogRows
+                CursorSurface {
+                  radius: root.look.rowRadius
+                  required property var modelData
+                  width: parent.width
+                  implicitHeight: logRow.implicitHeight + Style.space(12)
+                  hasCursor: root.cursorKey === modelData.key
+                  foreground: root.contentForeground
+                  accent: root.contentForeground
+                  Row {
+                    id: logRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: Style.space(8)
                     spacing: Style.space(10)
                     Text { width: Style.space(22); text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
                     Column {
-                      width: Math.max(0, footerActionRow.width - Style.space(32))
+                      width: Math.max(0, logRow.width - Style.space(32))
                       spacing: Style.space(2)
-                      Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                      Text { width: parent.width; text: modelData.secondaryText; color: Qt.darker(root.contentForeground, 1.4); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                      Text { width: parent.width; text: modelData.primaryText; textFormat: Text.PlainText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
+                      Text { visible: text !== ""; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
                     }
                   }
-                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
-                }
-              }
-            }
-          }
-
-          PullRequests {
-            id: pullRequestsSection
-            visible: root.view === "overview" || root.pullRequestView
-            width: parent.width
-            rows: root.filteredPullRequestRows
-            view: root.view
-            cursorKey: root.cursorKey
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            refreshing: root.service ? root.service.pullRequestsBusy : false
-            status: root.pullRequestStatus()
-            onHovered: function(key) { filterController.cursorIndex = filterController.indexForKey(key) }
-            onActivated: function(entry, modifiers) { root.activateEntry(entry, modifiers) }
-            onRefreshRequested: root.activateAction("pulls-refresh")
-            sectionsCollapsible: root.sectionsCollapsible
-            expanded: ({ pulls: root.sectionExpanded("pulls"), "pulls-empty": root.sectionExpanded("pulls-empty") })
-            onToggleRequested: function(id) { root.toggleSection(id) }
-            onIgnoreRequested: function(entry) { if (root.service) root.service.ignorePullRequest(root.selectedPullRequests, entry.value) }
-            onAgentRequested: function(entry) { root.showItemAgentPicker("pull", root.selectedPullRequests, entry.value) }
-            checkingOut: root.service ? root.service.agentLaunching : false
-            onCheckoutRequested: function(entry) { if (root.service) root.service.checkoutPullRequest(root.selectedPullRequests, entry.value) }
-          }
-
-          Issues {
-            id: issuesSection
-            visible: root.view === "overview" || root.issueView
-            width: parent.width
-            rows: root.filteredIssueRows
-            view: root.view
-            cursorKey: root.cursorKey
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            refreshing: root.service ? root.service.issuesBusy : false
-            status: root.issueStatus()
-            onHovered: function(key) { filterController.cursorIndex = filterController.indexForKey(key) }
-            onActivated: function(entry, modifiers) { root.activateEntry(entry, modifiers) }
-            onRefreshRequested: root.activateAction("issues-refresh")
-            sectionsCollapsible: root.sectionsCollapsible
-            expanded: ({ issues: root.sectionExpanded("issues"), "issues-empty": root.sectionExpanded("issues-empty") })
-            onToggleRequested: function(id) { root.toggleSection(id) }
-            onAgentRequested: function(entry) { root.showItemAgentPicker("issue", root.selectedIssues, entry.value) }
-            onCopyRequested: function(entry) { if (root.service) root.service.copyIssueLink(entry.value) }
-          }
-
-          SectionHeading {
-            id: logHeading
-            visible: ["overview", "repo", "commits"].indexOf(root.view) >= 0 && (!filterController.filterText || root.filteredLogRows.length > 0 || filterController.indexForKey("action:log-refresh") >= 0)
-            title: (root.logRepoMode ? "Commits" : "Recent commits") + " · " + root.logHeadingCount()
-            icon: ""
-            foreground: root.contentForeground
-            fontFamily: root.contentFontFamily
-            refreshable: true
-            refreshing: root.service ? root.service.logBusy : false
-            hasCursor: root.cursorKey === "action:log-refresh"
-            collapsible: root.sectionsCollapsible
-            expanded: root.sectionExpanded("log")
-            toggleHasCursor: root.cursorKey === "toggle:log"
-            onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:log")
-            onToggleRequested: root.toggleSection("log")
-            onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:log-refresh")
-            onRefreshRequested: root.activateAction("log-refresh")
-          }
-
-          Text {
-            readonly property string status: root.logStatus()
-            visible: logHeading.visible && !filterController.filterText && root.sectionExpanded("log") && status !== ""
-            width: parent.width
-            text: status
-            textFormat: Text.PlainText
-            wrapMode: Text.WrapAnywhere
-            color: Qt.darker(root.contentForeground, 1.4)
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-          }
-
-          Column {
-            visible: ["overview", "repo", "commits"].indexOf(root.view) >= 0 && root.sectionExpanded("log")
-            width: parent.width
-            spacing: Style.space(2)
-            Repeater {
-              id: logRepeater
-              model: root.filteredLogRows
-              CursorSurface {
-                radius: root.look.rowRadius
-                required property var modelData
-                x: Style.space(8)
-                width: Math.max(0, contentColumn.width - Style.space(16))
-                implicitHeight: logRow.implicitHeight + Style.space(12)
-                hasCursor: root.cursorKey === modelData.key
-                foreground: root.contentForeground
-                accent: root.contentForeground
-                Row {
-                  id: logRow
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.margins: Style.space(8)
-                  spacing: Style.space(10)
-                  Text { width: Style.space(22); text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
-                  Column {
-                    width: Math.max(0, logRow.width - Style.space(32))
-                    spacing: Style.space(2)
-                    Text { width: parent.width; text: modelData.primaryText; textFormat: Text.PlainText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                    Text { visible: text !== ""; width: parent.width; text: modelData.secondaryText; textFormat: Text.PlainText; color: Qt.darker(root.contentForeground, 1.4); font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
+                  MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
+                    onClicked: function(mouse) { root.activateEntry(modelData, mouse.modifiers) }
                   }
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key)
-                  onClicked: function(mouse) { root.activateEntry(modelData, mouse.modifiers) }
                 }
               }
             }
@@ -2126,7 +2166,7 @@ Panel {
             visible: filterController.filterText && filterController.count === 0
             width: parent.width
             text: "No matches for “" + filterController.filterText + "”"
-            color: Qt.darker(root.contentForeground, 1.4)
+            color: root.dimColor
             font.family: root.contentFontFamily
             font.pixelSize: Style.font.body
             horizontalAlignment: Text.AlignHCenter

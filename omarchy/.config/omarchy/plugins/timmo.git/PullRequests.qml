@@ -107,8 +107,7 @@ Column {
           CursorSurface {
             radius: root.look.rowRadius
             required property var modelData
-            x: Style.space(8)
-            width: Math.max(0, group.width - Style.space(16))
+            width: group.width
             implicitHeight: row.implicitHeight + Style.space(12)
             hasCursor: root.cursorKey === modelData.key
             foreground: root.foreground
