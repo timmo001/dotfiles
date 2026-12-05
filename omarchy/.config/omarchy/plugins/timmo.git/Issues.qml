@@ -103,7 +103,8 @@ Column {
             id: item
             required property var modelData
             readonly property bool issue: modelData.kind === "issue"
-            width: group.width
+            x: Style.space(8)
+            width: group.width - Style.space(16)
             implicitHeight: row.implicitHeight + Style.space(12)
             hasCursor: root.cursorKey === modelData.key
             foreground: root.foreground

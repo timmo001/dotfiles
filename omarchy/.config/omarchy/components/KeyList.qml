@@ -13,7 +13,9 @@ Column {
   property PanelLook look: PanelLook { foreground: root.foreground }
   property color mutedColor: look.muted
   property string fontFamily: Style.font.family
-  property real horizontalPadding: Style.space(6)
+  // How far it sits in from each side, under a heading in a PanelCard.
+  property real indent: 0
+  property real horizontalPadding: Style.space(6) + indent
 
   width: parent ? parent.width : implicitWidth
   spacing: Style.space(12)

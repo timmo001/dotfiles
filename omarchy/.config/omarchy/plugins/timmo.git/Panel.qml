@@ -1369,7 +1369,8 @@ Panel {
                 CursorSurface {
                   radius: root.look.rowRadius
                   required property var modelData
-                  width: parent.width
+                  x: Style.space(8)
+                  width: parent.width - Style.space(16)
                   implicitHeight: pullStatusRow.implicitHeight + Style.space(12)
                   hasCursor: root.cursorKey === modelData.key
                   foreground: root.contentForeground
@@ -1421,15 +1422,10 @@ Panel {
 
             Component {
               id: filesSectionDelegate
-              // A card of its own, or plain inside the workspace's card on the overview
+              // A section of its own, or part of the workspace's on the overview
               PanelCard {
                 id: filesSection
-                readonly property bool nested: root.view === "overview"
                 look: root.look
-                color: nested ? "transparent" : look.raised
-                border.width: nested ? 0 : 1
-                horizontalPadding: nested ? 0 : Style.space(12)
-                verticalPadding: nested ? 0 : Style.space(6)
                 required property var modelData
                 readonly property alias heading: filesHeading
                 readonly property string sectionId: "files:" + modelData.target
@@ -1553,7 +1549,8 @@ Panel {
                   radius: root.look.rowRadius
                   required property var modelData
                   visible: !modelData.hidden
-                  width: parent.width
+                  x: Style.space(8)
+                  width: parent.width - Style.space(16)
                   implicitHeight: contextActionRow.implicitHeight + Style.space(12)
                   hasCursor: root.cursorKey === modelData.key
                   foreground: root.contentForeground
@@ -1683,7 +1680,8 @@ Panel {
                   required property int index
                   required property var modelData
                   visible: !modelData.hidden
-                  width: parent.width
+                  x: Style.space(8)
+                  width: parent.width - Style.space(16)
                   implicitHeight: actionRow.implicitHeight + Style.space(12)
                   hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                   foreground: root.contentForeground
@@ -1847,7 +1845,8 @@ Panel {
                   radius: root.look.rowRadius
                   required property int index
                   required property var modelData
-                  width: parent.width
+                  x: Style.space(8)
+                  width: parent.width - Style.space(16)
                   implicitHeight: repoColumn.implicitHeight + Style.space(12)
                   hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                   foreground: root.contentForeground
@@ -1893,7 +1892,8 @@ Panel {
 
                   CursorSurface {
                     radius: root.look.rowRadius
-                    width: parent.width
+                    x: Style.space(8)
+                    width: parent.width - Style.space(16)
                     implicitHeight: overviewActionRow.implicitHeight + Style.space(12)
                     hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                     foreground: root.contentForeground
@@ -1963,7 +1963,8 @@ Panel {
                   radius: root.look.rowRadius
                   required property int index
                   required property var modelData
-                  width: parent.width
+                  x: Style.space(8)
+                  width: parent.width - Style.space(16)
                   implicitHeight: threadColumn.implicitHeight + Style.space(12)
                   hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                   foreground: root.contentForeground
@@ -2011,7 +2012,8 @@ Panel {
 
                   CursorSurface {
                     radius: root.look.rowRadius
-                    width: parent.width
+                    x: Style.space(8)
+                    width: parent.width - Style.space(16)
                     implicitHeight: footerActionRow.implicitHeight + Style.space(12)
                     hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                     foreground: root.contentForeground
@@ -2138,7 +2140,8 @@ Panel {
                 CursorSurface {
                   radius: root.look.rowRadius
                   required property var modelData
-                  width: parent.width
+                  x: Style.space(8)
+                  width: parent.width - Style.space(16)
                   implicitHeight: logRow.implicitHeight + Style.space(12)
                   hasCursor: root.cursorKey === modelData.key
                   foreground: root.contentForeground

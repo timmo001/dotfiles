@@ -6,9 +6,9 @@ import qs.Commons as Commons
 // an optional control at the end, such as a PanelButton or PanelChip. Given a
 // FilterablePanel and its key, it follows the panel's keyboard cursor, takes
 // the cursor when the pointer moves over it and reports a click as
-// `activated`. Rows in a PanelCard draw the line between them.
-// Docs: /desktop/panels#panelrow
-Rectangle {
+// `activated`. Rows in a PanelCard draw the line between them and sit in by
+// its `rowIndent`. Docs: /desktop/panels#panelrow
+Item {
   id: root
 
   // The FilterablePanel whose cursor the row follows, and the row's key in it.
@@ -49,21 +49,32 @@ Rectangle {
 
   readonly property int entryIndex: controller && entryKey !== "" ? controller.indexForKey(entryKey) : -1
 
+  // How far the row sits in from each side, under a heading in a PanelCard.
+  property real indent: 0
+
   width: parent ? parent.width : implicitWidth
   implicitHeight: Math.max(look.controlHeight + Style.space(8),
     Math.max(textColumn.implicitHeight, iconItem.implicitHeight, trailingLoader.implicitHeight) + verticalPadding * 2)
-  radius: look.rowRadius
-  color: hasCursor ? look.hover : "transparent"
-  border.width: hasCursor ? 1 : 0
-  border.color: look.cursorBorder
 
-  Behavior on color { ColorAnimation { duration: Style.duration(60) } }
+  // The row's highlight and line, inset by `indent`
+  Rectangle {
+    id: surface
+    x: root.indent
+    width: root.width - root.indent * 2
+    height: root.height
+    radius: root.look.rowRadius
+    color: root.hasCursor ? root.look.hover : "transparent"
+    border.width: root.hasCursor ? 1 : 0
+    border.color: root.look.cursorBorder
+
+    Behavior on color { ColorAnimation { duration: Style.duration(60) } }
+  }
 
   Rectangle {
     visible: root.showDivider && !root.hasCursor
-    anchors.top: parent.top
-    anchors.left: parent.left
-    anchors.right: parent.right
+    anchors.top: surface.top
+    anchors.left: surface.left
+    anchors.right: surface.right
     height: 1
     color: root.look.line
   }
@@ -73,7 +84,7 @@ Rectangle {
   // row slides under a still one.
   MouseArea {
     id: area
-    anchors.fill: parent
+    anchors.fill: surface
     enabled: root.interactive
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
@@ -90,7 +101,7 @@ Rectangle {
 
   Item {
     id: content
-    anchors.fill: parent
+    anchors.fill: surface
     anchors.leftMargin: root.horizontalPadding
     anchors.rightMargin: root.horizontalPadding
     opacity: !root.pending ? 1 : (Style.reduceMotion ? 0.6 : pulse.value)

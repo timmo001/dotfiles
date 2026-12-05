@@ -307,7 +307,8 @@ Panel {
                     id: rowSurface
                     required property var modelData
                     readonly property var thread: modelData.value
-                    width: parent.width
+                    x: Style.space(8)
+                    width: parent.width - Style.space(16)
                     implicitHeight: rowColumn.implicitHeight + Style.space(12)
                     hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
                     foreground: root.contentForeground

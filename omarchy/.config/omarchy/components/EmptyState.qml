@@ -18,10 +18,12 @@ Row {
   property int horizontalAlignment: Text.AlignLeft
   property real horizontalPadding: Style.space(8)
   property real verticalPadding: Style.space(8)
+  // How far it sits in from each side, under a heading in a PanelCard.
+  property real indent: 0
 
   width: parent ? parent.width : implicitWidth
-  leftPadding: horizontalPadding
-  rightPadding: horizontalPadding
+  leftPadding: horizontalPadding + indent
+  rightPadding: horizontalPadding + indent
   topPadding: verticalPadding
   bottomPadding: verticalPadding
   spacing: Style.space(8)

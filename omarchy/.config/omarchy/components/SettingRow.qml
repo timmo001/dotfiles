@@ -6,8 +6,9 @@ import qs.Commons as Commons
 // the end: a Stepper, a PanelSegmented, a ToggleSwitch or the panel's own.
 // Given a FilterablePanel and its key, it follows the panel's keyboard cursor
 // and takes it when the pointer moves over it. Flag its entry `adjustable` so
-// Left and Right change the control. Docs: /desktop/panels#settingrow
-Rectangle {
+// Left and Right change the control. In a PanelCard it sits in by its
+// `rowIndent`. Docs: /desktop/panels#settingrow
+Item {
   id: root
 
   // The FilterablePanel whose cursor the row follows, and the row's key in it.
@@ -36,21 +37,32 @@ Rectangle {
 
   readonly property int entryIndex: controller && entryKey !== "" ? controller.indexForKey(entryKey) : -1
 
+  // How far the row sits in from each side, under a heading in a PanelCard.
+  property real indent: 0
+
   width: parent ? parent.width : implicitWidth
   implicitHeight: Math.max(look.controlHeight + Style.space(8),
     Math.max(labels.implicitHeight, controlSlot.childrenRect.height) + verticalPadding * 2)
-  radius: look.rowRadius
-  color: hasCursor ? look.hover : "transparent"
-  border.width: hasCursor ? 1 : 0
-  border.color: look.cursorBorder
 
-  Behavior on color { ColorAnimation { duration: Style.duration(60) } }
+  // The row's highlight and line, inset by `indent`
+  Rectangle {
+    id: surface
+    x: root.indent
+    width: root.width - root.indent * 2
+    height: root.height
+    radius: root.look.rowRadius
+    color: root.hasCursor ? root.look.hover : "transparent"
+    border.width: root.hasCursor ? 1 : 0
+    border.color: root.look.cursorBorder
+
+    Behavior on color { ColorAnimation { duration: Style.duration(60) } }
+  }
 
   Rectangle {
     visible: root.showDivider && !root.hasCursor
-    anchors.top: parent.top
-    anchors.left: parent.left
-    anchors.right: parent.right
+    anchors.top: surface.top
+    anchors.left: surface.left
+    anchors.right: surface.right
     height: 1
     color: root.look.line
   }
@@ -72,7 +84,7 @@ Rectangle {
 
   Column {
     id: labels
-    anchors.left: parent.left
+    anchors.left: surface.left
     anchors.leftMargin: root.horizontalPadding
     anchors.right: controlSlot.left
     anchors.rightMargin: Style.space(12)
@@ -103,7 +115,7 @@ Rectangle {
 
   Item {
     id: controlSlot
-    anchors.right: parent.right
+    anchors.right: surface.right
     anchors.rightMargin: root.horizontalPadding
     anchors.verticalCenter: parent.verticalCenter
     width: childrenRect.width
