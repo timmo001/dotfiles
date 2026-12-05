@@ -1,4 +1,4 @@
-import { extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Duration, Effect, FileSystem, Option, Schema } from "effect";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -6,16 +6,21 @@ import {
   activeWindow,
   addOutput,
   agentScreenGive,
+  borderView,
   type Client,
   clients,
+  describeBorder,
   dispatch,
   fail,
   findOutput,
   isHiddenOutput,
+  type LabelState,
+  labelView,
   MEDIA,
   monitors,
   notify,
   opacityView,
+  paddingView,
   type Place,
   placeView,
   readTakeover,
@@ -68,6 +73,8 @@ const OpenedSchema = Schema.Record(
     target: Schema.optionalKey(Schema.String),
     // Whether it plays media the controls can pause and turn up or down
     player: Schema.optionalKey(Schema.Boolean),
+    // The media screen's shape while it's in front, as W:H
+    aspect: Schema.optionalKey(Schema.String),
   }),
 );
 
@@ -206,11 +213,252 @@ const reveal = Effect.gen(function* () {
   if ((yield* currentView) === "hidden") yield* applyView("corner");
 }).pipe(Effect.withSpan("Overlay.reveal"));
 
+/** The media screen's shape as hypr/monitors.lua sets it up, 2560x1440. */
+const DEFAULT_ASPECT = "16:9";
+
+/** The height every shape keeps, as hypr/monitors.lua's mode has it. */
+const MODE_HEIGHT = 1440;
+
+/** As wide as a mode gets, for the widest shapes. */
+const MODE_MAX_WIDTH = 3840;
+
+/** Shapes fit snaps to when the picture is within 3% of one. */
+const COMMON_ASPECTS = [
+  "21:9",
+  "16:9",
+  "16:10",
+  "3:2",
+  "4:3",
+  "5:4",
+  "1:1",
+  "4:5",
+  "3:4",
+  "2:3",
+  "10:16",
+  "9:16",
+];
+
+const AspectsSchema = Schema.Record(Schema.String, Schema.String);
+
+const decodeAspects = Schema.decodeEffect(Schema.fromJsonString(AspectsSchema));
+
+/** The shape each link, file or camera page was last given, kept for good. */
+const aspectsFile = () =>
+  join(
+    process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? "", ".local/state"),
+    "dot",
+    "overlay-aspects.json",
+  );
+
+const readAspects = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  return yield* fs.readFileString(aspectsFile()).pipe(
+    Effect.flatMap(decodeAspects),
+    Effect.orElseSucceed((): Record<string, string> => ({})),
+  );
+}).pipe(Effect.withSpan("Overlay.readAspects"));
+
+const writeAspects = Effect.fn("Overlay.writeAspects")(function* (
+  aspects: Record<string, string>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = aspectsFile();
+
+  yield* fs.makeDirectory(dirname(path), { recursive: true });
+  yield* fs.writeFileString(path, `${JSON.stringify(aspects, null, 2)}\n`);
+});
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+/** Width over height of a W:H shape. */
+const aspectValue = (aspect: string) => {
+  const [width = 16, height = 9] = aspect.split(":").map(Number);
+
+  return width / height;
+};
+
+/** A shape as W:H in lowest terms, from W:H, WxH or W/H. */
+const parseAspect = (value: string) => {
+  const match = /^(\d{1,5})\s*[:x/]\s*(\d{1,5})$/.exec(value.trim());
+  const width = Number(match?.[1]);
+  const height = Number(match?.[2]);
+
+  if (!width || !height) return Option.none<string>();
+
+  const divisor = gcd(width, height);
+
+  return Option.some(`${width / divisor}:${height / divisor}`);
+};
+
+/** The common shape a measured one is within 3% of, or it in lowest terms. */
+const snapAspect = (width: number, height: number) => {
+  const ratio = width / height;
+
+  const near = COMMON_ASPECTS.find(
+    (aspect) => Math.abs(aspectValue(aspect) / ratio - 1) < 0.03,
+  );
+
+  return near ?? Option.getOrElse(parseAspect(`${width}:${height}`), () => "");
+};
+
+/** The media screen's mode for a shape: 1440 high, or 3840 wide at most. */
+const modeFor = (aspect: string) => {
+  const ratio = aspectValue(aspect);
+  // Multiples of 8 keep the logical size whole at hypr/monitors.lua's 1.6
+  let width = Math.round((MODE_HEIGHT * ratio) / 8) * 8;
+  let height = MODE_HEIGHT;
+
+  if (width > MODE_MAX_WIDTH) {
+    width = MODE_MAX_WIDTH;
+    height = Math.round(MODE_MAX_WIDTH / ratio / 8) * 8;
+  }
+
+  return { width, height };
+};
+
+/** Give the media screen a shape, keeping where it sits and its scale. */
+const applyAspect = Effect.fn("Overlay.applyAspect")(function* (
+  aspect: string,
+) {
+  const executor = yield* CommandExecutor;
+  const output = yield* findOutput(MEDIA);
+
+  if (Option.isNone(output)) return;
+
+  const { width, height } = modeFor(aspect);
+
+  if (output.value.width === width && output.value.height === height) return;
+
+  const reply = (yield* executor.run("hyprctl", [
+    "eval",
+    `hl.monitor({ output = "${MEDIA}", mode = "${width}x${height}@60", position = "${output.value.x}x${output.value.y}", scale = ${output.value.scale} })`,
+  ])).trim();
+
+  if (reply !== "ok")
+    return yield* fail(`Hyprland refused the ${aspect} shape: ${reply}`);
+});
+
 /**
- * Make a window fill the media screen, without the bar or gaps by default.
- * The media screen goes back to its own workspace first, since a numbered
- * one has been seen showing there instead, leaving the view empty. The app
- * isn't told it's full screen, so a browser shows no "press Esc" notice.
+ * The shape a window on the media screen wants: its own, else the one its
+ * link, file or camera page was last given, else the usual 16:9.
+ */
+const aspectFor = Effect.fn("Overlay.aspectFor")(function* (address: string) {
+  const record = (yield* readOpened)[address];
+
+  if (record?.aspect) return record.aspect;
+
+  const remembered = record?.target
+    ? (yield* readAspects)[record.target]
+    : undefined;
+
+  return remembered ?? DEFAULT_ASPECT;
+});
+
+/** Near black, as the bars around a letterboxed picture are. */
+const BAR_LEVEL = 16;
+
+/**
+ * Measure the picture on the media screen inside the black bars a player
+ * puts around it, from a screenshot. The bars' own extent gives the
+ * picture's other side, so a player's controls along an edge don't count.
+ */
+const measurePicture = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+
+  const path = join(
+    process.env.XDG_RUNTIME_DIR ?? "/tmp",
+    "dot-overlay-fit.ppm",
+  );
+
+  yield* executor.run("grim", ["-t", "ppm", "-o", MEDIA, path]);
+
+  const bytes = yield* fs
+    .readFile(path)
+    .pipe(Effect.ensuring(fs.remove(path).pipe(Effect.ignore)));
+
+  // P6, then width, height and the largest value, each after whitespace
+  const header = /^P6\s+(\d+)\s+(\d+)\s+(\d+)\s/.exec(
+    new TextDecoder().decode(bytes.subarray(0, 64)),
+  );
+
+  if (!header)
+    return yield* fail("The media screen's screenshot can't be read.");
+
+  const width = Number(header[1]);
+  const height = Number(header[2]);
+  const start = header[0].length;
+
+  const dark = (x: number, y: number) => {
+    const at = start + (y * width + x) * 3;
+
+    return (
+      (bytes[at] ?? 255) < BAR_LEVEL &&
+      (bytes[at + 1] ?? 255) < BAR_LEVEL &&
+      (bytes[at + 2] ?? 255) < BAR_LEVEL
+    );
+  };
+
+  // How far a bar runs from the top along the left edge, or along the top
+  // from the left
+  let sideRun = 0;
+
+  while (sideRun < height && dark(2, sideRun)) sideRun++;
+
+  let topRun = 0;
+
+  while (topRun < width && dark(topRun, 2)) topRun++;
+
+  const step = 8;
+
+  if (sideRun > height / 2) {
+    // Bars left and right, as tall as the picture
+    const bar = (x: number) => {
+      for (let y = 0; y < sideRun; y += step) if (!dark(x, y)) return false;
+
+      return true;
+    };
+
+    let left = 0;
+
+    while (left < width && bar(left)) left++;
+
+    let right = width - 1;
+
+    while (right > left && bar(right)) right--;
+
+    return { width: right - left + 1, height: sideRun };
+  }
+
+  if (topRun > width / 2) {
+    // Bars above and below, as wide as the picture
+    const bar = (y: number) => {
+      for (let x = 0; x < topRun; x += step) if (!dark(x, y)) return false;
+
+      return true;
+    };
+
+    let top = 0;
+
+    while (top < height && bar(top)) top++;
+
+    let bottom = height - 1;
+
+    while (bottom > top && bar(bottom)) bottom--;
+
+    return { width: topRun, height: bottom - top + 1 };
+  }
+
+  return { width, height };
+}).pipe(Effect.withSpan("Overlay.measurePicture"));
+
+/**
+ * Make a window fill the media screen, without the bar or gaps by default,
+ * and give the media screen the shape the window wants. The media screen
+ * goes back to its own workspace first, since a numbered one has been seen
+ * showing there instead, leaving the view empty. The app isn't told it's
+ * full screen, so a browser shows no "press Esc" notice.
  */
 const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
   address: string,
@@ -237,6 +485,8 @@ const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
   yield* dispatch(
     `hl.dsp.window.fullscreen_state({ internal = ${mode === "fullscreen" ? 2 : 1}, client = 0, window = "address:${address}" })`,
   );
+
+  yield* applyAspect(yield* aspectFor(address));
 });
 
 /** Turn the media screen on, empty, and show it in its corner. */
@@ -389,6 +639,104 @@ export const overlayOpacity = Effect.fn("Overlay.opacity")(function* (
   );
 });
 
+/** Move the media screen's corner view further from or nearer the edges. */
+export const overlayPadding = Effect.fn("Overlay.padding")(function* (
+  padding: string,
+) {
+  const pixels = yield* paddingView("media", padding);
+
+  yield* say(
+    `The media screen's corner view sits ${pixels}px from the monitor's edges.`,
+  );
+});
+
+/**
+ * Give the media screen a shape while what's in front shows: fit to its
+ * picture, measured inside the black bars around it, back to the usual 16:9,
+ * or W:H. The link, file or camera page keeps it for next time.
+ */
+export const overlayAspect = Effect.fn("Overlay.aspect")(function* (
+  value: string,
+) {
+  const on = Option.getOrElse(yield* mediaWindows, () => []);
+  const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
+
+  if (!front) return yield* fail("Nothing is on the media screen to shape.");
+
+  const requested = value.trim().toLowerCase();
+
+  let aspect: string;
+
+  if (requested === "fit") {
+    const picture = yield* measurePicture;
+
+    aspect = snapAspect(picture.width, picture.height);
+  } else if (requested === "default") aspect = DEFAULT_ASPECT;
+  else {
+    const parsed = parseAspect(requested);
+
+    if (Option.isNone(parsed))
+      return yield* fail(
+        `Give the shape as fit, default or width:height, such as 4:3, not ${value}.`,
+      );
+
+    aspect = parsed.value;
+  }
+
+  const ratio = aspectValue(aspect);
+
+  if (!(ratio >= 0.25 && ratio <= 4))
+    return yield* fail(
+      `${aspect} is too narrow or too wide; keep it between 1:4 and 4:1.`,
+    );
+
+  const opened = yield* readOpened;
+  const record = opened[front.address] ?? { by: "you", title: front.title };
+  const { aspect: _previous, ...rest } = record;
+
+  yield* writeOpened({
+    ...opened,
+    [front.address]: requested === "default" ? rest : { ...rest, aspect },
+  });
+
+  if (record.target) {
+    const { [record.target]: _forgotten, ...aspects } = yield* readAspects;
+
+    yield* writeAspects(
+      requested === "default"
+        ? aspects
+        : { ...aspects, [record.target]: aspect },
+    );
+  }
+
+  yield* applyAspect(aspect);
+  yield* say(
+    `The media screen is ${aspect} while ${front.title} is in front${record.target ? ", and opens that way next time" : ""}.`,
+  );
+});
+
+/** Change the media screen's view's border, or take it away. */
+export const overlayBorder = Effect.fn("Overlay.border")(function* (
+  border: string,
+) {
+  const pixels = yield* borderView("media", border);
+
+  yield* say(`The media screen's view has ${describeBorder(pixels)}.`);
+});
+
+/** Show or hide the "Media screen" label along the bottom of its view. */
+export const overlayLabel = Effect.fn("Overlay.label")(function* (
+  state: LabelState,
+) {
+  const shown = yield* labelView("media", state);
+
+  yield* say(
+    shown
+      ? "The media screen's view shows its label along the bottom."
+      : "The media screen's view shows no label.",
+  );
+});
+
 /** Where a window moved off the media screen goes: a workspace's selector. */
 const workspaceSelector = (workspace: { id: number; name: string }) =>
   workspace.name === String(workspace.id)
@@ -444,8 +792,8 @@ export const overlayMove = Effect.gen(function* () {
   yield* dispatch(
     `hl.dsp.window.move({ workspace = "${WORKSPACE}", follow = false, window = "address:${window.address}" })`,
   );
-  yield* fillScreen(window.address, "fullscreen");
   yield* recordOpened(window, "you");
+  yield* fillScreen(window.address, "fullscreen");
   yield* reveal;
   yield* say(`Moved ${window.title} onto the media screen.`);
 }).pipe(Effect.withSpan("Overlay.move"));
@@ -600,11 +948,12 @@ const land = Effect.fn("Overlay.land")(function* (
       `hl.dsp.window.move({ workspace = "${WORKSPACE}", follow = false, window = "address:${window.address}" })`,
     );
 
+  // Recorded first, so filling the screen finds the shape it was last given
+  yield* recordOpened(window, landing.by, landing.target);
   yield* fillScreen(
     window.address,
     landing.maximised ? "maximized" : "fullscreen",
   );
-  yield* recordOpened(window, landing.by, landing.target);
   yield* reveal;
   yield* say(window.address);
 });

@@ -2940,6 +2940,93 @@ dot agent screen opacity less
 dot agent screen opacity 60
 ```
 
+#### `dot agent screen padding`
+
+Move the agent screens' corner views further from or nearer the monitor's edges
+
+```text
+dot agent screen padding [flags] <padding>
+```
+
+Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<padding>` | less, more, or a number of pixels from 0 to 200, such as 24 |
+
+**Examples**
+
+```bash
+dot agent screen padding more
+dot agent screen padding 48
+```
+
+#### `dot agent screen border`
+
+Change the border around the agent screens' views, or take it away
+
+```text
+dot agent screen border [flags] <border>
+```
+
+Sets the border's width on every agent screen view, corner, full screen and takeover alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. A flagged view still shows its accent border, so it can be seen. The shell keeps it across restarts.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<border>` | none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2 |
+
+**Examples**
+
+```bash
+dot agent screen border none
+dot agent screen border 2
+```
+
+#### `dot agent screen label`
+
+Show or hide the desk and session label along the bottom of the agent screens' views
+
+```text
+dot agent screen label [flags] <state>
+```
+
+On at first. Applies to every agent screen view, corner, full screen and takeover alike. The shell keeps it across restarts.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<state>` | on, off, or toggle |
+
+**Examples**
+
+```bash
+dot agent screen label off
+dot agent screen label toggle
+```
+
 #### `dot agent screen take`
 
 Take over an agent screen with your own pointer and keyboard
@@ -3235,6 +3322,122 @@ Sets how solid the corner view is, 80% at first; less and more step it by 10, as
 ```bash
 dot overlay opacity less
 dot overlay opacity 100
+```
+
+### `dot overlay padding`
+
+Move the media screen's corner view further from or nearer the monitor's edges
+
+```text
+dot overlay padding [flags] <padding>
+```
+
+Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<padding>` | less, more, or a number of pixels from 0 to 200, such as 24 |
+
+**Examples**
+
+```bash
+dot overlay padding less
+dot overlay padding 0
+```
+
+### `dot overlay border`
+
+Change the border around the media screen's view, or take it away
+
+```text
+dot overlay border [flags] <border>
+```
+
+Sets the border's width on the media screen's view, in its corner, full screen and taken over alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. The shell keeps it across restarts.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<border>` | none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2 |
+
+**Examples**
+
+```bash
+dot overlay border none
+dot overlay border 2
+```
+
+### `dot overlay label`
+
+Show or hide the "Media screen" label along the bottom of its view
+
+```text
+dot overlay label [flags] <state>
+```
+
+Off at first. With it on, the controls at the bottom of the corner view sit above it. The shell keeps it across restarts.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<state>` | on, off, or toggle |
+
+**Examples**
+
+```bash
+dot overlay label on
+dot overlay label toggle
+```
+
+### `dot overlay aspect`
+
+Change the media screen's shape to fit what's in front, or to a ratio you give
+
+```text
+dot overlay aspect [flags] <aspect>
+```
+
+Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the window in front and every view of the media screen take that shape; the corner view keeps about the same area. fit takes a screenshot of the media screen and measures the picture inside the black bars a player puts around it, snapping to a common ratio within 3%; when there are no bars it keeps the shape it has. The window keeps its shape while it's in front, the link, file or camera page it shows keeps it for next time, and default goes back to 16:9 and forgets it. Other windows come to the front at their own shape.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<aspect>` | fit (the picture in front), default (16:9), or width:height, such as 4:3 or 9:16 |
+
+**Examples**
+
+```bash
+dot overlay aspect fit
+dot overlay aspect 4:3
 ```
 
 ### `dot overlay move`

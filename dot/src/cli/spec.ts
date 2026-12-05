@@ -11,11 +11,14 @@ import {
 } from "effect/cli";
 import {
   agentScreenClaim,
+  agentScreenBorder,
   agentScreenFlag,
   agentScreenGive,
+  agentScreenLabel,
   agentScreenOff,
   agentScreenOn,
   agentScreenOpacity,
+  agentScreenPadding,
   agentScreenPlace,
   agentScreenRelease,
   agentScreenSize,
@@ -23,19 +26,24 @@ import {
   agentScreenTake,
   agentScreenUnflag,
   agentScreenView,
+  LABEL_STATES,
   PLACES,
   VIEW_MODES as AGENT_SCREEN_VIEW_MODES,
 } from "../commands/AgentScreen.js";
 import {
   OVERLAY_VIEWS,
   overlayApp,
+  overlayAspect,
+  overlayBorder,
   overlayCamera,
   overlayClose,
+  overlayLabel,
   overlayMove,
   overlayNext,
   overlayOn,
   overlayOpen,
   overlayOpacity,
+  overlayPadding,
   overlayPlace,
   overlayPlayPause,
   overlaySize,
@@ -3561,6 +3569,61 @@ const agentScreenCommand = describe(
       ),
       describe(
         Command.make(
+          "padding",
+          {
+            padding: Argument.String("padding").pipe(
+              Argument.withDescription(
+                "less, more, or a number of pixels from 0 to 200, such as 24",
+              ),
+            ),
+          },
+          (input) => agentScreenPadding(input.padding),
+        ),
+        "Move the agent screens' corner views further from or nearer the monitor's edges",
+        ["dot agent screen padding more", "dot agent screen padding 48"],
+        {
+          description:
+            "Sets the gap between the corner views and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which they always keep clear of. When the media screen's view shares their place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "border",
+          {
+            border: Argument.String("border").pipe(
+              Argument.withDescription(
+                "none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2",
+              ),
+            ),
+          },
+          (input) => agentScreenBorder(input.border),
+        ),
+        "Change the border around the agent screens' views, or take it away",
+        ["dot agent screen border none", "dot agent screen border 2"],
+        {
+          description:
+            "Sets the border's width on every agent screen view, corner, full screen and takeover alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. A flagged view still shows its accent border, so it can be seen. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "label",
+          {
+            state: Argument.Literals("state", LABEL_STATES).pipe(
+              Argument.withDescription("on, off, or toggle"),
+            ),
+          },
+          (input) => agentScreenLabel(input.state),
+        ),
+        "Show or hide the desk and session label along the bottom of the agent screens' views",
+        ["dot agent screen label off", "dot agent screen label toggle"],
+        {
+          description:
+            "On at first. Applies to every agent screen view, corner, full screen and takeover alike. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
           "take",
           {
             screen: Argument.String("screen").pipe(
@@ -3712,6 +3775,80 @@ const overlayCommand = describe(
         {
           description:
             "Sets how solid the corner view is, 80% at first; less and more step it by 10, as its ○ and ● do. Its controls stay solid, and tile and full screen are always solid. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "padding",
+          {
+            padding: Argument.String("padding").pipe(
+              Argument.withDescription(
+                "less, more, or a number of pixels from 0 to 200, such as 24",
+              ),
+            ),
+          },
+          (input) => overlayPadding(input.padding),
+        ),
+        "Move the media screen's corner view further from or nearer the monitor's edges",
+        ["dot overlay padding less", "dot overlay padding 0"],
+        {
+          description:
+            "Sets the gap between the corner view and the monitor's edges, 24px at first, scaled with the shell's spacing; less and more step it by 8. It counts from the bar, which it always keeps clear of. When the agent screens' views share its place, the stack takes the larger of the two paddings. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "border",
+          {
+            border: Argument.String("border").pipe(
+              Argument.withDescription(
+                "none, default (the theme's width), less, more, or a number of pixels from 0 to 12, such as 2",
+              ),
+            ),
+          },
+          (input) => overlayBorder(input.border),
+        ),
+        "Change the border around the media screen's view, or take it away",
+        ["dot overlay border none", "dot overlay border 2"],
+        {
+          description:
+            "Sets the border's width on the media screen's view, in its corner, full screen and taken over alike, following the theme's border width until set; less and more step it by 1, and default goes back to the theme's. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "label",
+          {
+            state: Argument.Literals("state", LABEL_STATES).pipe(
+              Argument.withDescription("on, off, or toggle"),
+            ),
+          },
+          (input) => overlayLabel(input.state),
+        ),
+        'Show or hide the "Media screen" label along the bottom of its view',
+        ["dot overlay label on", "dot overlay label toggle"],
+        {
+          description:
+            "Off at first. With it on, the controls at the bottom of the corner view sit above it. The shell keeps it across restarts.",
+        },
+      ),
+      describe(
+        Command.make(
+          "aspect",
+          {
+            aspect: Argument.String("aspect").pipe(
+              Argument.withDescription(
+                "fit (the picture in front), default (16:9), or width:height, such as 4:3 or 9:16",
+              ),
+            ),
+          },
+          (input) => overlayAspect(input.aspect),
+        ),
+        "Change the media screen's shape to fit what's in front, or to a ratio you give",
+        ["dot overlay aspect fit", "dot overlay aspect 4:3"],
+        {
+          description:
+            "Changes the OVERLAY output's mode, kept 1440 high (3840 wide at most), so the window in front and every view of the media screen take that shape; the corner view keeps about the same area. fit takes a screenshot of the media screen and measures the picture inside the black bars a player puts around it, snapping to a common ratio within 3%; when there are no bars it keeps the shape it has. The window keeps its shape while it's in front, the link, file or camera page it shows keeps it for next time, and default goes back to 16:9 and forgets it. Other windows come to the front at their own shape.",
         },
       ),
       describe(

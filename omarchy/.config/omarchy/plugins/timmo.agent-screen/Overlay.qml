@@ -17,18 +17,28 @@ Item {
   // The shell hands over this plugin's Service.qml once it loads this
   property var service: null
 
-  // Each kind's width and, in its corner view, opacity come from Service.qml
+  // Each kind's width, padding and, in its corner view, opacity come from
+  // Service.qml; this padding is only for before it loads
   readonly property int margin: Style.space(24)
   readonly property int gap: Style.space(12)
-  readonly property real aspect: service ? service.aspect : 9 / 16
+  // Height over width of each kind's screens, for the views to match
+  readonly property real aspect: service ? service.defaultAspect : 9 / 16
+  readonly property real agentAspect: service ? service.agentAspect : root.aspect
+  readonly property real mediaAspect: service ? service.mediaAspect : root.aspect
 
-  // One view of a hidden screen, with its label along the bottom
+  // One view of a hidden screen, with its label along the bottom and its
+  // border when its kind shows them
   component ScreenView: Item {
     id: view
 
     required property var screen
     required property bool shown
     property bool paintCursor: false
+    readonly property string screenName: String(view.screen ? view.screen.name : "")
+    readonly property string kind: root.service && view.screenName === root.service.mediaName ? "media" : "agent"
+    readonly property bool flagged: root.service ? root.service.isFlagged(view.screenName) : false
+    readonly property bool labelled: root.service ? root.service.labelShown(view.kind) : true
+    readonly property int borderWidth: root.service ? root.service.borderOf(view.kind) : Style.normalBorderWidth
 
     ScreencopyView {
       anchors.fill: parent
@@ -38,6 +48,7 @@ Item {
     }
 
     Rectangle {
+      visible: view.labelled
       anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
       height: viewLabel.implicitHeight + Style.space(8)
       color: Commons.Color.popups.background
@@ -46,21 +57,24 @@ Item {
 
     Text {
       id: viewLabel
+      visible: view.labelled
       anchors { left: parent.left; bottom: parent.bottom; margins: Style.space(4) }
-      text: root.service ? root.service.label(String(view.screen ? view.screen.name : "")) : ""
+      text: root.service ? root.service.label(view.screenName) : ""
       color: Commons.Color.popups.text
       font.pixelSize: Style.font.body
       elide: Text.ElideRight
       width: parent.width - Style.space(8)
     }
 
+    // A flagged view keeps its accent border with borders off, to be seen
     Rectangle {
-      readonly property bool flagged: root.service ? root.service.isFlagged(view.screen ? view.screen.name : "") : false
+      readonly property int thickness: view.flagged ? Math.max(2, view.borderWidth * 2) : view.borderWidth
 
+      visible: thickness > 0
       anchors.fill: parent
       color: "transparent"
-      border.width: flagged ? Math.max(2, Style.normalBorderWidth * 2) : Style.normalBorderWidth
-      border.color: flagged ? Commons.Color.accent : Commons.Color.popups.border
+      border.width: thickness
+      border.color: view.flagged ? Commons.Color.accent : Commons.Color.popups.border
       radius: Style.cornerRadius
     }
   }
@@ -311,7 +325,7 @@ Item {
       visible: root.service ? !root.service.mediaBusy : false
       opacity: media.pictureOpacity
       color: Commons.Color.popups.background
-      border.width: Style.normalBorderWidth
+      border.width: root.service ? root.service.borderOf("media") : Style.normalBorderWidth
       border.color: Commons.Color.popups.border
       radius: Style.cornerRadius
 
@@ -335,8 +349,8 @@ Item {
     // The controls grow and shrink with the view, within reach either way
     readonly property real button: Math.max(Style.space(16), Math.min(Style.space(28), media.height / 7.5))
     readonly property real inset: Style.space(6)
-    // Clear of the label along the bottom
-    readonly property real labelRoom: Style.font.body + Style.space(14)
+    // Clear of the label along the bottom, when it shows
+    readonly property real labelRoom: root.service && root.service.labelShown("media") ? Style.font.body + Style.space(14) : media.inset
 
     ActionPill {
       anchors {
@@ -414,18 +428,27 @@ Item {
       readonly property var monitor: root.service ? root.service.targetScreen : null
       readonly property real monitorWidth: monitor ? monitor.width : 1280
       readonly property real monitorHeight: monitor ? monitor.height : 720
-      // Each view as wide as its kind's size, all shrunk alike when the
-      // stack would run off the monitor
+      // Each view as big as its kind's size, in its kind's shape, all
+      // shrunk alike when the stack would run off the monitor
       readonly property var naturalWidths: items.map(function(item) {
         if (!root.service) return spot.monitorWidth * 0.25
         var flagged = item.kind === "agent" && root.service.isFlagged(item.screen ? item.screen.name : "")
-        return spot.monitorWidth * root.service.sizeOf(item.kind) * (flagged ? 2 : 1)
+        return spot.monitorWidth * root.service.sizeOf(item.kind) * root.service.widthFactor(item.kind) * (flagged ? 2 : 1)
+      })
+      readonly property var naturalHeights: items.map(function(item, index) {
+        return (spot.naturalWidths[index] || 0) * (root.service ? root.service.aspectOf(item.kind) : root.aspect)
       })
       readonly property real naturalWidest: naturalWidths.reduce(function(widest, width) { return Math.max(widest, width) }, 0)
-      readonly property real naturalLength: naturalWidths.reduce(function(total, width) {
-        return total + (spot.across ? width : width * root.aspect)
+      readonly property real naturalTallest: naturalHeights.reduce(function(tallest, height) { return Math.max(tallest, height) }, 0)
+      readonly property real naturalLength: (spot.across ? naturalWidths : naturalHeights).reduce(function(total, length) {
+        return total + length
       }, 0)
-      readonly property real room: (across ? monitorWidth : monitorHeight) - root.margin * 2 - root.gap * Math.max(0, count - 1)
+      // Each kind's padding from the edges; views sharing a place take the
+      // larger
+      readonly property int padding: items.reduce(function(widest, item) {
+        return Math.max(widest, root.service ? Style.space(root.service.paddingOf(item.kind)) : root.margin)
+      }, 0)
+      readonly property real room: (across ? monitorWidth : monitorHeight) - spot.padding * 2 - root.gap * Math.max(0, count - 1)
       readonly property real fit: naturalLength > 0 ? Math.min(1, room / naturalLength) : 1
 
       visible: count > 0 && monitor !== null
@@ -436,12 +459,12 @@ Item {
         left: modelData.indexOf("left") !== -1
         right: modelData.indexOf("right") !== -1
       }
-      margins { top: root.margin; bottom: root.margin; left: root.margin; right: root.margin }
+      margins { top: spot.padding; bottom: spot.padding; left: spot.padding; right: spot.padding }
       implicitWidth: Math.max(1, Math.round(across
         ? naturalLength * fit + root.gap * Math.max(0, count - 1)
         : naturalWidest * fit))
       implicitHeight: Math.max(1, Math.round(across
-        ? naturalWidest * fit * root.aspect
+        ? naturalTallest * fit
         : naturalLength * fit + root.gap * Math.max(0, count - 1)))
       color: "transparent"
       WlrLayershell.namespace: "timmo-agent-screen"
@@ -470,7 +493,7 @@ Item {
             required property var modelData
             required property int index
             width: (spot.naturalWidths[index] || 0) * spot.fit
-            height: width * root.aspect
+            height: (spot.naturalHeights[index] || 0) * spot.fit
             sourceComponent: modelData.kind === "media" ? mediaItem : agentItem
 
             Component {
@@ -482,8 +505,6 @@ Item {
               id: agentItem
               ScreenView {
                 id: agentView
-
-                readonly property bool flagged: root.service ? root.service.isFlagged(slot.modelData.screen ? slot.modelData.screen.name : "") : false
 
                 screen: slot.modelData.screen
                 shown: spot.visible
@@ -514,7 +535,7 @@ Item {
     readonly property int rows: Math.max(1, Math.ceil(count / columns))
     readonly property real viewWidth: Math.min(
       (width - root.gap * (columns + 1)) / columns,
-      (height - root.gap * (rows + 1)) / rows / root.aspect
+      (height - root.gap * (rows + 1)) / rows / root.agentAspect
     )
 
     visible: count > 0 && root.service.targetScreen !== null && root.service.mode === "fullscreen"
@@ -544,7 +565,7 @@ Item {
             screen: modelData
             shown: full.visible
             width: full.viewWidth
-            height: full.viewWidth * root.aspect
+            height: full.viewWidth * root.agentAspect
           }
         }
       }
@@ -560,7 +581,7 @@ Item {
   PanelWindow {
     id: mediaFull
 
-    readonly property real viewWidth: Math.min(width - root.gap * 2, (height - root.gap * 2) / root.aspect)
+    readonly property real viewWidth: Math.min(width - root.gap * 2, (height - root.gap * 2) / root.mediaAspect)
 
     visible: root.service ? root.service.mediaFull && root.service.targetScreen !== null : false
     screen: root.service ? root.service.targetScreen : null
@@ -579,7 +600,7 @@ Item {
       MediaView {
         anchors.centerIn: parent
         width: mediaFull.viewWidth
-        height: mediaFull.viewWidth * root.aspect
+        height: mediaFull.viewWidth * root.mediaAspect
         shown: mediaFull.visible
         corner: false
         showControls: true
@@ -592,10 +613,11 @@ Item {
     id: taken
 
     readonly property bool media: root.service ? root.service.takenName === root.service.mediaName : false
+    readonly property real takenAspect: taken.media ? root.mediaAspect : root.agentAspect
     readonly property real hintHeight: hint.implicitHeight + root.gap * 2
     readonly property real viewWidth: Math.min(
       width - root.gap * 2,
-      (height - taken.hintHeight - root.gap) / root.aspect
+      (height - taken.hintHeight - root.gap) / taken.takenAspect
     )
 
     visible: root.service ? root.service.mode === "takeover" && root.service.takenScreen !== null && root.service.hostScreen !== null : false
@@ -625,7 +647,7 @@ Item {
       shown: taken.visible
       paintCursor: true
       width: taken.viewWidth
-      height: taken.viewWidth * root.aspect
+      height: taken.viewWidth * taken.takenAspect
     }
   }
 }

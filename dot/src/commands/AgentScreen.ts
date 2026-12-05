@@ -768,6 +768,136 @@ export const agentScreenOpacity = Effect.fn("AgentScreen.opacity")(function* (
   );
 });
 
+/**
+ * Tell the shell how far one kind of corner view sits from the monitor's
+ * edges, as less, more or a number of pixels, and return the padding it
+ * settled on. It keeps it across restarts.
+ */
+export const paddingView = Effect.fn("AgentScreen.paddingView")(function* (
+  kind: "agent" | "media",
+  padding: string,
+) {
+  const value = padding.trim().replace(/px$/, "");
+
+  if (!/^(less|more|\d{1,3})$/.test(value))
+    return yield* fail(
+      `Give the padding as less, more or a number of pixels, such as 24, not ${padding}.`,
+    );
+
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "padding",
+    kind,
+    value,
+  ])).trim();
+
+  if (!/^\d+$/.test(reply))
+    return yield* fail(`The shell refused ${padding}: ${reply}`);
+
+  return Number(reply);
+});
+
+/** Move the agent screens' corner views further from or nearer the edges. */
+export const agentScreenPadding = Effect.fn("AgentScreen.padding")(function* (
+  padding: string,
+) {
+  const pixels = yield* paddingView("agent", padding);
+
+  yield* say(
+    `The agent screens' corner views sit ${pixels}px from the monitor's edges.`,
+  );
+});
+
+/**
+ * Tell the shell how thick one kind of view's border is, as none, default
+ * (the theme's), less, more or a number of pixels, and return the width it
+ * settled on. It keeps it across restarts.
+ */
+export const borderView = Effect.fn("AgentScreen.borderView")(function* (
+  kind: "agent" | "media",
+  border: string,
+) {
+  const value = border.trim().replace(/px$/, "");
+
+  if (!/^(none|default|less|more|\d{1,2})$/.test(value))
+    return yield* fail(
+      `Give the border as none, default, less, more or a number of pixels, such as 2, not ${border}.`,
+    );
+
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "border",
+    kind,
+    value,
+  ])).trim();
+
+  if (!/^\d+$/.test(reply))
+    return yield* fail(`The shell refused ${border}: ${reply}`);
+
+  return Number(reply);
+});
+
+/** Describe a border width the shell settled on. */
+export const describeBorder = (pixels: number) =>
+  pixels === 0 ? "no border" : `a ${pixels}px border`;
+
+/** Change the agent screens' views' border, or take it away. */
+export const agentScreenBorder = Effect.fn("AgentScreen.border")(function* (
+  border: string,
+) {
+  const pixels = yield* borderView("agent", border);
+
+  yield* say(
+    `The agent screens' views have ${describeBorder(pixels)}. A flagged view still shows its accent border.`,
+  );
+});
+
+/** The ways to set whether a kind of view shows its label. */
+export const LABEL_STATES = ["on", "off", "toggle"] as const;
+
+/** Whether to show a kind of view's label, hide it or flip it. */
+export type LabelState = (typeof LABEL_STATES)[number];
+
+/**
+ * Tell the shell whether one kind of view shows its label along the
+ * bottom, and return whether it does now. It keeps it across restarts.
+ */
+export const labelView = Effect.fn("AgentScreen.labelView")(function* (
+  kind: "agent" | "media",
+  state: LabelState,
+) {
+  const executor = yield* CommandExecutor;
+
+  const reply = (yield* executor.run("omarchy-shell", [
+    SHELL_TARGET,
+    "label",
+    kind,
+    state,
+  ])).trim();
+
+  if (reply !== "on" && reply !== "off")
+    return yield* fail(`The shell refused ${state}: ${reply}`);
+
+  return reply === "on";
+});
+
+/** Show or hide the agent screens' views' labels. */
+export const agentScreenLabel = Effect.fn("AgentScreen.label")(function* (
+  state: LabelState,
+) {
+  const shown = yield* labelView("agent", state);
+
+  yield* say(
+    shown
+      ? "The agent screens' views show their desk and session along the bottom."
+      : "The agent screens' views show no label.",
+  );
+});
+
 /** Say which agent screens are on, who holds each desk, and what's on them. */
 export const agentScreenStatus = Effect.gen(function* () {
   const outputs = yield* agentOutputs;

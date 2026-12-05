@@ -33,9 +33,14 @@
 // Both kinds sit at one of eight places (`place`, dot overlay place and dot
 // agent screen place), at a size of their own (`size`, dot overlay size and
 // dot agent screen size) and, in their corner views, at an opacity of their
-// own (`opacity`, dot overlay opacity and dot agent screen opacity), kept
-// across restarts. Tile and full screen are always solid. When they share a
-// place, they stack.
+// own (`opacity`, dot overlay opacity and dot agent screen opacity), and a
+// padding from the monitor's edges of their own (`padding`, dot overlay
+// padding and dot agent screen padding), kept across restarts, as is each
+// kind's border width, none included (`border`, dot overlay border and dot
+// agent screen border), and whether its views show their label (`label`,
+// dot overlay label and dot agent screen label; the media screen's is off
+// at first). Tile and full screen are always solid. When they
+// share a place, they stack, at the larger of their paddings.
 //
 // BarWidget.qml shows an icon while either kind is on, and its Panel.qml
 // does what the keys do. The panel goes through `toggle` here, since this
@@ -44,6 +49,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import qs.Commons
 
 Item {
   id: root
@@ -181,10 +187,24 @@ Item {
   // The pointer is on the hidden screen now, so the focused monitor can't
   // say where to show it
   readonly property var hostScreen: root.screenNamed(root.takenHost) || root.targetScreen
-  // Every hidden screen has the same mode in hypr/monitors.lua
-  readonly property real aspect: {
-    var screen = root.mediaScreen || (root.agentScreens.length > 0 ? root.agentScreens[0] : null)
-    return screen && screen.width > 0 ? screen.height / screen.width : 9 / 16
+  // Height over width of each kind's screens. The agent screens share one
+  // mode in hypr/monitors.lua; dot overlay aspect reshapes the media screen.
+  readonly property real defaultAspect: 9 / 16
+  readonly property real mediaAspect: root.mediaScreen && root.mediaScreen.width > 0
+    ? root.mediaScreen.height / root.mediaScreen.width
+    : root.defaultAspect
+  readonly property real agentAspect: root.agentScreens.length > 0 && root.agentScreens[0].width > 0
+    ? root.agentScreens[0].height / root.agentScreens[0].width
+    : root.defaultAspect
+
+  function aspectOf(kind) {
+    return kind === "media" ? root.mediaAspect : root.agentAspect
+  }
+
+  // A view's width, as a share of what a 16:9 one at the same size has, so
+  // a reshaped screen keeps about the same area rather than the same width
+  function widthFactor(kind) {
+    return Math.sqrt(root.defaultAspect / root.aspectOf(kind))
   }
 
   // What shows where: the media view in its corner view, and the agent
@@ -378,6 +398,74 @@ Item {
       : root.defaultOpacities[kind]
   }
 
+  // How far each kind's corner view sits from the monitor's edges, in
+  // pixels before the shell's spacing scale. Views sharing a place take
+  // the larger of their kinds' padding.
+  readonly property var defaultPaddings: ({ agent: 24, media: 24 })
+  readonly property int minPadding: 0
+  readonly property int maxPadding: 200
+  readonly property int paddingStep: 8
+  property var paddings: root.defaultPaddings
+
+  function paddingOf(kind) {
+    var value = root.paddings[kind]
+    return typeof value === "number" ? value : root.defaultPaddings[kind]
+  }
+
+  function storedPadding(value, kind) {
+    return typeof value === "number" && value >= root.minPadding && value <= root.maxPadding
+      ? Math.round(value)
+      : root.defaultPaddings[kind]
+  }
+
+  // How thick each kind's border is, in pixels, 0 for none. Unset follows
+  // the theme's border width. A flagged agent view always shows its accent
+  // border, so it can be seen.
+  readonly property int minBorder: 0
+  readonly property int maxBorder: 12
+  property var borders: ({ agent: null, media: null })
+
+  function borderOf(kind) {
+    var value = root.borders[kind]
+    return typeof value === "number" ? value : Style.normalBorderWidth
+  }
+
+  // Whether each kind's views show their label along the bottom: the media
+  // screen's only says what it is, so it's off at first
+  readonly property var defaultLabels: ({ agent: true, media: false })
+  property var labels: root.defaultLabels
+
+  function labelShown(kind) {
+    var value = root.labels[kind]
+    return typeof value === "boolean" ? value : root.defaultLabels[kind]
+  }
+
+  function storedLabel(value, kind) {
+    return typeof value === "boolean" ? value : root.defaultLabels[kind]
+  }
+
+  // on, off or toggle; returns on or off
+  function setLabel(kind, value) {
+    if (kind !== "agent" && kind !== "media") return "unknown kind: " + kind
+    var text = String(value || "")
+    var next
+    if (text === "on") next = true
+    else if (text === "off") next = false
+    else if (text === "toggle") next = !root.labelShown(kind)
+    else return "unknown label: " + value
+    var labels = { agent: root.labelShown("agent"), media: root.labelShown("media") }
+    labels[kind] = next
+    root.labels = labels
+    root.saveLayout()
+    return next ? "on" : "off"
+  }
+
+  function storedBorder(value) {
+    return typeof value === "number" && value >= root.minBorder && value <= root.maxBorder
+      ? Math.round(value)
+      : null
+  }
+
   // Where each kind sits and how big, kept across restarts
   FileView {
     id: placesFile
@@ -400,6 +488,21 @@ Item {
           agent: root.storedOpacity(opacities.agent, "agent"),
           media: root.storedOpacity(opacities.media, "media")
         }
+        var paddings = stored.paddings || {}
+        root.paddings = {
+          agent: root.storedPadding(paddings.agent, "agent"),
+          media: root.storedPadding(paddings.media, "media")
+        }
+        var borders = stored.borders || {}
+        root.borders = {
+          agent: root.storedBorder(borders.agent),
+          media: root.storedBorder(borders.media)
+        }
+        var labels = stored.labels || {}
+        root.labels = {
+          agent: root.storedLabel(labels.agent, "agent"),
+          media: root.storedLabel(labels.media, "media")
+        }
       } catch (e) {}
     }
   }
@@ -409,7 +512,11 @@ Item {
       agent: root.places.agent,
       media: root.places.media,
       sizes: root.sizes,
-      opacities: root.opacities
+      opacities: root.opacities,
+      paddings: root.paddings,
+      // The theme's width stays unset, so it follows a theme change
+      borders: root.borders,
+      labels: root.labels
     }, null, 2) + "\n")
   }
 
@@ -462,6 +569,47 @@ Item {
     root.opacities = opacities
     root.saveLayout()
     return String(next)
+  }
+
+  // less, more or a number of pixels; returns the padding it settled on
+  function setPadding(kind, value) {
+    if (kind !== "agent" && kind !== "media") return "unknown kind: " + kind
+    var text = String(value || "").replace(/px$/, "")
+    var current = root.paddingOf(kind)
+    var next
+    if (text === "less") next = current - root.paddingStep
+    else if (text === "more") next = current + root.paddingStep
+    else if (/^\d+$/.test(text)) next = parseInt(text, 10)
+    else return "unknown padding: " + value
+    next = Math.max(root.minPadding, Math.min(root.maxPadding, next))
+    var paddings = { agent: root.paddingOf("agent"), media: root.paddingOf("media") }
+    paddings[kind] = next
+    root.paddings = paddings
+    // The view moved under the pointer, as a size change moves it
+    if (kind === "media") root.endAside()
+    root.saveLayout()
+    return String(next)
+  }
+
+  // none, default (the theme's), less, more or a number of pixels; returns
+  // the width it settled on
+  function setBorder(kind, value) {
+    if (kind !== "agent" && kind !== "media") return "unknown kind: " + kind
+    var text = String(value || "").replace(/px$/, "")
+    var current = root.borderOf(kind)
+    var next
+    if (text === "default") next = null
+    else if (text === "none") next = 0
+    else if (text === "less") next = current - 1
+    else if (text === "more") next = current + 1
+    else if (/^\d+$/.test(text)) next = parseInt(text, 10)
+    else return "unknown border: " + value
+    if (next !== null) next = Math.max(root.minBorder, Math.min(root.maxBorder, next))
+    var borders = { agent: root.borders.agent, media: root.borders.media }
+    borders[kind] = next
+    root.borders = borders
+    root.saveLayout()
+    return String(root.borderOf(kind))
   }
 
   onAgentScreensChanged: {
@@ -542,6 +690,9 @@ Item {
     function place(kind: string, position: string): string { return root.setPlace(kind, position) }
     function size(kind: string, value: string): string { return root.setSize(kind, value) }
     function opacity(kind: string, value: string): string { return root.setOpacity(kind, value) }
+    function padding(kind: string, value: string): string { return root.setPadding(kind, value) }
+    function border(kind: string, value: string): string { return root.setBorder(kind, value) }
+    function label(kind: string, value: string): string { return root.setLabel(kind, value) }
     // The panel, which the bar widget owns
     function toggle(): string {
       if (!root.panelHost) return "the Overlays bar widget isn't on the bar"
@@ -576,7 +727,10 @@ Item {
         media: { on: root.mediaScreen !== null, view: root.mediaView, busy: root.mediaBusy },
         places: root.places,
         sizes: root.sizes,
-        opacities: root.opacities
+        opacities: root.opacities,
+        paddings: root.paddings,
+        borders: { agent: root.borderOf("agent"), media: root.borderOf("media") },
+        labels: root.labels
       })
     }
   }

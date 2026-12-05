@@ -69,6 +69,18 @@ Panel {
     return service ? Math.round(service.opacityOf(kind) * 100) : 0
   }
 
+  function paddingOf(kind) {
+    return service ? service.paddingOf(kind) : 0
+  }
+
+  function borderOf(kind) {
+    return service ? service.borderOf(kind) : 0
+  }
+
+  function labelShown(kind) {
+    return !!service && service.labelShown(kind)
+  }
+
   // The overlay keys, read from Hyprland's binds by their descriptions, so
   // each host's own keys and the macro pad's show. Each is [description,
   // what the panel calls it]
@@ -373,6 +385,75 @@ Panel {
             onStep: function(direction) { root.run(["overlay", "opacity", direction]) }
           }
 
+          StepRow {
+            visible: root.mediaOn
+            label: "Padding"
+            percent: root.paddingOf("media")
+            minimum: root.service ? root.service.minPadding : 0
+            maximum: root.service ? root.service.maxPadding : 200
+            lowerWord: "less"
+            higherWord: "more"
+            unit: "px"
+            onStep: function(direction) { root.run(["overlay", "padding", direction]) }
+          }
+
+          StepRow {
+            visible: root.mediaOn
+            label: "Border"
+            percent: root.borderOf("media")
+            minimum: root.service ? root.service.minBorder : 0
+            maximum: root.service ? root.service.maxBorder : 12
+            lowerWord: "less"
+            higherWord: "more"
+            unit: "px"
+            zeroText: "None"
+            onStep: function(direction) { root.run(["overlay", "border", direction]) }
+          }
+
+          // The shape while what's in front shows; it keeps it for next time
+          Row {
+            visible: root.mediaOn && root.mediaWindows.length > 0
+            spacing: Style.space(10)
+
+            PanelSectionHeader {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(64)
+              text: "Aspect"
+              foreground: root.contentForeground
+              fontFamily: root.contentFontFamily
+            }
+
+            Flow {
+              anchors.verticalCenter: parent.verticalCenter
+              width: contentColumn.width - Style.space(74)
+              spacing: Style.spacing.xs
+
+              PanelButton {
+                text: "Fit"
+                tooltipText: "Fit the picture in front"
+                onClicked: root.run(["overlay", "aspect", "fit"])
+              }
+
+              Repeater {
+                model: [[16, 9], [4, 3], [1, 1], [9, 16]]
+
+                PanelButton {
+                  required property var modelData
+                  text: modelData[0] + ":" + modelData[1]
+                  active: !!root.service && Math.abs(root.service.mediaAspect - modelData[1] / modelData[0]) < 0.01
+                  onClicked: root.run(["overlay", "aspect", modelData[0] + ":" + modelData[1]])
+                }
+              }
+            }
+          }
+
+          ToggleRow {
+            visible: root.mediaOn
+            label: "Label"
+            shown: root.labelShown("media")
+            onPicked: function(value) { root.run(["overlay", "label", value]) }
+          }
+
           // ---------- Agent screens ----------
           PanelSeparator { foreground: root.contentForeground }
 
@@ -454,6 +535,35 @@ Panel {
             lowerWord: "less"
             higherWord: "more"
             onStep: function(direction) { root.run(["agent", "screen", "opacity", direction]) }
+          }
+
+          StepRow {
+            label: "Padding"
+            percent: root.paddingOf("agent")
+            minimum: root.service ? root.service.minPadding : 0
+            maximum: root.service ? root.service.maxPadding : 200
+            lowerWord: "less"
+            higherWord: "more"
+            unit: "px"
+            onStep: function(direction) { root.run(["agent", "screen", "padding", direction]) }
+          }
+
+          StepRow {
+            label: "Border"
+            percent: root.borderOf("agent")
+            minimum: root.service ? root.service.minBorder : 0
+            maximum: root.service ? root.service.maxBorder : 12
+            lowerWord: "less"
+            higherWord: "more"
+            unit: "px"
+            zeroText: "None"
+            onStep: function(direction) { root.run(["agent", "screen", "border", direction]) }
+          }
+
+          ToggleRow {
+            label: "Label"
+            shown: root.labelShown("agent")
+            onPicked: function(value) { root.run(["agent", "screen", "label", value]) }
           }
 
           // ---------- Keys ----------
@@ -643,7 +753,8 @@ Panel {
     }
   }
 
-  // A setting a step lower or higher at a time, such as size or opacity
+  // A setting a step lower or higher at a time, such as size, opacity or
+  // padding
   component StepRow: Row {
     id: stepRow
     property string label: "Size"
@@ -652,6 +763,9 @@ Panel {
     property int maximum: 100
     property string lowerWord: "smaller"
     property string higherWord: "larger"
+    property string unit: "%"
+    // Shown instead of 0 and the unit, such as None for no border
+    property string zeroText: ""
 
     signal step(string direction)
 
@@ -676,7 +790,7 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       width: Style.space(44)
       horizontalAlignment: Text.AlignHCenter
-      text: stepRow.percent + "%"
+      text: stepRow.percent === 0 && stepRow.zeroText ? stepRow.zeroText : stepRow.percent + stepRow.unit
       textFormat: Text.PlainText
       color: root.contentForeground
       font.family: root.contentFontFamily
@@ -688,6 +802,39 @@ Panel {
       text: "+"
       enabled: stepRow.percent < stepRow.maximum
       onClicked: stepRow.step(stepRow.higherWord)
+    }
+  }
+
+  // A setting that's on or off, such as the views' labels
+  component ToggleRow: Row {
+    id: toggleRow
+    property string label: ""
+    property bool shown: false
+
+    signal picked(string value)
+
+    spacing: Style.space(10)
+
+    PanelSectionHeader {
+      anchors.verticalCenter: parent.verticalCenter
+      width: Style.space(64)
+      text: toggleRow.label
+      foreground: root.contentForeground
+      fontFamily: root.contentFontFamily
+    }
+
+    PanelButton {
+      anchors.verticalCenter: parent.verticalCenter
+      text: "On"
+      active: toggleRow.shown
+      onClicked: toggleRow.picked("on")
+    }
+
+    PanelButton {
+      anchors.verticalCenter: parent.verticalCenter
+      text: "Off"
+      active: !toggleRow.shown
+      onClicked: toggleRow.picked("off")
     }
   }
 

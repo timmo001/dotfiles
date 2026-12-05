@@ -42,7 +42,7 @@ tool call.
   only when the user asks: they're the user's layout. `hidden` hides
   everything there without closing it; closing removes your window.
 
-Leave `dot overlay move`, `toggle`, `size` and `opacity`, and
+Leave `dot overlay move`, `toggle`, `size`, `opacity` and `padding`, and
 `dot agent screen take`, to the user: they act on the user's focused window,
 pointer or settings.
 
