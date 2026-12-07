@@ -27,9 +27,9 @@ const TAGS = {
   slack: `${TAG_PREFIX}ws1-slack`,
   discord: `${TAG_PREFIX}ws1-discord`,
   browser: `${TAG_PREFIX}ws1-browser-main`,
-  upkeep: `${TAG_PREFIX}ws1-upkeep`,
   plannotator: `${TAG_PREFIX}ws1-plannotator`,
   workspace2Terminal: `${TAG_PREFIX}ws2-term`,
+  upkeep: `${TAG_PREFIX}ws2-upkeep`,
   workspace2Cursor: `${TAG_PREFIX}ws2-cursor`,
   workBrowser: `${TAG_PREFIX}ws3-browser`,
 } as const;
@@ -925,7 +925,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
           TAGS.upkeep,
           PATTERN_UPKEEP,
           `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${catchUpUrl}`,
-          1,
+          2,
           false,
         )
       : undefined;
@@ -936,6 +936,40 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       `uwsm app -- ghostty-host-config --working-directory=${HOME_DIR} -e herdr`,
       2,
       true,
+    );
+
+    // Herdr on the left of workspace 2 and Upkeep in the right third.
+    const prepareWorkspace2 = Effect.fn("workspaceSetup.prepareWorkspace2")(
+      function* () {
+        yield* clearTag(TAGS.workspace2Cursor);
+        yield* ensureSlot(herdr);
+
+        if (!upkeep) return;
+        yield* ensureSlot(upkeep);
+        const terminal = yield* addressByTag(TAGS.workspace2Terminal);
+        const catchUp = yield* addressByTag(TAGS.upkeep);
+
+        if (!terminal || !catchUp) {
+          yield* logStep(
+            "Skipping workspace 2 tree rebuild (missing one or more windows)",
+          );
+
+          return;
+        }
+
+        yield* logStep("Rebuilding workspace 2 tree");
+        yield* move(config.temporaryWorkspace, catchUp);
+        yield* sleep(0.2);
+        yield* focus(terminal);
+        yield* preselect("r");
+        yield* sleep(0.1);
+        yield* move(2, catchUp);
+        yield* sleep(0.2);
+        yield* logStep("Applying workspace 2 layout sizes");
+        // Two thirds of the 2400-wide main monitor, leaving Upkeep a third.
+        // Resizing Upkeep itself moves the wrong edge.
+        yield* resize(TAGS.workspace2Terminal, 1600, 1326);
+      },
     );
 
     // Chrome takes its window class from whichever launch starts it, so every
@@ -978,8 +1012,6 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
 
       yield* ensureSlot(plannotator);
 
-      if (upkeep) yield* ensureSlot(upkeep);
-
       if (slackAddress) {
         yield* focus(slackAddress);
         yield* preselect("r");
@@ -1000,13 +1032,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       const discord = yield* addressByTag(TAGS.discord);
       const browser = yield* addressByTag(TAGS.browser);
       const review = yield* addressByTag(TAGS.plannotator);
-      const catchUp = yield* addressByTag(TAGS.upkeep);
 
       if (slack && discord && browser && review) {
         yield* logStep("Rebuilding workspace 1 work tree");
 
-        for (const address of [slack, discord, browser, review, catchUp]) {
-          if (address) yield* move(config.temporaryWorkspace, address);
+        for (const address of [slack, discord, browser, review]) {
+          yield* move(config.temporaryWorkspace, address);
         }
 
         yield* sleep(0.2);
@@ -1019,14 +1050,6 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         yield* preselect("d");
         yield* sleep(0.1);
         yield* move(1, review);
-
-        if (catchUp) {
-          yield* focus(review);
-          yield* preselect("r");
-          yield* sleep(0.1);
-          yield* move(1, catchUp);
-        }
-
         yield* focus(slack);
         yield* preselect("r");
         yield* sleep(0.1);
@@ -1042,19 +1065,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       yield* resize(TAGS.slack, 671, 660);
       yield* resize(TAGS.discord, 671, 660);
       yield* resize(TAGS.browser, 1348, 850);
-      // About three quarters of the row for the Inbox, enough for its F2 pane
-      // layout, and the rest for Upkeep beside it.
-      yield* resize(
-        TAGS.plannotator,
-        (yield* addressByTag(TAGS.upkeep)) ? 1000 : 1348,
-        850,
-      );
+      yield* resize(TAGS.plannotator, 1348, 850);
 
       if (activeAddress) yield* focus(activeAddress);
 
       yield* logStep("Preparing workspace 2 and 3 work apps");
-      yield* clearTag(TAGS.workspace2Cursor);
-      yield* ensureSlot(herdr);
+      yield* prepareWorkspace2();
       yield* ensureSlot(
         slot(TAGS.workBrowser, PATTERN_WORK_BROWSER, workChrome, 3, false),
       );
@@ -1063,31 +1079,19 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       yield* clearTag(TAGS.slack);
       yield* clearTag(TAGS.discord);
       yield* ensureSlot(personalBrowser, startupBrowser);
-
-      if (upkeep) yield* ensureSlot(upkeep);
-
       yield* ensureSlot(plannotator);
 
-      const top = yield* addressByTag(TAGS.upkeep);
       const browser = yield* addressByTag(TAGS.browser);
       const review = yield* addressByTag(TAGS.plannotator);
 
       if (browser && review) {
         yield* logStep("Rebuilding workspace 1 non-work tree");
 
-        for (const address of [top, browser, review]) {
-          if (address) yield* move(config.temporaryWorkspace, address);
+        for (const address of [browser, review]) {
+          yield* move(config.temporaryWorkspace, address);
         }
 
         yield* sleep(0.2);
-
-        if (top) {
-          yield* move(1, top);
-          yield* focus(top);
-          yield* preselect("d");
-          yield* sleep(0.1);
-        }
-
         yield* move(1, browser);
         yield* focus(browser);
         yield* preselect("d");
@@ -1101,15 +1105,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       }
 
       yield* logStep("Applying workspace 1 non-work layout sizes");
-      yield* resize(TAGS.upkeep, 1294, 660);
-      yield* resize(TAGS.plannotator, 1348, 240);
-      yield* resize(TAGS.browser, 1348, 850);
+      yield* resize(TAGS.plannotator, 1348, 850);
 
       if (activeAddress) yield* focus(activeAddress);
 
-      yield* logStep("Preparing workspace 2 non-work app");
-      yield* clearTag(TAGS.workspace2Cursor);
-      yield* ensureSlot(herdr);
+      yield* logStep("Preparing workspace 2 non-work apps");
+      yield* prepareWorkspace2();
     }
 
     yield* renameWorkspaces(workTime);
