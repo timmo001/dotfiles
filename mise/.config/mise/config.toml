@@ -152,6 +152,24 @@ asset_pattern = "lightcraft-[0-9]*-linux-x86_64.tar.gz"
 strip_components = 1
 bin_path = "bin"
 
+# bin/ holds the solidcraft app and solidcraft-cli, whose `mcp` command is an MCP server.
+# On a machine with no SolidCraft settings yet, seed two preferences off: connect_ai_apps,
+# or every launch adds the app to each AI client's config and replaces the stowed opencode.json
+# symlink (projects that want the MCP server add it themselves), and check_updates, as mise
+# updates it.
+[tools."github:tangency-labs/solidcraft"]
+version = "latest"
+asset_pattern = "solidcraft-[0-9]*-linux-x86_64.tar.gz"
+strip_components = 1
+bin_path = "bin"
+postinstall = '''
+settings="${XDG_DATA_HOME:-$HOME/.local/share}/solidcraft/app.ron"
+if [ ! -e "$settings" ]; then
+  mkdir -p "${settings%/*}"
+  printf '%s\n' '{"solidcraft.prefs":"{\"preferences\":{\"connect_ai_apps\":false,\"check_updates\":false}}"}' >"$settings"
+fi
+'''
+
 [tools."github:Vysp3r/ProtonPlus"]
 version = "latest"
 asset_pattern = "ProtonPlus-*-anylinux-x86_64.AppImage"

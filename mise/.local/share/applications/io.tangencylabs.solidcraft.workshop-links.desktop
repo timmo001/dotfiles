@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SolidCraft
+Comment=Opens Workshop links in SolidCraft
+Exec=solidcraft --open-url %u
+TryExec=solidcraft
+Icon=io.tangencylabs.solidcraft
+Terminal=false
+NoDisplay=true
+StartupNotify=true
+MimeType=x-scheme-handler/solidcraft;
