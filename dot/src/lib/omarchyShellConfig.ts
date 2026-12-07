@@ -164,13 +164,21 @@ interface ShellBar {
 interface ShellConfig {
   idle?: { screensaver: number; lock: number };
   bar: ShellBar;
+  dock?: ShellDock;
   plugins?: BarEntry[];
   [key: string]:
     | JsonValue
     | ShellBar
+    | ShellDock
     | BarEntry[]
     | { screensaver: number; lock: number }
     | undefined;
+}
+
+/** The `dock` block of an Omarchy `shell.json` (unknown fields preserved). */
+interface ShellDock {
+  visibility?: string;
+  [key: string]: JsonValue | undefined;
 }
 
 interface MutablePluginPlacement {
@@ -506,7 +514,8 @@ function isSettings(value: JsonValue): value is JsonObject {
  * config, mutating `base` in place. Default widgets are kept; personal modules
  * are inserted around them ("add, not remove"). The clock moves to the end of
  * the right section; the stock weather widget is replaced by the unified Home
- * Assistant dashboard immediately after the tray expansion.
+ * Assistant dashboard immediately after the tray expansion. The dock is
+ * turned off on every host.
  *
  * @param base - Parsed Omarchy default `shell.json`.
  * @param host - The `OMARCHY_HOST` value (e.g. `desktop`, `laptop`).
@@ -525,6 +534,8 @@ export function mergeOmarchyShellConfig(
       ? { screensaver: 150, lock: 300 }
       : { screensaver: 1800, lock: 3600 };
   base.bar.position = host === "laptop" ? "bottom" : "top";
+
+  base.dock = { ...base.dock, visibility: "off" };
 
   for (const entries of layoutSections(base.bar.layout)) {
     for (const id of managedPlugins.remove) {
