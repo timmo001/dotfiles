@@ -152,6 +152,8 @@ export function mergeManagedPluginConfigs(
 /** The `bar` block of an Omarchy `shell.json` (unknown fields preserved). */
 interface ShellBar {
   position?: string;
+  /** Bar background: `opaque`, `glassy` or `none`. */
+  background?: string;
   layout: ShellLayout;
   [key: string]: JsonValue | ShellLayout | undefined;
 }
@@ -514,8 +516,8 @@ function isSettings(value: JsonValue): value is JsonObject {
  * config, mutating `base` in place. Default widgets are kept; personal modules
  * are inserted around them ("add, not remove"). The clock moves to the end of
  * the right section; the stock weather widget is replaced by the unified Home
- * Assistant dashboard immediately after the tray expansion. The dock is
- * turned off on every host.
+ * Assistant dashboard immediately after the tray expansion. The bar background
+ * is opaque and the dock is turned off on every host.
  *
  * @param base - Parsed Omarchy default `shell.json`.
  * @param host - The `OMARCHY_HOST` value (e.g. `desktop`, `laptop`).
@@ -534,6 +536,7 @@ export function mergeOmarchyShellConfig(
       ? { screensaver: 150, lock: 300 }
       : { screensaver: 1800, lock: 3600 };
   base.bar.position = host === "laptop" ? "bottom" : "top";
+  base.bar.background = "opaque";
 
   base.dock = { ...base.dock, visibility: "off" };
 
