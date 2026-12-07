@@ -431,28 +431,47 @@ const followRewrittenUpstream = Effect.fn("Git.followRewrittenUpstream")(
 /** The git attribute a repository sets on files an app writes, such as its settings. */
 const APP_WRITTEN_ATTRIBUTE = "dot-app-written";
 
+/** A local app-written change set aside so a fast-forward can proceed. */
+interface YieldedAppFile {
+  /** Path relative to the repository, as `git diff` printed it. */
+  readonly file: string;
+  /** `stash` keeps a differing change; `checkout` drops one that already matches upstream. */
+  readonly action: "stash" | "checkout";
+  /** The `git stash` message, when {@link YieldedAppFile.action} is `stash`. */
+  readonly stashMessage: string;
+  /** Worktree bytes before a checkout, or null when the file was absent. */
+  readonly previous: Uint8Array | null;
+}
+
+/** The stash message for one app-written file, stable so a failed pull can find it again. */
+const appWrittenStashMessage = (file: string) =>
+  `dot: ${file} as this machine's app wrote it, before taking upstream's`;
+
 /**
  * Let upstream win for files an app writes, which a repository marks with the
  * `dot-app-written` attribute in its `.gitattributes`, such as a settings file
  * every machine's copy of an app saves to while another machine commits it.
  * A local change to one that the incoming commits also change would refuse
  * the fast-forward, so it gives way: dropped when it already matches upstream,
- * otherwise stashed with a message saying so, and logged either way. Other
- * local work is left for the fast-forward to protect.
+ * otherwise stashed. Nothing is logged yet: the caller logs once the pull
+ * has actually moved, or puts the files back when it hasn't. Other local
+ * work is left for the fast-forward to protect.
  */
 const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
   repoPath: string,
 ) {
   const log = yield* OutputLog;
+  const fs = yield* FileSystem.FileSystem;
   const opts = { cwd: repoPath };
   const lines = (output: string) => output.split("\n").filter(Boolean);
+  const yielded: YieldedAppFile[] = [];
 
   const changed = yield* gitOutput(["diff", "--name-only", "HEAD"], opts).pipe(
     Effect.map(lines),
     Effect.orElseSucceed((): string[] => []),
   );
 
-  if (changed.length === 0) return;
+  if (changed.length === 0) return yielded;
 
   const incoming = new Set(
     yield* gitOutput(
@@ -464,7 +483,7 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
     ),
   );
 
-  if (incoming.size === 0) return;
+  if (incoming.size === 0) return yielded;
 
   // `git check-attr` prints `<path>: <attribute>: set` for each marked file
   const marked = yield* gitOutput(
@@ -486,39 +505,134 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
       (yield* gitExitCode(["diff", "--quiet", "@{u}", "--", file], opts)) === 0;
 
     if (same) {
-      yield* gitExitCode(["checkout", "--", file], opts);
-      yield* log.info(`${file}: this machine's change is already upstream`);
+      // Only a missing file counts as absent; one that can't be read stays put
+      const previous = yield* fs.readFile(join(repoPath, file)).pipe(
+        Effect.map((bytes): Uint8Array | null => bytes),
+        Effect.catchReason("PlatformError", "NotFound", () =>
+          Effect.succeed(null),
+        ),
+        Effect.orElseSucceed(() => undefined),
+      );
+
+      if (previous === undefined) {
+        yield* log.warn(`${file}: couldn't set aside this machine's change`);
+
+        continue;
+      }
+
+      const checkedOut = yield* gitExitCode(["checkout", "--", file], opts);
+
+      if (checkedOut === 0) {
+        yielded.push({
+          file,
+          action: "checkout",
+          stashMessage: "",
+          previous,
+        });
+      } else {
+        yield* log.warn(`${file}: couldn't set aside this machine's change`);
+      }
 
       continue;
     }
 
+    const stashMessage = appWrittenStashMessage(file);
+
     const stashed = yield* gitExitCode(
-      [
-        "stash",
-        "push",
-        "--quiet",
-        "--message",
-        `dot: ${file} as this machine's app wrote it, before taking upstream's`,
-        "--",
-        file,
-      ],
+      ["stash", "push", "--quiet", "--message", stashMessage, "--", file],
       opts,
     );
 
-    yield* stashed === 0
-      ? log.warn(
-          `${file}: took upstream's; this machine's change is in git stash`,
-        )
-      : log.warn(`${file}: couldn't stash this machine's change`);
+    if (stashed === 0) {
+      yielded.push({
+        file,
+        action: "stash",
+        stashMessage,
+        previous: null,
+      });
+    } else {
+      yield* log.warn(`${file}: couldn't stash this machine's change`);
+    }
   }
+
+  return yielded;
 });
+
+/** The `stash@{n}` entry whose subject contains `message`, if it is still in the stash. */
+const findStash = (list: string, message: string) => {
+  for (const line of list.split("\n")) {
+    if (!line.includes(message)) continue;
+
+    const ref = line.split(" ")[0];
+
+    if (ref?.startsWith("stash@{")) return ref;
+  }
+
+  return null;
+};
+
+/**
+ * Put app-written files back after a pull that didn't move. A running app
+ * would otherwise save over the reverted copy and the only record of this
+ * machine's change would be a stash the pull claimed had already been
+ * taken. Restores the newest yield first.
+ */
+const restoreAppWrittenFiles = Effect.fn("Git.restoreAppWrittenFiles")(
+  function* (repoPath: string, yielded: readonly YieldedAppFile[]) {
+    const log = yield* OutputLog;
+    const fs = yield* FileSystem.FileSystem;
+    const opts = { cwd: repoPath };
+
+    for (const change of yielded.toReversed()) {
+      const kept = `${change.file}: kept this machine's change; the pull didn't happen`;
+      const lost = `${change.file}: the pull didn't happen and this machine's change couldn't be put back`;
+
+      if (change.action === "stash") {
+        const list = yield* gitOutput(
+          ["stash", "list", "--format=%gd %s"],
+          opts,
+        ).pipe(Effect.orElseSucceed(() => ""));
+
+        const ref = findStash(list, change.stashMessage);
+
+        const popped =
+          ref === null
+            ? 1
+            : yield* gitExitCode(["stash", "pop", "--quiet", ref], opts);
+
+        yield* popped === 0 ? log.warn(kept) : log.warn(lost);
+
+        continue;
+      }
+
+      const path = join(repoPath, change.file);
+
+      const restored =
+        change.previous === null
+          ? yield* fs.remove(path).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            )
+          : yield* fs.writeFile(path, change.previous).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            );
+
+      yield* restored ? log.warn(kept) : log.warn(lost);
+    }
+  },
+);
 
 /**
  * Fast-forward a repository without stashing local work, besides files an app
  * writes (see {@link yieldAppWrittenFiles}). An upstream that was
  * rewritten is followed with {@link followRewrittenUpstream}, which keeps only
  * the commits made here; other local commits are left alone, so the pull
- * fails. Returns true only when the pull succeeds. The network fetch runs first through
+ * fails. When the fast-forward and that replay both fail, or the pull is
+ * interrupted before HEAD moves, app-written files are put back (see
+ * {@link restoreAppWrittenFiles}): they were only set aside so the incoming
+ * commits could land. Returns true only when the pull
+ * succeeds. The network fetch runs first through
  * {@link gitRemoteOutput}, so it is prompt-free and retried after transient
  * connection failures; the fast-forward and submodule checkout then run
  * locally. Timeout and retry of the whole pull are owned by the caller
@@ -527,7 +641,11 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
  */
 export function gitPullFastForward(
   repoPath: string,
-): Effect.Effect<boolean, never, CommandExecutor | Launcher | OutputLog> {
+): Effect.Effect<
+  boolean,
+  never,
+  CommandExecutor | FileSystem.FileSystem | Launcher | OutputLog
+> {
   return Effect.gen(function* () {
     const launcher = yield* Launcher;
     const log = yield* OutputLog;
@@ -560,21 +678,58 @@ export function gitPullFastForward(
       return false;
     }
 
-    yield* yieldAppWrittenFiles(repoPath);
+    const head = yield* gitHead(repoPath).pipe(Effect.orElseSucceed(() => ""));
+    const yielded = yield* yieldAppWrittenFiles(repoPath);
 
-    const merged = yield* launcher
-      .stream("git merge --quiet --ff-only --no-autostash --no-edit '@{u}'", {
-        cwd: repoPath,
-      })
-      .pipe(Effect.orElseSucceed(() => 1));
+    const reportTaken = Effect.forEach(
+      yielded,
+      (change) =>
+        change.action === "checkout"
+          ? log.info(
+              `${change.file}: this machine's change is already upstream`,
+            )
+          : log.warn(
+              `${change.file}: took upstream's; this machine's change is in git stash`,
+            ),
+      { discard: true },
+    );
 
-    if (
-      merged !== 0 &&
-      !(yield* followRewrittenUpstream(repoPath).pipe(
-        Effect.orElseSucceed(() => false),
-      ))
-    )
+    const landed = yield* Effect.gen(function* () {
+      const merged = yield* launcher
+        .stream("git merge --quiet --ff-only --no-autostash --no-edit '@{u}'", {
+          cwd: repoPath,
+        })
+        .pipe(Effect.orElseSucceed(() => 1));
+
+      return (
+        merged === 0 ||
+        (yield* followRewrittenUpstream(repoPath).pipe(
+          Effect.orElseSucceed(() => false),
+        ))
+      );
+    }).pipe(
+      // The caller's timeout interrupts here: put the files back unless HEAD
+      // already moved, and say where they went either way
+      Effect.onInterrupt(() =>
+        Effect.gen(function* () {
+          const now = yield* gitHead(repoPath).pipe(
+            Effect.orElseSucceed(() => ""),
+          );
+
+          yield* now === head
+            ? restoreAppWrittenFiles(repoPath, yielded)
+            : reportTaken;
+        }),
+      ),
+    );
+
+    if (!landed) {
+      yield* restoreAppWrittenFiles(repoPath, yielded);
+
       return false;
+    }
+
+    yield* reportTaken;
 
     const exitCode = yield* launcher
       .stream(
