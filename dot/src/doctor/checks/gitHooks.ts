@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import { join, resolve } from "path";
 import { pathExists, readTextOrNull } from "../../lib/fsProbe.js";
 import { gitOutput } from "../../lib/git.js";
-import { hasGlobalHkHooks } from "../../lib/gitHooks.js";
+import { hasGlobalHkHooks, hasGlobalHkPostCommit } from "../../lib/gitHooks.js";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
 import { Config } from "../../services/Config.js";
 import { managedGitRepos } from "../../services/GitConfig.js";
@@ -59,6 +59,14 @@ export const checkGitHooks = Effect.gen(function* () {
     severity: "ok",
     message: `Global hk hooks ${globalHk ? "installed" : "not installed"}`,
   });
+
+  if (globalHk && !(yield* hasGlobalHkPostCommit)) {
+    results.push({
+      severity: "warn",
+      message: "The global hk post-commit hook is not installed",
+      detail: "Run: dot up",
+    });
+  }
 
   if (!config.gitConfig.valid) return results;
 
