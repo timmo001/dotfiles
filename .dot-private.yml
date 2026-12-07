@@ -17,7 +17,8 @@
 # generator, moved from the HA Green. immich--station holds Immich, the photo
 # library the phone backs up to. minecraft--station holds the household's
 # Minecraft servers, one per pack. systemd--station holds the OpenCode service's
-# Plannotator environment, so reviews answer on the tailnet.
+# Plannotator environment, so reviews answer on the tailnet. qmd--station holds
+# QMD, which searches the wiki by meaning on localhost for the Upkeep server.
 stow:
   - agents
   - chromium--station
@@ -36,6 +37,7 @@ stow:
   - notes
   - pitchfork--station
   - plannotator
+  - qmd--station
   - scripts
   - seerr--station
   - systemd--station
