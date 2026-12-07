@@ -65,6 +65,7 @@ collect_spec omarchy-plugin-add plugin-add-hook.patch 'lifecycle_hook="$HOME/.co
 collect_spec omarchy-plugin-update plugin-update-hook.patch 'lifecycle_hook="$HOME/.config/omarchy/hooks/plugin-lifecycle"' "plugin update"
 collect_spec omarchy-plugin-remove plugin-remove-hook.patch 'lifecycle_hook="$HOME/.config/omarchy/hooks/plugin-lifecycle"' "plugin remove"
 collect_spec omarchy-notification-wait notification-wait-hokum.patch 'hokum_handoff="$HOME/.local/bin/omarchy-notification-hokum"' "Hokum notification wait"
+collect_spec omarchy-launch-webapp webapp-chromium-first.patch 'browsers=(chromium.desktop google-chrome.desktop)' "web app Chromium first"
 
 for spec in "${specs[@]}"; do
   IFS=$'\t' read -r state target patch_file label <<<"$spec"

@@ -1,0 +1,14 @@
+--- a/bin/omarchy-launch-webapp
++++ b/bin/omarchy-launch-webapp
+@@ -7,8 +7,9 @@
+ 
+ case $browser in
+ chromium* | google-chrome* | brave* | microsoft-edge* | opera* | vivaldi* | helium*) browsers=("$browser") ;;
+-# New installs have Chrome; older ones may only have the Chromium they shipped with.
+-*) browsers=(google-chrome.desktop chromium.desktop) ;;
++# The default browser is link-browser.desktop, which routes links through dot.
++# Web apps belong in the personal Chromium profile, not Chrome's own.
++*) browsers=(chromium.desktop google-chrome.desktop) ;;
+ esac
+ 
+ # Read Exec= from the same data dirs omarchy-cmd-default-browser searched, as
