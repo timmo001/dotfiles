@@ -723,7 +723,7 @@ const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
 
   for (const args of [
     ["apt-get", "update"],
-    ["apt-get", "upgrade", ...(yes ? ["-y"] : [])],
+    ["apt-get", "upgrade", "--with-new-pkgs", ...(yes ? ["-y"] : [])],
   ]) {
     const exitCode = yield* executor.inherit("sudo", args);
 
