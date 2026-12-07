@@ -505,9 +505,20 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
       (yield* gitExitCode(["diff", "--quiet", "@{u}", "--", file], opts)) === 0;
 
     if (same) {
-      const previous = yield* fs
-        .readFile(join(repoPath, file))
-        .pipe(Effect.orElseSucceed(() => null));
+      // Only a missing file counts as absent; one that can't be read stays put
+      const previous = yield* fs.readFile(join(repoPath, file)).pipe(
+        Effect.map((bytes): Uint8Array | null => bytes),
+        Effect.catchReason("PlatformError", "NotFound", () =>
+          Effect.succeed(null),
+        ),
+        Effect.orElseSucceed(() => undefined),
+      );
+
+      if (previous === undefined) {
+        yield* log.warn(`${file}: couldn't set aside this machine's change`);
+
+        continue;
+      }
 
       const checkedOut = yield* gitExitCode(["checkout", "--", file], opts);
 
@@ -617,9 +628,10 @@ const restoreAppWrittenFiles = Effect.fn("Git.restoreAppWrittenFiles")(
  * writes (see {@link yieldAppWrittenFiles}). An upstream that was
  * rewritten is followed with {@link followRewrittenUpstream}, which keeps only
  * the commits made here; other local commits are left alone, so the pull
- * fails. When the fast-forward and that replay both fail, app-written files
- * are put back (see {@link restoreAppWrittenFiles}): they were only set
- * aside so the incoming commits could land. Returns true only when the pull
+ * fails. When the fast-forward and that replay both fail, or the pull is
+ * interrupted before HEAD moves, app-written files are put back (see
+ * {@link restoreAppWrittenFiles}): they were only set aside so the incoming
+ * commits could land. Returns true only when the pull
  * succeeds. The network fetch runs first through
  * {@link gitRemoteOutput}, so it is prompt-free and retried after transient
  * connection failures; the fast-forward and submodule checkout then run
@@ -666,31 +678,58 @@ export function gitPullFastForward(
       return false;
     }
 
+    const head = yield* gitHead(repoPath).pipe(Effect.orElseSucceed(() => ""));
     const yielded = yield* yieldAppWrittenFiles(repoPath);
 
-    const merged = yield* launcher
-      .stream("git merge --quiet --ff-only --no-autostash --no-edit '@{u}'", {
-        cwd: repoPath,
-      })
-      .pipe(Effect.orElseSucceed(() => 1));
+    const reportTaken = Effect.forEach(
+      yielded,
+      (change) =>
+        change.action === "checkout"
+          ? log.info(
+              `${change.file}: this machine's change is already upstream`,
+            )
+          : log.warn(
+              `${change.file}: took upstream's; this machine's change is in git stash`,
+            ),
+      { discard: true },
+    );
 
-    if (
-      merged !== 0 &&
-      !(yield* followRewrittenUpstream(repoPath).pipe(
-        Effect.orElseSucceed(() => false),
-      ))
-    ) {
+    const landed = yield* Effect.gen(function* () {
+      const merged = yield* launcher
+        .stream("git merge --quiet --ff-only --no-autostash --no-edit '@{u}'", {
+          cwd: repoPath,
+        })
+        .pipe(Effect.orElseSucceed(() => 1));
+
+      return (
+        merged === 0 ||
+        (yield* followRewrittenUpstream(repoPath).pipe(
+          Effect.orElseSucceed(() => false),
+        ))
+      );
+    }).pipe(
+      // The caller's timeout interrupts here: put the files back unless HEAD
+      // already moved, and say where they went either way
+      Effect.onInterrupt(() =>
+        Effect.gen(function* () {
+          const now = yield* gitHead(repoPath).pipe(
+            Effect.orElseSucceed(() => ""),
+          );
+
+          yield* now === head
+            ? restoreAppWrittenFiles(repoPath, yielded)
+            : reportTaken;
+        }),
+      ),
+    );
+
+    if (!landed) {
       yield* restoreAppWrittenFiles(repoPath, yielded);
 
       return false;
     }
 
-    for (const change of yielded)
-      yield* change.action === "checkout"
-        ? log.info(`${change.file}: this machine's change is already upstream`)
-        : log.warn(
-            `${change.file}: took upstream's; this machine's change is in git stash`,
-          );
+    yield* reportTaken;
 
     const exitCode = yield* launcher
       .stream(
