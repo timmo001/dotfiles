@@ -11,7 +11,7 @@ set -eu
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o DPkg::Lock::Timeout=600 update
-apt-get -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -y upgrade
+apt-get -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -y upgrade --with-new-pkgs
 apt-get -o DPkg::Lock::Timeout=600 -y autoremove --purge
 apt-get autoclean
 
