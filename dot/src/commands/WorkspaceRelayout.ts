@@ -67,7 +67,8 @@ interface HyprlandClient extends LayoutWindow {
   readonly mapped: boolean;
   readonly hidden: boolean;
   readonly floating: boolean;
-  readonly workspace: { readonly id: number };
+  /** Missing on a named workspace, such as agent. */
+  readonly workspace: { readonly id?: number };
 }
 
 interface LayoutPreset {
@@ -93,7 +94,10 @@ interface LayoutWalkResult {
 
 const CoordinateSchema = Schema.Tuple([Schema.Finite, Schema.Finite]);
 
-const WorkspaceSchema = Schema.Struct({ id: Schema.Finite });
+// Hyprland gives named workspaces, such as agent, no id
+const WorkspaceSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.Finite),
+});
 
 const ClientSchema = Schema.Struct({
   address: Schema.NonEmptyString,

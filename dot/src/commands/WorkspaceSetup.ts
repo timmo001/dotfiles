@@ -73,7 +73,7 @@ interface HyprlandClient {
   readonly initialClass: string;
   readonly title: string;
   readonly initialTitle: string;
-  readonly workspace: { readonly id: number };
+  readonly workspace: { readonly id?: number };
   readonly tags: readonly string[];
   readonly focusHistoryID: number;
   readonly floating: boolean;
@@ -89,8 +89,8 @@ export interface WorkspaceSetupLayoutClient {
   readonly title: string;
   /** Title at map time. */
   readonly initialTitle: string;
-  /** Workspace containing the window. */
-  readonly workspace: { readonly id: number };
+  /** Workspace containing the window; no id on a named one, such as agent. */
+  readonly workspace: { readonly id?: number };
   /** Hyprland tags. */
   readonly tags: readonly string[];
   /** Whether the window is floating. */
@@ -150,7 +150,10 @@ const WORK_WORKSPACE_NAMES = [
   { id: "3", name: "Work Browser" },
 ] as const;
 
-const WorkspaceSchema = Schema.Struct({ id: Schema.Finite });
+// Hyprland gives named workspaces, such as agent, no id
+const WorkspaceSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.Finite),
+});
 
 const WorkspaceRulesSchema = Schema.Array(
   Schema.Struct({

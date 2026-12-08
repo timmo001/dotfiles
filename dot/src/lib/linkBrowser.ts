@@ -102,7 +102,8 @@ const HyprlandClients = Schema.fromJsonString(
     Schema.Struct({
       address: Schema.String,
       class: Schema.String,
-      workspace: Schema.Struct({ id: Schema.Finite }),
+      // Hyprland gives named workspaces, such as agent, no id
+      workspace: Schema.Struct({ id: Schema.optionalKey(Schema.Finite) }),
       focusHistoryID: Schema.Finite,
     }),
   ),
