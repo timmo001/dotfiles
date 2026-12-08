@@ -43,6 +43,8 @@ just = "latest"
 "aqua:fastfetch-cli/fastfetch" = "latest"
 "aqua:tealdeer-rs/tealdeer" = "latest"
 "aqua:tree-sitter/tree-sitter" = "latest"
+# Xbox CLI (technical preview): Partner Center, Xbox services and PlayFab.
+"github:xbox/cli" = "latest"
 # Backups: pinned so every machine runs the same version as the NAS's Kopia server.
 "aqua:kopia/kopia" = "0.23.1"
 # Pre-1.0: plugins track the minor.
