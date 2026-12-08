@@ -47,7 +47,11 @@ const MonitorSchema = Schema.Struct({
   height: Schema.Finite,
   scale: Schema.Finite,
   focused: Schema.Boolean,
-  activeWorkspace: Schema.Struct({ id: Schema.Finite, name: Schema.String }),
+  // Hyprland gives named workspaces, such as agent and overlay, no id
+  activeWorkspace: Schema.Struct({
+    id: Schema.optionalKey(Schema.Finite),
+    name: Schema.String,
+  }),
 });
 
 const ClientSchema = Schema.Struct({
@@ -57,7 +61,7 @@ const ClientSchema = Schema.Struct({
   title: Schema.String,
   fullscreen: Schema.Finite,
   monitor: Schema.Finite,
-  workspace: Schema.Struct({ id: Schema.Finite, name: Schema.String }),
+  workspace: Schema.Struct({ name: Schema.String }),
 });
 
 const CursorSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });

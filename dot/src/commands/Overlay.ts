@@ -17,6 +17,7 @@ import {
   type LabelState,
   labelView,
   MEDIA,
+  type Monitor,
   monitors,
   notify,
   opacityView,
@@ -812,8 +813,8 @@ export const overlayLabel = Effect.fn("Overlay.label")(function* (
 });
 
 /** Where a window moved off the media screen goes: a workspace's selector. */
-const workspaceSelector = (workspace: { id: number; name: string }) =>
-  workspace.name === String(workspace.id)
+const workspaceSelector = (workspace: Monitor["activeWorkspace"]) =>
+  workspace.id !== undefined && workspace.name === String(workspace.id)
     ? String(workspace.id)
     : `name:${workspace.name}`;
 
