@@ -105,11 +105,12 @@ hl.window_rule({ name = "workspace-slack", match = { class = "^(chrome-app\\.sla
 hl.window_rule({ name = "workspace-android-emulator", match = { class = "^Emulator$" }, workspace = "5" })
 hl.window_rule({ name = "float-android-emulator", match = { class = "^Emulator$", float = false }, float = true, center = true })
 
-require("hypr.host.looknfeel")
+-- Float these apps' windows through Omarchy's floating-window tag.
+o.window({ class = "^chrome-capture\\.notes\\.timmo\\.dev__-Default$" }, { tag = "+floating-window" })
+o.window({ class = "^org\\.kde\\.kdeconnect\\.app$" }, { tag = "+floating-window" })
+o.window({ class = "^com\\.vysp3r\\.ProtonPlus$" }, { tag = "+floating-window" })
 
--- float-app rules: start
-require("float-app")
--- float-app rules: end
+require("hypr.host.looknfeel")
 
 -- Opt another application in to Omarchy's standard transparency.
 -- Find its class with: hyprctl clients

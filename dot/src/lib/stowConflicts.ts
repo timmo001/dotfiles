@@ -62,6 +62,7 @@ const RETIRED_PUBLIC_STOW_PATHS = [
   "hypr/.config/hypr/bindings.conf",
   "hypr/.config/hypr/envs.conf",
   "hypr/.config/hypr/float-app.conf",
+  "hypr/.config/hypr/float-app.lua",
   "hypr/.config/hypr/input.conf",
   "hypr/.config/hypr/looknfeel.conf",
   "hypr/.config/hypr/monitors.conf",
