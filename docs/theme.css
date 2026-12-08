@@ -454,5 +454,37 @@
     --gw-shadow-m: 0 4px 12px rgb(0 0 0 / 0.24);
     --gw-shadow-l: 0 12px 32px rgb(0 0 0 / 0.36);
   }
+
+  @media (prefers-contrast: more) {
+    [data-gw-theme="dotfiles"] {
+      --gw-color-text-secondary: oklch(42.99% 0.0023 285.89);
+      --gw-color-border-quiet: oklch(63.25% 0.0035 285.89);
+      --gw-color-border-normal: oklch(57.74% 0.0035 285.89);
+      --gw-color-border-loud: oklch(53.38% 0.0035 285.89);
+    }
+
+    [data-gw-theme="dotfiles"][data-gw-mode="dark"] {
+      --gw-color-text-secondary: oklch(75.93% 0.0023 285.89);
+      --gw-color-border-quiet: oklch(54.12% 0.0059 285.89);
+      --gw-color-border-normal: oklch(59.6% 0.0059 285.89);
+      --gw-color-border-loud: oklch(63.98% 0.0059 285.89);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      [data-gw-theme="dotfiles"]:not([data-gw-mode]) {
+        --gw-color-text-secondary: oklch(75.93% 0.0023 285.89);
+        --gw-color-border-quiet: oklch(54.12% 0.0059 285.89);
+        --gw-color-border-normal: oklch(59.6% 0.0059 285.89);
+        --gw-color-border-loud: oklch(63.98% 0.0059 285.89);
+      }
+    }
+
+    [data-gw-theme="dotfiles"][data-gw-mode="darker"] {
+      --gw-color-text-secondary: oklch(74.65% 0.0023 285.89);
+      --gw-color-border-quiet: oklch(53.08% 0.0059 285.89);
+      --gw-color-border-normal: oklch(58.25% 0.0059 285.89);
+      --gw-color-border-loud: oklch(62.97% 0.0059 285.89);
+    }
+  }
 }
 /* themes/dotfiles.json, rendered by scripts/theme.ts: end */
