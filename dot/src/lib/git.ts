@@ -623,15 +623,125 @@ const restoreAppWrittenFiles = Effect.fn("Git.restoreAppWrittenFiles")(
   },
 );
 
+/** Absolute path `git rev-parse --git-path` names, or empty when it cannot. */
+const gitFile = Effect.fn("Git.gitFile")(function* (
+  repoPath: string,
+  name: string,
+) {
+  const relative = yield* gitOutput(["rev-parse", "--git-path", name], {
+    cwd: repoPath,
+  }).pipe(
+    Effect.map((output) => output.trim()),
+    Effect.orElseSucceed(() => ""),
+  );
+
+  if (relative.length === 0) return "";
+
+  return relative.startsWith("/") ? relative : join(repoPath, relative);
+});
+
+/** Whether a path inside the git directory exists. */
+const gitFileExists = Effect.fn("Git.gitFileExists")(function* (
+  repoPath: string,
+  name: string,
+) {
+  const path = yield* gitFile(repoPath, name);
+
+  return path.length > 0 && (yield* pathExists(path));
+});
+
+/** Whether a rebase was left in progress. */
+const rebaseInProgress = Effect.fn("Git.rebaseInProgress")(function* (
+  repoPath: string,
+) {
+  return (
+    (yield* gitFileExists(repoPath, "rebase-merge")) ||
+    (yield* gitFileExists(repoPath, "rebase-apply"))
+  );
+});
+
+/**
+ * Drop a stale `index.lock` a killed git left behind, so a following abort
+ * can run. A lock another process still holds is left alone.
+ */
+const clearStaleIndexLock = Effect.fn("Git.clearStaleIndexLock")(function* (
+  repoPath: string,
+) {
+  const lock = yield* gitFile(repoPath, "index.lock");
+
+  if (lock.length === 0 || !(yield* pathExists(lock))) return;
+
+  const executor = yield* CommandExecutor;
+
+  if ((yield* executor.exitCode("fuser", [lock])) === 0) return;
+
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* fs.remove(lock).pipe(Effect.ignore);
+});
+
+/**
+ * Settle a pull the caller's timeout killed. `git rebase` detaches HEAD as
+ * soon as it starts, so a new commit hash does not mean the replay finished.
+ * Abort a rebase or merge this pull opened, then put app-written files back
+ * when the branch is where it started. A replay that did finish stays on the
+ * branch at the new commit, and those files stay yielded.
+ */
+const settleInterruptedPull = Effect.fn("Git.settleInterruptedPull")(function* (
+  repoPath: string,
+  head: string,
+  yielded: readonly YieldedAppFile[],
+  rebaseBefore: boolean,
+  mergeBefore: boolean,
+  reportTaken: Effect.Effect<void, never, OutputLog>,
+) {
+  const opts = { cwd: repoPath };
+  const log = yield* OutputLog;
+
+  yield* clearStaleIndexLock(repoPath);
+
+  if (!rebaseBefore && (yield* rebaseInProgress(repoPath)))
+    yield* gitExitCode(["rebase", "--abort"], opts);
+
+  if (!mergeBefore && (yield* gitFileExists(repoPath, "MERGE_HEAD")))
+    yield* gitExitCode(["merge", "--abort"], opts);
+
+  const now = yield* gitHead(repoPath).pipe(Effect.orElseSucceed(() => ""));
+
+  if (now === head) {
+    yield* restoreAppWrittenFiles(repoPath, yielded);
+
+    return;
+  }
+
+  // Abort didn't land: the branch is still mid-replay, so don't claim
+  // upstream was taken and don't pop a stash onto a rebase in progress
+  if (
+    (!rebaseBefore && (yield* rebaseInProgress(repoPath))) ||
+    (!mergeBefore && (yield* gitFileExists(repoPath, "MERGE_HEAD")))
+  ) {
+    for (const change of yielded)
+      yield* log.warn(
+        `${change.file}: the pull didn't happen and this machine's change couldn't be put back`,
+      );
+
+    return;
+  }
+
+  yield* reportTaken;
+});
+
 /**
  * Fast-forward a repository without stashing local work, besides files an app
  * writes (see {@link yieldAppWrittenFiles}). An upstream that was
  * rewritten is followed with {@link followRewrittenUpstream}, which keeps only
  * the commits made here; other local commits are left alone, so the pull
  * fails. When the fast-forward and that replay both fail, or the pull is
- * interrupted before HEAD moves, app-written files are put back (see
+ * interrupted before the branch moves, app-written files are put back (see
  * {@link restoreAppWrittenFiles}): they were only set aside so the incoming
- * commits could land. Returns true only when the pull
+ * commits could land. An interrupted rebase is aborted first, because it
+ * detaches HEAD before the branch moves (see {@link settleInterruptedPull}).
+ * Returns true only when the pull
  * succeeds. The network fetch runs first through
  * {@link gitRemoteOutput}, so it is prompt-free and retried after transient
  * connection failures; the fast-forward and submodule checkout then run
@@ -694,6 +804,9 @@ export function gitPullFastForward(
       { discard: true },
     );
 
+    const rebaseBefore = yield* rebaseInProgress(repoPath);
+    const mergeBefore = yield* gitFileExists(repoPath, "MERGE_HEAD");
+
     const landed = yield* Effect.gen(function* () {
       const merged = yield* launcher
         .stream("git merge --quiet --ff-only --no-autostash --no-edit '@{u}'", {
@@ -708,18 +821,17 @@ export function gitPullFastForward(
         ))
       );
     }).pipe(
-      // The caller's timeout interrupts here: put the files back unless HEAD
-      // already moved, and say where they went either way
+      // The caller's timeout interrupts here. A rebase detaches HEAD before
+      // the branch moves, so abort that replay before deciding it finished.
       Effect.onInterrupt(() =>
-        Effect.gen(function* () {
-          const now = yield* gitHead(repoPath).pipe(
-            Effect.orElseSucceed(() => ""),
-          );
-
-          yield* now === head
-            ? restoreAppWrittenFiles(repoPath, yielded)
-            : reportTaken;
-        }),
+        settleInterruptedPull(
+          repoPath,
+          head,
+          yielded,
+          rebaseBefore,
+          mergeBefore,
+          reportTaken,
+        ),
       ),
     );
 
