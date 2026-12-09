@@ -10,8 +10,9 @@ Behaviour prefers CLI flags. Environment variables cover process context and sec
 | Private overlay | Host-only config, secrets, package lists, browser checks, `dot-git.yml` |
 | Public packages | Signed `timmo` repo plus AUR where needed |
 | Private packages | Optional private pacman repo via the private publish flow |
-| Stow packages | App config in this repo; see [Stow packages](/stow/) and the Desktop / Agents pages |
-| Env vars | `DOT_*`, `DOTFILES_*`, and `OMARCHY_*` influence `dot` and session tooling |
+| Stow packages | App config in this repo; see [Stow packages](/stow/) and the Station / Agents pages |
+| Private selection | `.dot-private.yml` lists the private stow packages and MCP servers Station takes; the rest stay on the desktop |
+| Env vars | `DOT_*` and `DOTFILES_*` influence `dot` and session tooling |
 
 | Private file (typical) | Role |
 | --- | --- |

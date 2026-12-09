@@ -5,14 +5,14 @@ sidebar:
   label: Overview
 ---
 
-`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It owns setup, sync, stow, health checks, desktop helpers, and the git tooling used day to day. Related commands are grouped under a shared first word, such as `dot git commit` and `dot agent lint`.
+`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It owns setup, sync, stow, health checks, Station's screen switching, and the git tooling used day to day. Related commands are grouped under a shared first word, such as `dot git commit` and `dot agent lint`.
 
 ## Setup and maintenance
 
 | Command | Purpose |
 | --- | --- |
 | `dot init` | First-use setup on a fresh machine |
-| `dot up` | Check everything, pick what to update, then run it, handing system packages to `omarchy update` |
+| `dot up` | Check everything, pick what to update, then run it, applying Station's system settings and pacman upgrades headless |
 | `dot updates` | Watched package and Dotfiles status for the bar |
 | `dot services` | Monitor registered user services and timers |
 | `dot stow` | Stow only (public and/or private) |
@@ -40,16 +40,13 @@ sidebar:
 
 Managed-repo lists, browser choices, and notification rules live in the private `dot-git.yml` overlay. Branch and stack context for agents come from the separate [context](https://context.timmo.dev) tool.
 
-## Desktop
+## Station
 
 | Command | Purpose |
 | --- | --- |
-| `dot workspace setup` | Launch or reuse apps and rebuild work/normal layouts |
-| `dot workspace relayout` | Apply or capture a ratio-based layout on the active workspace |
-| `dot omarchy shell config` | Regenerate `shell.json` without a full stow |
-| `dot omarchy plugin` | Add, update, or remove Omarchy bar plugins |
+| `dot screen` | Switch the TV between gaming mode, Plasma, a Moonlight stream and nothing (`game`, `desk`, `headless`) |
+| `dot hdr` | Switch HDR on the Plasma session |
 | `dot herdr` | Shared Herdr server, repo workspaces, and attached context |
-| `dot launch floating webapp` | Open a floating webapp window |
 
 ## Agents and tooling
 

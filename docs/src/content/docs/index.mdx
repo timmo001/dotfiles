@@ -1,9 +1,9 @@
 ---
 title: Overview
-description: An agent-driven Omarchy setup for development, desktop, and automation.
+description: An always-on Arch server that doubles as a TV games console, with a shared OpenCode setup.
 ---
 
-My [Omarchy](https://omarchy.org) dotfiles (Arch-based). [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks each machine. It covers public config, desktop customisations, git tooling and a shared [OpenCode](https://opencode.ai) setup. Private machine details live in a separate overlay.
+The dotfiles for Station, a Dell XPS 15 on [CachyOS](https://cachyos.org) that runs as an always-on server and the TV games console. It is the [Omarchy](https://omarchy.org) desktop setup minus the desktop. [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks the machine. Private machine details live in a separate overlay.
 
 ```bash
 # Check every update, pick what to apply, then run it
@@ -29,10 +29,6 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
     <figcaption><code>dot</code> sets up and maintains the machine</figcaption>
   </figure>
   <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-    <img src="/illustrations/desktop.svg" alt="" width="120" height="120" />
-    <figcaption>Hyprland and the Omarchy Shell make the desktop</figcaption>
-  </figure>
-  <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
     <img src="/illustrations/agents.svg" alt="" width="120" height="120" />
     <figcaption>Agents share skills and guidance</figcaption>
   </figure>
@@ -42,21 +38,19 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
 
 | Page | Why |
 | --- | --- |
-| [Getting started](/getting-started/) | Bootstrap a fresh Omarchy machine |
+| [Getting started](/getting-started/) | Bootstrap Station and keep it in sync |
 | [Configuration](/configuration/) | Private overlay, packages, and tracked app config |
 | [Distros](/distros/) | The other machine builds and their own docs sites |
 | [`dot` CLI](/dot/overview/) | Setup, sync, stow, doctor, and git helpers ([command reference](/dot/commands/)) |
 | [Stow packages](/stow/) | One-line blurbs for everything else that is stowed |
 
-## Desktop
+## Station
 
 | Page | Why |
 | --- | --- |
-| [Hyprland](/desktop/hyprland/) | Window manager config and per-host overrides |
-| [Ghostty](/desktop/ghostty/) | Terminal config with host overrides |
-| [Herdr](/desktop/herdr/) | Shared agent terminal multiplexer |
-| [UWSM](/desktop/uwsm/) | User environment for the graphical session |
-| [Omarchy Shell](/desktop/omarchy-shell/) | Quickshell bar, panels, and `timmo.*` plugins |
+| [Overview](/station/overview/) | What Station is, its screen modes and what this build drops |
+| [Herdr](/station/herdr/) | Shared agent terminal multiplexer |
+| [Changes from the desktop](/station/changes/) | Generated list of what this branch changed |
 
 ## Agents
 
@@ -66,7 +60,6 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
 | [Skills](/agents/skills/) | Shared catalogue and repo-local skills |
 | [OpenCode](/agents/opencode/overview/) | Primary coding-agent harness |
 | [Pi](/agents/pi/) | Lightweight companion agent |
-| [Cursor](/agents/cursor/) | IDE-embedded agent and launchers |
 
 ## Machine-readable docs
 

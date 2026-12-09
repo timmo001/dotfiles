@@ -3,13 +3,12 @@ title: Stow Packages
 description: Short blurbs for the other stowed packages in this repo.
 ---
 
-Everything below is applied with `dot stow`. Dedicated pages cover [Hyprland](/desktop/hyprland/), [Ghostty](/desktop/ghostty/), [Herdr](/desktop/herdr/), [UWSM](/desktop/uwsm/), [Omarchy Shell](/desktop/omarchy-shell/), [Agents](/agents/overview/), [OpenCode](/agents/opencode/overview/), [Pi](/agents/pi/), and [Cursor](/agents/cursor/). The rest stay as one-line blurbs.
+Everything below is applied with `dot stow`. Dedicated pages cover [Herdr](/station/herdr/), [Agents](/agents/overview/), [OpenCode](/agents/opencode/overview/) and [Pi](/agents/pi/). The rest stay as one-line blurbs. Station skips the desktop-only packages (Hyprland, UWSM, Omarchy and its themes, Hokum, Cursor and the Herdr app); they live on the [desktop build](https://dotfiles.timmo.dev/stow/).
 
 | Package | Why it exists |
 | --- | --- |
 | `agents/` | Shared OpenCode assets; see [OpenCode](/agents/opencode/overview/) |
 | `bash/`, `fish/`, `zsh/` | Shell config and `dot` completions |
-| `cursor/` | Cursor launch helpers; agent notes on [Cursor](/agents/cursor/) |
 | `dotfiles-skills/` | Global skills tied to these paths or private overlays; see [Skills](/agents/skills/) |
 | `editorconfig/` | Shared editor formatting baseline |
 | `fastfetch/` | System info display config |
@@ -21,8 +20,10 @@ Everything below is applied with `dot stow`. Dedicated pages cover [Hyprland](/d
 | `ripgrep/` | Default ripgrep flags |
 | `scripts/` | `~/.local/bin` helpers used by the desktop and `dot` |
 | `starship/` | [Starship](https://starship.rs) prompt config |
+| `station/` | Root-owned lid, polkit and `game`/`desk`/`headless` command files that `dot up` installs; see [Station](/station/overview/) |
+| `plasma--station/` | Plasma desktop config for Station only |
 | `systemd/` | User units (timers and services) |
 | `tmux/` | Terminal multiplexer fallback config |
 | `yazi/` | [Yazi](https://yazi-rs.github.io) file manager plugins and config |
 
-Laptop-only overlays use the `--laptop` package suffix (`scripts--laptop`, `systemd--laptop`).
+Station-only overlays use the `--station` package suffix (`plasma--station`, `systemd--station`).
