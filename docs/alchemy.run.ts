@@ -31,6 +31,16 @@ const workers: Record<
     name: "dotfiles-docs-ubuntu-server",
     domain: "ubuntu-server.dotfiles.timmo.dev",
   },
+  "arch-station": {
+    distro: "arch-station",
+    name: "dotfiles-docs-arch-station",
+    domain: "arch-station.dotfiles.timmo.dev",
+  },
+  "opencode-app": {
+    distro: "opencode-app",
+    name: "dotfiles-docs-opencode-app",
+    domain: "opencode-app.dotfiles.timmo.dev",
+  },
 };
 
 export default Alchemy.Stack(

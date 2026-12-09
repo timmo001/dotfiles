@@ -9,7 +9,9 @@ on:
   push:
     branches:
       - distro/arch-omarchy-quattro
+      - distro/arch-station
       - distro/cloud
+      - distro/opencode-app
       - distro/ubuntu-server
     paths:
       - '.github/workflows/deploy-docs.yml'
@@ -30,14 +32,14 @@ jobs:
   deploy:
     # Only the distro branches have a stage; any other ref deploys nothing
     if: >-
-      contains(fromJSON('["distro/arch-omarchy-quattro", "distro/cloud", "distro/ubuntu-server"]'), github.ref_name)
+      contains(fromJSON('["distro/arch-omarchy-quattro", "distro/arch-station", "distro/cloud", "distro/opencode-app", "distro/ubuntu-server"]'), github.ref_name)
     uses: timmo001/workflows/.github/workflows/deploy-alchemy.yml@ab8e8772a62449c23e9ac80b4e63945a6e6f87cb # 20261204.0
     with:
       task: docs:deploy
       stage: >-
-        ${{ fromJSON('{"distro/arch-omarchy-quattro": "prod", "distro/cloud": "cloud", "distro/ubuntu-server": "ubuntu-server"}')[github.ref_name] }}
+        ${{ fromJSON('{"distro/arch-omarchy-quattro": "prod", "distro/arch-station": "arch-station", "distro/cloud": "cloud", "distro/opencode-app": "opencode-app", "distro/ubuntu-server": "ubuntu-server"}')[github.ref_name] }}
       smoke-check: >-
-        https://${{ fromJSON('{"distro/arch-omarchy-quattro": "dotfiles.timmo.dev", "distro/cloud": "cloud.dotfiles.timmo.dev", "distro/ubuntu-server": "ubuntu-server.dotfiles.timmo.dev"}')[github.ref_name] }}/ 200
+        https://${{ fromJSON('{"distro/arch-omarchy-quattro": "dotfiles.timmo.dev", "distro/arch-station": "arch-station.dotfiles.timmo.dev", "distro/cloud": "cloud.dotfiles.timmo.dev", "distro/opencode-app": "opencode-app.dotfiles.timmo.dev", "distro/ubuntu-server": "ubuntu-server.dotfiles.timmo.dev"}')[github.ref_name] }}/ 200
     secrets:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
