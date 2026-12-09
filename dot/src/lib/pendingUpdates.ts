@@ -222,13 +222,17 @@ const MiseMissing = Schema.fromJsonString(
 /**
  * Check the global mise tools. Tools pinned to a version only move when the
  * pin does, so only tools requesting a range or `latest` can be outdated.
+ * Like the upgrade, the check skips mise's release delay, so a release from
+ * today shows here before `dot up` tries to install it.
  */
 export const tools = Effect.fn("PendingUpdates.tools")(function* (
   timeout: number,
 ) {
   const [outdated, missing] = yield* Effect.all(
     [
-      query("mise", ["outdated", "--json"], timeout, HOME_DIR),
+      query("mise", ["outdated", "--json"], timeout, HOME_DIR, {
+        MISE_MINIMUM_RELEASE_AGE: "0",
+      }),
       query("mise", ["ls", "--missing", "--json"], timeout, HOME_DIR),
     ],
     { concurrency: 2 },
