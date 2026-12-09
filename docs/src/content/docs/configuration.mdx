@@ -6,23 +6,19 @@ search:
     - private overlay
     - dot-git.yml
     - mcp.yml
-    - apt
-    - mise
+    - pacman
+    - AUR
     - environment variables
 ---
 
 Behaviour prefers CLI flags. Environment variables cover process context and secrets. Machine-specific and private data stay in `~/.config/dotfiles-private`.
 
-## Find the settings for this host
-
 | Piece | Why |
 | --- | --- |
 | Private overlay | Host-only config, secrets, package lists, browser checks, `dot-git.yml` |
-| Public packages | apt packages listed in `.dot-public-packages`; command-line tools come from mise |
-| Stow packages | App config in this repo; see [Stow packages](/stow/), [Server](/server/) and [Agents](/agents/) |
+| Public packages | Debian packages in `.dot-public-packages` and mise tools in `.dot-public-tools`, installed by the app's options; `dot` only checks them |
+| Stow packages | App config in this repo; see [Stow packages](/stow/) and the App / Agents pages |
 | Env vars | `DOT_*` and `DOTFILES_*` influence `dot` and session tooling. Host-specific private packages (`<name>--<host>`) follow the machine's hostname |
-
-## Check the private overlay
 
 | Private file (typical) | Role |
 | --- | --- |
