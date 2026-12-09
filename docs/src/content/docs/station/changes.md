@@ -125,7 +125,7 @@ None.
 
 ## Added files
 
-42 files only on this branch.
+43 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -133,6 +133,7 @@ None.
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/instructions/server.md)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/scripts/generate-distro-diff.ts)
+- [`docs/src/content/docs/station/ghostty.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/station/ghostty.mdx)
 - [`docs/src/content/docs/station/overview.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/station/overview.mdx)
 - [`dot/src/commands/AgentBrowser.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentBrowser.ts)
 - [`dot/src/commands/Screen.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Screen.ts)
