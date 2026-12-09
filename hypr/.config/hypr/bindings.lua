@@ -169,15 +169,15 @@ o.bind("SUPER + ALT + X", "X Notifications", [[omarchy-launch-webapp "https://tw
 o.bind("SUPER + ALT + T", "Twitch", [[omarchy-launch-webapp "https://twitch.tv/directory/following/live"]])
 hl.unbind("SUPER + ALT + G")
 o.bind("SUPER + CTRL + SHIFT + G", "Move active window out of group", hl.dsp.window.move({ out_of_group = true }))
-o.bind("SUPER + ALT + G", "GitHub Notifications", [[omarchy-launch-webapp "https://github.com/notifications"]])
 o.bind("SUPER + D", "Discord", discord)
 hl.unbind("SUPER + SHIFT + M") -- Spotify
 o.bind("SUPER + SHIFT + M", "Music Assistant", { launch = "music-assistant-companion", focus = "^music-assistant-companion$" })
 
 -- Home Assistant
 o.bind("SUPER + H", "Home Assistant", [[omarchy-launch-webapp "https://prod.ha-core.localhost"]])
--- The 3D printer's camera from Kestrel on the media screen, as the doorbell's (SUPER + ALT + C, per host)
+-- The 3D printer's and garden cameras from Kestrel on the media screen, as the doorbell's (SUPER + ALT + C, per host)
 o.bind("SUPER + ALT + P", "Printer camera", "dot overlay camera bambu/camera")
+o.bind("SUPER + ALT + G", "Garden camera", "dot overlay camera reolink-hub/1")
 o.bind("SUPER + ALT + H", "Handoffs", "uwsm app -- xdg-terminal-exec --app-id=TUI.float -e notes handoffs --all")
 o.bind("CTRL + ALT + H", "Home Assistant panel", "omarchy-shell shell toggle timmo.home-assistant")
 o.bind("CTRL + ALT + G", "Git panel", "omarchy-shell shell toggle timmo.git")
