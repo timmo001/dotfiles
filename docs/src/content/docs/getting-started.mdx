@@ -1,29 +1,25 @@
 ---
 title: Getting Started
-description: Bootstrap the Ubuntu server and keep it in sync.
+description: Set up the OpenCode app container and keep it in sync.
 ---
 
-How I stand up the [Ubuntu Server](https://ubuntu.com/server) machine. Personal setup; not a turnkey install for other people. See the [open items](/server/overview/#still-open) for what is still to do.
+How I set up the [OpenCode app](/app/overview/) on Home Assistant. Personal setup; not a turnkey install for other people.
 
 ## Bootstrap
 
-```bash
-# Public source of truth; stow packages live under this checkout
-git clone --branch distro/ubuntu-server git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
+Add the Debian packages in `.dot-public-packages` to the app's `system_packages` option and the entries in `.dot-public-tools` to its `tools` option, then restart the app. Then, in its terminal:
 
-# Private overlay clone during init needs an authenticated gh
-gh auth status || gh auth login
+```bash
+# Public source of truth; keep it under $HOME so it survives restarts
+git clone --branch distro/opencode-app https://github.com/timmo001/dotfiles.git ~/.config/dotfiles
 
 cd ~/.config/dotfiles
 
-# Allow this repo's mise.toml, then install the pinned toolchain
-mise trust
-mise install
-
 # Build the checked-out binary before it is on PATH
+mise trust
 mise run dot:build
 
-# First-use setup (pulls private overlay when gh auth works)
+# First-use setup; reports missing packages and tools rather than installing them
 ~/.config/dotfiles/scripts/.local/bin/dot init
 ```
 

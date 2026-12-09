@@ -8,7 +8,7 @@ const distro = distroById(currentDistro);
 export default defineConfig(
   docsConfig({
     title: 'Dotfiles',
-    description: 'A headless Ubuntu server build of my dotfiles, with a shared Herdr session.',
+    description: 'The OpenCode app container on Home Assistant, set up with my dotfiles.',
     site: distro.site,
     github: {
       owner: 'timmo001',
@@ -31,10 +31,9 @@ export default defineConfig(
           ],
         },
         {
-          label: 'Server',
+          label: 'App',
           items: [
-            '/server/overview',
-            '/server/herdr',
+            '/app/overview',
             '/server/changes',
           ],
         },
@@ -62,7 +61,6 @@ export default defineConfig(
             '/agents/opencode/plugins',
           ],
         },
-        '/agents/pi',
       ],
     },
     redirects: [
@@ -78,14 +76,17 @@ export default defineConfig(
       { from: '/reference/agents', to: '/agents/opencode/overview', status: 301 },
       { from: '/reference/commands', to: '/agents/opencode/commands', status: 301 },
       { from: '/reference/plugins', to: '/agents/opencode/plugins', status: 301 },
-      { from: '/other-agents/pi', to: '/agents/pi', status: 301 },
+      { from: '/other-agents/pi', to: '/agents/overview', status: 301 },
       { from: '/other-agents/cursor', to: '/distros', status: 301 },
       { from: '/other-agents/agents-llms', to: '/', status: 301 },
       { from: '/agents/agents-llms', to: '/', status: 301 },
-      { from: '/pi', to: '/agents/pi', status: 301 },
+      { from: '/pi', to: '/agents/overview', status: 301 },
       { from: '/cursor', to: '/distros', status: 301 },
       { from: '/agents/cursor', to: '/distros', status: 301 },
-      { from: '/server', to: '/server/overview', status: 301 },
+      { from: '/server', to: '/app/overview', status: 301 },
+      { from: '/server/overview', to: '/app/overview', status: 301 },
+      { from: '/server/herdr', to: '/app/overview', status: 301 },
+      { from: '/agents/pi', to: '/agents/overview', status: 301 },
       { from: '/agents-llms', to: '/', status: 301 },
       // Desktop pages only exist on the desktop build; the Distros page links there.
       { from: '/hyprland', to: '/distros', status: 301 },
@@ -96,8 +97,8 @@ export default defineConfig(
       { from: '/desktop/ghostty', to: '/distros', status: 301 },
       { from: '/desktop/uwsm', to: '/distros', status: 301 },
       { from: '/desktop/omarchy-shell', to: '/distros', status: 301 },
-      { from: '/herdr', to: '/server/herdr', status: 301 },
-      { from: '/desktop/herdr', to: '/server/herdr', status: 301 },
+      { from: '/herdr', to: '/app/overview', status: 301 },
+      { from: '/desktop/herdr', to: '/app/overview', status: 301 },
     ],
     seo: {
       og: {

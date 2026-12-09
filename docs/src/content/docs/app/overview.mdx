@@ -1,0 +1,43 @@
+---
+title: Overview
+description: What the OpenCode app container is, what survives a restart and what is off.
+---
+
+The `distro/opencode-app` branch is a cut-down copy of the [Ubuntu server](https://ubuntu-server.dotfiles.timmo.dev/) dotfiles for the OpenCode app on the Home Assistant Green. The app is a Debian container that runs as root, with no systemd and no sudo, and it is reset on every start. `dot` here only checks the machine and links config. It never installs anything itself.
+
+## What survives a restart
+
+| Path | Why it matters |
+| --- | --- |
+| `$HOME` (`/data/home`) | Checkouts, the private overlay, shell history and the stowed config |
+| `/config` | The app's own OpenCode config, which `~/.config/opencode` links into |
+| `/share` | Shared files between apps |
+| `/homeassistant` | Home Assistant's own configuration |
+
+Everything else, including installed Debian packages, comes back from the image and the app's options on the next start.
+
+## Who owns what
+
+| Piece | Owner | Why |
+| --- | --- | --- |
+| Debian packages | The app's `system_packages` option | Installed on start; `.dot-public-packages` lists what this branch needs |
+| mise tools | The app's `tools` option | Kept on the latest by the app; `.dot-public-tools` lists the entries |
+| `~/.config/mise/config.toml` | The app | Not stowed over |
+| `opencode.json`, `AGENTS.md` and `skills` in `~/.config/opencode` | The app | Links into `/config`; the private config is layered into an untracked `opencode.jsonc` instead |
+
+`dot init` and `dot doctor` read those options from the Supervisor and report what is missing, so a new need is added to the matching list and then to the option by hand.
+
+## Off here
+
+| Off | Why |
+| --- | --- |
+| Plannotator | No browser to open its reviews in |
+| Pi and OpenTunnel | OpenCode here is the app, and the app runs its own tunnel |
+| systemd units and the Herdr service | No systemd in the container; Herdr comes with the app's image |
+| Desktop packages | Same headless trimming as the server |
+
+Some code and config inherited from the NAS still needs cutting down. [Changes from the desktop](/server/changes/) lists every file this branch removes or changes.
+
+:::caution[Personal setup]
+This build is tuned for one machine and a private overlay that is not public. Borrow the pieces you want rather than installing it wholesale.
+:::
