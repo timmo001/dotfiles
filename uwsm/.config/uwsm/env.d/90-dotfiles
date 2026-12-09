@@ -12,5 +12,9 @@ export OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS=true
 export PLANNOTATOR_BROWSER="$HOME/.local/bin/link-open-background"
 
 # WebKitGTK apps (such as the Epic Games Launcher) crash with Wayland protocol
-# error 71 on NVIDIA when the DMA-BUF renderer is enabled.
-export WEBKIT_DISABLE_DMABUF_RENDERER=1
+# error 71 on NVIDIA when the DMA-BUF renderer is enabled. Only there: without
+# it, WebKitGTK copies every frame through the CPU, which makes video pages
+# such as Kestrel's Live crawl on the laptop's Intel GPU.
+if [ -e /proc/driver/nvidia/version ]; then
+  export WEBKIT_DISABLE_DMABUF_RENDERER=1
+fi
