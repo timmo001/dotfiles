@@ -1,0 +1,15 @@
+---
+title: Ghostty
+description: The stowed Ghostty config, used on Station's Plasma desktop.
+---
+
+[Ghostty](https://ghostty.org) is the terminal on Station's Plasma desktop. The `ghostty/` package is the same one the desktop and laptop stow.
+
+| Piece | Why |
+| --- | --- |
+| `config` | Shared Ghostty settings (theme hook, fonts, window, cursor) |
+| `config.desktop`, `config.laptop` | Host overrides for the Omarchy machines; Station has none, so it runs the shared config |
+| Stowed launcher | Picks the host override, if there is one, when opening a terminal |
+| `tabs.css` | Tab bar styling |
+
+[Herdr](https://herdr.dev) clients run inside Ghostty.

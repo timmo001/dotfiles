@@ -1,0 +1,40 @@
+---
+title: Overview
+description: What Station is, how it boots and switches screens, and what this build drops.
+---
+
+Station is a Dell XPS 15 running [CachyOS](https://cachyos.org). It is the always-on server for the house and the games console on the TV. The `distro/arch-station` branch is the [Omarchy desktop](https://dotfiles.timmo.dev/) dotfiles with Station's changes on top, minus everything that needs the Omarchy session.
+
+:::caution[Personal setup]
+This build is tuned for one machine and a private overlay that is not public. Borrow the pieces you want rather than installing it wholesale.
+:::
+
+## Boot and screens
+
+Station boots to a text console and the lid never suspends it, so it runs services with nobody logged in. A screen session only exists while the TV needs one. [`dot screen`](/dot/commands/) switches what is on it, and `dot up` installs short commands for the common cases:
+
+| Command | Screen |
+| --- | --- |
+| `game` | Steam's gaming mode ([gamescope](https://github.com/ValveSoftware/gamescope)) |
+| `desk` | The [Plasma](https://kde.org/plasma-desktop/) desktop |
+| `headless` | Nothing: back to the text console |
+
+`dot screen` can also show a [Moonlight](https://moonlight-stream.org) stream from another machine, and `dot hdr` switches HDR on Plasma. Plasma Login Manager logs in to the chosen session, using CachyOS's own session helper so Steam's "Switch to Desktop" stays in step.
+
+## System setup
+
+`dot up` applies the system settings Station needs, checking each first so a set-up machine needs no elevation: passwordless sudo for unattended runs, the lid and boot target, lingering user services, and a polkit rule so `dot screen` works over SSH. `dot firewall` keeps the ufw rules, so a new service opens its port by being added to that list rather than by hand.
+
+## Services
+
+Station also hosts the house's long-running services, such as dependency updates, review tooling and containers moved from other machines. Which ones are stowed comes from the private overlay's selection, so this page names none of them.
+
+## Dropped
+
+| Dropped | Why |
+| --- | --- |
+| Hyprland, UWSM, Omarchy Shell and themes | Plasma and gaming mode are the only graphical sessions |
+| Hokum and Cursor | Desktop-only apps |
+| The Herdr app and Omarchy pacman hooks | They only apply to the desktop |
+
+[Changes from the desktop](/station/changes/) lists every file this branch removes or changes.
