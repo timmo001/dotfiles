@@ -11,6 +11,7 @@
         "dot-git-commit",
         "dot-git-links",
         "dot-session-queue",
+        "dot-overlays",
         "dot-skill-consumers",
         "dot-package-activation",
         "dot-agent-oxlint",
