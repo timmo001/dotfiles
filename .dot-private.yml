@@ -18,7 +18,6 @@ stow:
   - pitchfork--nas
   - plannotator
   - scripts
-  - systemd--nas
   - triage
   - triage--nas
   - upkeep--nas
