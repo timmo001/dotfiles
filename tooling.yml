@@ -1,10 +1,9 @@
 ---
-# Tool releases these dotfiles were last reviewed against. The tooling-drift
-# tool (mise run tooling:status / tooling:publish) compares each with the
-# latest release and opens a pull request for review when it moves; its
-# README documents this file. Version pins in the mise config are Renovate's
-# job: this records that the configuration, the custom plugins and the dot
-# code that drive each tool still fit its release.
+# Tool releases these dotfiles were last reviewed against. Upkeep's drift job
+# compares each with the latest release and asks for a review when it moves;
+# record one by setting reviewed here. Version pins are Upkeep's deps job: this
+# records that the configuration, the custom plugins and the dot code that
+# drive each tool still fit its release.
 assignee: timmo001
 dispatch:
   - lint.yml
