@@ -13,7 +13,7 @@ import type { RecapEntry } from "./updateSummary.js";
 
 /** A user unit dot enables, optionally only on some `OMARCHY_HOST` values. */
 interface DefaultUnit {
-  /** Unit name, such as `hokum.service`. */
+  /** Unit name, such as `dot-daemon.service`. */
   readonly unit: string;
   /** Hosts that run the unit; omit for every host. */
   readonly onlyHosts?: readonly string[];
@@ -31,8 +31,6 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   { unit: "dot-daemon.service" },
   // Sunshine streams this machine to Moonlight, starting with the desktop.
   { unit: "app-dev.lizardbyte.app.Sunshine.service" },
-  // Hokum draws black cards on the desktop's NVIDIA GPU.
-  { unit: "hokum.service", onlyHosts: ["laptop"] },
 ];
 
 /**

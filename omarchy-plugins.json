@@ -1,9 +1,6 @@
 {
   "remove": ["omarchy.weather"],
-  "disable": [
-    { "id": "omarchy.notifications", "onlyHosts": ["laptop"] },
-    "timmo.agent-checks"
-  ],
+  "disable": ["timmo.agent-checks"],
   "plugins": [
     { "id": "timmo.workspace-context" },
     {
