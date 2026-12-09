@@ -29,6 +29,13 @@ export const distros = [
     site: 'dotfiles.timmo.dev',
   },
   {
+    id: 'arch-station',
+    label: 'Station',
+    description: 'Always-on Arch server that doubles as the TV games console',
+    branch: 'distro/arch-station',
+    site: 'arch-station.dotfiles.timmo.dev',
+  },
+  {
     id: 'ubuntu-server',
     label: 'Ubuntu server',
     description: 'Headless Ubuntu server and remote Herdr host',
@@ -41,6 +48,13 @@ export const distros = [
     description: 'Cloud agent environments, starting with Claude Code',
     branch: 'distro/cloud',
     site: 'cloud.dotfiles.timmo.dev',
+  },
+  {
+    id: 'opencode-app',
+    label: 'OpenCode app',
+    description: 'The OpenCode app container on Home Assistant',
+    branch: 'distro/opencode-app',
+    site: 'opencode-app.dotfiles.timmo.dev',
   },
 ] as const satisfies readonly Distro[];
 
