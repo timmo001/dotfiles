@@ -540,7 +540,7 @@ const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
 
   yield* executor.run("hyprctl", [
     "eval",
-    `hl.get_monitor("${MEDIA}"):set_workspace({ workspace = "${WORKSPACE}" })`,
+    `hl.get_monitor("${MEDIA}"):set_workspace("${WORKSPACE}")`,
   ]);
 
   // Setting the state leaves any other full-screen window as it was
