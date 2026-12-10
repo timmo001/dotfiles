@@ -1,4 +1,5 @@
-import { dirname } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Tool } from "@opencode/schema/tool";
 import { Effect, FileSystem, Layer, Schema } from "effect";
@@ -126,8 +127,14 @@ export const opencode2Namespace: ClientNamespace = {
       summary: (input) => `opencode2 service restart in ${input.delaySeconds ?? 15}s`,
       run: (input) =>
         Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
           const unit = `opencode2-restart-${Date.now()}`;
           const delay = input.delaySeconds ?? 15;
+          // The binary's own restart starts the server without the wrapper's
+          // environment (tokens, admin settings, config content), and mise can
+          // put the binary ahead of the wrapper on PATH.
+          const wrapper = join(homedir(), ".local", "bin", COMMAND);
+          const command = (yield* fs.exists(wrapper)) ? wrapper : (Bun.which(COMMAND) ?? COMMAND);
 
           yield* runCliText("systemd-run", [
             "--user",
@@ -135,13 +142,13 @@ export const opencode2Namespace: ClientNamespace = {
             `--unit=${unit}`,
             "-p",
             "KillMode=process",
-            Bun.which(COMMAND) ?? COMMAND,
+            command,
             "service",
             "restart",
           ]);
 
           return { unit, restartsInSeconds: delay };
-        }),
+        }).pipe(Effect.provide(NodeServices.layer)),
     }),
   ],
 };
