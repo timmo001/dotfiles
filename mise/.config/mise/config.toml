@@ -31,7 +31,7 @@ shfmt = "latest"
 starship = "latest"
 usage = "latest"
 # Hold on 2.8.0: v2.9.0 was released with no downloads (its release run was cancelled).
-watchexec = "2.8.0"
+watchexec = "2.9.0"
 yq = "latest"
 # Pre-1.0: each minor breaks the language, so hold on 0.15.
 zig = "0.15.2"
