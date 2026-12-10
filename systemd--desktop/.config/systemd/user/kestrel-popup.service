@@ -1,0 +1,17 @@
+[Unit]
+Description=Kestrel popup, showing the front door on the media screen when someone comes up the drive
+Documentation=https://github.com/timmo001/kestrel
+PartOf=graphical-session.target
+After=graphical-session.target
+OnFailure=dot-service-failed@%n.service
+
+[Service]
+Type=simple
+# A login shell sets the mise and ~/.local/bin PATH that dot and kestrel
+# need, as dot-daemon gets them.
+ExecStart=/usr/bin/bash -lc 'exec %h/.local/bin/kestrel-popup'
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

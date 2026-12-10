@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# Shows a Kestrel camera on the media screen, through dot overlay camera, when
+# the detector finds a person or vehicle in a zone, and closes it once nothing
+# is detected any more (after a short grace, and always after a hard limit),
+# following kestrel watch. It only closes a window it opened: one already on
+# the media screen, such as from the doorbell key, is left alone. Once with
+# --open-only it shows the camera, closes it after the grace and exits. It
+# never takes focus.
+
+set -euo pipefail
+
+CAMERA="reolink-front-door/1"
+ZONE="Drive"
+KINDS=()
+
+GRACE_SECONDS="8"
+LIMIT_SECONDS="120"
+OPEN_ONLY=0
+AUTO_CLOSE=1
+
+BY="kestrel-popup"
+
+popup_addr=""
+opened_at=0
+detected=0
+clear_at=0
+watch_pid=""
+
+usage() {
+  cat <<'EOF'
+Usage: kestrel-popup [options]
+
+Options:
+  --camera <id>                 Kestrel camera id (default: reolink-front-door/1)
+  --zone <name>                 Detector zone to watch (default: Drive)
+  --kind <kind>                 Kind to watch; repeat for more (default: person and vehicle)
+  --grace <seconds>             Close this long after nothing is detected (default: 8)
+  --limit <seconds>             Close this long after opening, whatever is detected (default: 120)
+  --open-only                   Show the camera once, close it after the grace and exit
+  --no-auto-close               With --open-only, keep it open
+  --help                        Show this help
+EOF
+}
+
+parse_args() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --camera)
+        CAMERA="$2"
+        shift 2
+        ;;
+      --zone)
+        ZONE="$2"
+        shift 2
+        ;;
+      --kind)
+        KINDS+=("$2")
+        shift 2
+        ;;
+      --grace)
+        GRACE_SECONDS="$2"
+        shift 2
+        ;;
+      --limit)
+        LIMIT_SECONDS="$2"
+        shift 2
+        ;;
+      --open-only)
+        OPEN_ONLY=1
+        shift
+        ;;
+      --no-auto-close)
+        AUTO_CLOSE=0
+        shift
+        ;;
+      --help|-h)
+        usage
+        exit 0
+        ;;
+      --*)
+        printf 'kestrel-popup: unknown option: %s\n' "$1" >&2
+        usage >&2
+        exit 1
+        ;;
+      *)
+        printf 'kestrel-popup: unexpected argument: %s\n' "$1" >&2
+        usage >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  if [[ ${#KINDS[@]} -eq 0 ]]; then
+    KINDS=(person vehicle)
+  fi
+}
+
+require_commands() {
+  local cmd
+  for cmd in dot kestrel jq; do
+    command -v "$cmd" >/dev/null 2>&1 || {
+      printf 'kestrel-popup: missing command: %s\n' "$cmd" >&2
+      exit 1
+    }
+  done
+}
+
+log() {
+  printf 'kestrel-popup: %s\n' "$*"
+}
+
+# The addresses of the windows on the media screen, one a line
+window_addresses() {
+  local status
+  status="$(dot overlay status 2>/dev/null)" || return 0
+
+  sed -n 's/^\([^:[:space:]]*\): .*/\1/p' <<< "$status"
+}
+
+# Whether this script opened the window and it is still there
+is_ours() {
+  local status
+  status="$(dot overlay status 2>/dev/null)" || return 1
+
+  local line
+  line="$(grep -F "$1: " <<< "$status" || true)"
+
+  [[ "$line" == *"opened by $BY."* ]]
+}
+
+# Shows the camera. Keeps the window's address only when it wasn't on the
+# media screen already, so a window opened by anything else is never closed.
+# A failure after the window opened, such as turning the screen on, still
+# finds it, by what's new there.
+open_popup() {
+  local before after addr="" new
+
+  before="$(window_addresses)"
+  if ! addr="$(dot overlay camera "$CAMERA" --by "$BY" 2>/dev/null)"; then
+    addr=""
+    log "dot overlay camera failed"
+  fi
+  after="$(window_addresses)"
+
+  if [[ -n "$addr" ]] && grep -qxF "$addr" <<< "$before"; then
+    log "$CAMERA was already showing, leaving it"
+    return 0
+  fi
+
+  if [[ -z "$addr" ]]; then
+    new="$(grep -vxF -f <(printf '%s\n' "$before") <<< "$after" | head -n 1 || true)"
+    addr="$new"
+  fi
+
+  [[ -n "$addr" ]] || return 1
+
+  popup_addr="$addr"
+  opened_at="$SECONDS"
+  log "showing $CAMERA at $addr"
+}
+
+close_popup() {
+  local why="$1"
+
+  if [[ -n "$popup_addr" ]] && is_ours "$popup_addr"; then
+    dot overlay close "$popup_addr" >/dev/null 2>&1 || true
+    log "closed $popup_addr ($why)"
+  fi
+
+  popup_addr=""
+}
+
+# Closes what it opened once nothing has been detected for the grace, or at
+# the limit
+check_timers() {
+  [[ -n "$popup_addr" ]] || return 0
+
+  if (( SECONDS - opened_at >= LIMIT_SECONDS )); then
+    close_popup "limit"
+  elif (( ! detected && SECONDS - clear_at >= GRACE_SECONDS )); then
+    close_popup "clear"
+  fi
+}
+
+handle_line() {
+  local type state
+
+  IFS=$'\t' read -r type state < <(jq -r '[.type // "", .state // ""] | @tsv' <<< "$1" 2>/dev/null) || return 0
+
+  [[ "$type" == "state" ]] || return 0
+
+  if [[ "$state" == "detected" ]]; then
+    detected=1
+
+    if [[ -z "$popup_addr" ]]; then
+      open_popup || log "could not show $CAMERA"
+    fi
+  elif [[ "$state" == "clear" ]]; then
+    detected=0
+    clear_at="$SECONDS"
+  fi
+}
+
+watch_stream() {
+  local line status
+  local args=(watch --json --camera "$CAMERA" --zone "$ZONE")
+  local kind
+
+  for kind in "${KINDS[@]}"; do
+    args+=(--kind "$kind")
+  done
+
+  while true; do
+    # What's active is read again on each start, so it says if anything
+    # is still detected
+    detected=0
+    clear_at="$SECONDS"
+
+    coproc KESTREL_WATCH {
+      exec kestrel "${args[@]}"
+    }
+
+    watch_pid="${KESTREL_WATCH_PID:-}"
+
+    while true; do
+      status=0
+      IFS= read -r -t 1 line <&"${KESTREL_WATCH[0]}" || status=$?
+
+      if (( status == 0 )); then
+        handle_line "$line"
+      elif (( status <= 128 )); then
+        break
+      fi
+
+      check_timers
+    done
+
+    if [[ -n "$watch_pid" ]]; then
+      wait "$watch_pid" 2>/dev/null || true
+    fi
+
+    log "the watch ended, starting it again"
+    sleep 5
+  done
+}
+
+cleanup() {
+  if [[ -n "$watch_pid" ]]; then
+    kill "$watch_pid" 2>/dev/null || true
+  fi
+}
+
+main() {
+  parse_args "$@"
+  require_commands
+  trap cleanup EXIT
+  trap 'exit 143' INT TERM
+
+  if (( OPEN_ONLY )); then
+    open_popup || exit 1
+
+    if (( AUTO_CLOSE )); then
+      sleep "$GRACE_SECONDS"
+      close_popup "open only"
+    fi
+
+    exit 0
+  fi
+
+  log "watching $CAMERA, zone $ZONE, kinds ${KINDS[*]}"
+  watch_stream
+}
+
+main "$@"

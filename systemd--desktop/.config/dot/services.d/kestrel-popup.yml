@@ -1,0 +1,7 @@
+---
+unit: kestrel-popup.service
+label: Kestrel popup
+restartLimit:
+  count: 3
+  within: 1 hour
+repository: timmo001/kestrel
