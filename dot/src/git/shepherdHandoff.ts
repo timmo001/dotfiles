@@ -10,8 +10,10 @@
  * the commit came from, that session's newest Plannotator Inbox thread and
  * this machine. Someone else's pull request goes as theirs, so Shepherd asks
  * before doing anything on it. While Shepherd is paused it hands over
- * nothing, so carrying on doesn't start on stale pushes. Nothing here ever fails the commit: without
- * `upkeep`, or on any error, it says why and carries on.
+ * nothing, so carrying on doesn't start on stale pushes. Then it lets go of
+ * the stacks the session held from Shepherd while it worked on them. Nothing
+ * here ever fails the commit: without `upkeep`, or on any error, it says why
+ * and carries on.
  */
 
 import { hostname } from "node:os";
@@ -126,123 +128,150 @@ const readGit = (args: readonly string[]) =>
 /** Write a line to stderr. */
 const say = (text: string) => Effect.sync(() => process.stderr.write(text));
 
+/** Hand the pushed branch's pull request to Shepherd. */
+const handOver = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+
+  const branch = yield* readGit(["branch", "--show-current"]);
+  const head = yield* readGit(["symbolic-ref", "refs/remotes/origin/HEAD"]);
+  const remotes = yield* readGit(["remote", "-v"]);
+  const { repo, owner } = pushedTo(remotes);
+
+  // The open pull request from this branch, a fork's included
+  const [pull] =
+    repo === null || owner === null || branch === ""
+      ? []
+      : yield* Api.json(
+          {
+            endpoint: `repos/${repo}/pulls?state=open&per_page=1&head=${encodeURIComponent(`${owner}:${branch}`)}`,
+            method: "GET",
+          },
+          Pulls,
+        ).pipe(Effect.orElseSucceed((): typeof Pulls.Type => []));
+
+  const target = handoffTarget({
+    branch,
+    defaultBranch: head === "" ? null : parseDefaultBranch(head, "origin"),
+    pull: pull?.html_url ?? null,
+    remotes,
+  });
+
+  if (target === null) return;
+
+  // A paused Shepherd takes nothing new, so carrying on starts nothing stale
+  const paused = Option.flatMap(
+    yield* output("upkeep", ["shepherd", "list", "--json"]),
+    (json) => Schema.decodeOption(Listed)(json),
+  );
+
+  if (Option.isSome(paused) && paused.value.paused) {
+    yield* say(
+      `[dot git commit] Shepherd is paused, so ${target} wasn't handed to it\n`,
+    );
+
+    return;
+  }
+
+  const args = ["shepherd", "add", target];
+
+  // Someone else's pull request starts at Strict, waiting for your pick
+  const login = yield* Api.json({ endpoint: "user", method: "GET" }, User).pipe(
+    Effect.map(({ login }) => login),
+    Effect.orElseSucceed(() => null),
+  );
+
+  if (
+    pull?.user != null &&
+    login !== null &&
+    pull.user.login.toLowerCase() !== login.toLowerCase()
+  )
+    args.push("--theirs");
+
+  // A copy of this session is what its fixes start from
+  const session = envString(ENV.OPENCODE_SESSION_ID);
+  let exportFile: string | null = null;
+
+  if (session !== undefined && session !== "") {
+    const exported = yield* output(OPENCODE, ["session", "export", session]);
+
+    if (Option.isSome(exported)) {
+      exportFile = yield* fs.makeTempFile({ prefix: "dot-shepherd-" });
+      yield* fs.writeFileString(exportFile, exported.value);
+      args.push("--session", session, "--export", exportFile);
+    }
+
+    // The thread this session reports in, where Shepherd reports too
+    const thread = Option.flatMap(
+      yield* output("plannotator", [
+        "inbox",
+        "call",
+        "read_thread",
+        '{"limit":1}',
+      ]),
+      (json) => Schema.decodeOption(Threads)(json),
+    );
+
+    const threadId = Option.flatMap(thread, ({ threads }) =>
+      Option.fromNullishOr(threads[0]?.thread_id),
+    );
+
+    if (Option.isSome(threadId)) args.push("--thread", threadId.value);
+  }
+
+  args.push(
+    "--machine",
+    envString(ENV.OMARCHY_HOST) ?? hostname().split(".")[0] ?? hostname(),
+  );
+
+  const handed = yield* executor.run("upkeep", args).pipe(
+    Effect.map((text) => `[dot git commit] ${text.trim()}\n`),
+    Effect.catch((error) =>
+      Effect.succeed(
+        `[dot git commit] warning: couldn't hand ${target} to Shepherd: ${error.stderr.trim() || error.message}\n`,
+      ),
+    ),
+  );
+
+  if (exportFile !== null) yield* fs.remove(exportFile).pipe(Effect.ignore);
+
+  yield* say(handed);
+});
+
 /**
- * Hand the pushed branch's pull request to Shepherd. Says what it did on
- * stderr, and never fails.
+ * Let Shepherd carry on with the stacks this session held while it worked
+ * on them (`upkeep shepherd hold`): a push is the end of that work. Says so
+ * only when it let go of something; an older `upkeep` without `release`
+ * says nothing.
+ */
+const releaseHolds = Effect.gen(function* () {
+  const session = envString(ENV.OPENCODE_SESSION_ID);
+
+  if (session === undefined || session === "") return;
+
+  const released = yield* output("upkeep", [
+    "shepherd",
+    "release",
+    "--session",
+    session,
+  ]);
+
+  if (Option.isSome(released) && released.value.startsWith("Shepherd"))
+    yield* say(`[dot git commit] ${released.value}\n`);
+});
+
+/**
+ * Hand the pushed branch's pull request to Shepherd, then let go of what
+ * this session held. Says what it did on stderr, and never fails.
  */
 export const handToShepherd = Effect.fn("gitCommit.handToShepherd")(
   function* () {
     const executor = yield* CommandExecutor;
-    const fs = yield* FileSystem.FileSystem;
 
     if ((yield* executor.exitCode("upkeep", ["--version"])) !== 0) return;
 
-    const branch = yield* readGit(["branch", "--show-current"]);
-    const head = yield* readGit(["symbolic-ref", "refs/remotes/origin/HEAD"]);
-    const remotes = yield* readGit(["remote", "-v"]);
-    const { repo, owner } = pushedTo(remotes);
-
-    // The open pull request from this branch, a fork's included
-    const [pull] =
-      repo === null || owner === null || branch === ""
-        ? []
-        : yield* Api.json(
-            {
-              endpoint: `repos/${repo}/pulls?state=open&per_page=1&head=${encodeURIComponent(`${owner}:${branch}`)}`,
-              method: "GET",
-            },
-            Pulls,
-          ).pipe(Effect.orElseSucceed((): typeof Pulls.Type => []));
-
-    const target = handoffTarget({
-      branch,
-      defaultBranch: head === "" ? null : parseDefaultBranch(head, "origin"),
-      pull: pull?.html_url ?? null,
-      remotes,
-    });
-
-    if (target === null) return;
-
-    // A paused Shepherd takes nothing new, so carrying on starts nothing stale
-    const paused = Option.flatMap(
-      yield* output("upkeep", ["shepherd", "list", "--json"]),
-      (json) => Schema.decodeOption(Listed)(json),
-    );
-
-    if (Option.isSome(paused) && paused.value.paused) {
-      yield* say(
-        `[dot git commit] Shepherd is paused, so ${target} wasn't handed to it\n`,
-      );
-
-      return;
-    }
-
-    const args = ["shepherd", "add", target];
-
-    // Someone else's pull request starts at Strict, waiting for your pick
-    const login = yield* Api.json(
-      { endpoint: "user", method: "GET" },
-      User,
-    ).pipe(
-      Effect.map(({ login }) => login),
-      Effect.orElseSucceed(() => null),
-    );
-
-    if (
-      pull?.user != null &&
-      login !== null &&
-      pull.user.login.toLowerCase() !== login.toLowerCase()
-    )
-      args.push("--theirs");
-
-    // A copy of this session is what its fixes start from
-    const session = envString(ENV.OPENCODE_SESSION_ID);
-    let exportFile: string | null = null;
-
-    if (session !== undefined && session !== "") {
-      const exported = yield* output(OPENCODE, ["session", "export", session]);
-
-      if (Option.isSome(exported)) {
-        exportFile = yield* fs.makeTempFile({ prefix: "dot-shepherd-" });
-        yield* fs.writeFileString(exportFile, exported.value);
-        args.push("--session", session, "--export", exportFile);
-      }
-
-      // The thread this session reports in, where Shepherd reports too
-      const thread = Option.flatMap(
-        yield* output("plannotator", [
-          "inbox",
-          "call",
-          "read_thread",
-          '{"limit":1}',
-        ]),
-        (json) => Schema.decodeOption(Threads)(json),
-      );
-
-      const threadId = Option.flatMap(thread, ({ threads }) =>
-        Option.fromNullishOr(threads[0]?.thread_id),
-      );
-
-      if (Option.isSome(threadId)) args.push("--thread", threadId.value);
-    }
-
-    args.push(
-      "--machine",
-      envString(ENV.OMARCHY_HOST) ?? hostname().split(".")[0] ?? hostname(),
-    );
-
-    const handed = yield* executor.run("upkeep", args).pipe(
-      Effect.map((text) => `[dot git commit] ${text.trim()}\n`),
-      Effect.catch((error) =>
-        Effect.succeed(
-          `[dot git commit] warning: couldn't hand ${target} to Shepherd: ${error.stderr.trim() || error.message}\n`,
-        ),
-      ),
-    );
-
-    if (exportFile !== null) yield* fs.remove(exportFile).pipe(Effect.ignore);
-
-    yield* say(handed);
+    yield* handOver;
+    yield* releaseHolds;
   },
   Effect.catchCause(() =>
     say(

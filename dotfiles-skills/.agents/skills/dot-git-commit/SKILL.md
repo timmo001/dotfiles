@@ -167,6 +167,9 @@ dot git commit -m "<subject>" --push
   then looks after its CI and reviews (`upkeep-shepherd`), so don't watch or
   fix them yourself. Pass `--no-shepherd` only when the user asks to keep a
   pull request from it.
+- A push also lets go of any stack this session held from Shepherd while it
+  worked on it (`upkeep shepherd hold`, see `upkeep-shepherd`), so Shepherd
+  carries on with it.
 
 ## 7. Report
 
