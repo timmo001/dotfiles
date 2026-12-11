@@ -48,8 +48,26 @@ export interface ManagedRouteRule {
   readonly interface: string;
 }
 
+/**
+ * An inbound ufw allow rule for traffic sent from a port on a source network,
+ * to any port here, for peers that answer on a port the local app picks.
+ */
+export interface ManagedSourcePortRule {
+  /** Discriminant: a source port allow rule. */
+  readonly kind: "source-port";
+  /** Human-readable purpose, stored as the ufw rule comment. */
+  readonly label: string;
+  /** Network the traffic comes from, as a CIDR (`192.168.1.0/24`). */
+  readonly source: string;
+  /** ufw port token the traffic is sent from: a port or an inclusive range. */
+  readonly sourcePort: string;
+  /** Protocols to allow it on. */
+  readonly protocols: readonly FirewallProtocol[];
+}
+
 /** A ufw rule managed by dot init and verified by dot doctor. */
-export type ManagedFirewallRule = ManagedPortRule | ManagedRouteRule;
+export type ManagedFirewallRule =
+  ManagedPortRule | ManagedRouteRule | ManagedSourcePortRule;
 
 /**
  * ufw rules dot keeps open on Station, taken from the desktop's where they
@@ -92,6 +110,9 @@ export type ManagedFirewallRule = ManagedPortRule | ManagedRouteRule;
  *   2283. Away from home it goes through Caddy as photos.timmo.dev.
  * - The household's Minecraft server takes players on 25565, whichever pack
  *   is running.
+ * - Xbox Remote Play in the browser streams from the console's UDP port 9002
+ *   to whichever port the browser opened, so it's allowed by the port it comes
+ *   from, on the home network only.
  */
 export const MANAGED_FIREWALL_RULES: readonly ManagedFirewallRule[] = [
   {
@@ -196,6 +217,13 @@ export const MANAGED_FIREWALL_RULES: readonly ManagedFirewallRule[] = [
   },
   { kind: "port", label: "Immich", port: "2283", protocols: ["tcp"] },
   { kind: "port", label: "Minecraft", port: "25565", protocols: ["tcp"] },
+  {
+    kind: "source-port",
+    label: "Xbox Remote Play",
+    source: "192.168.1.0/24",
+    sourcePort: "9002",
+    protocols: ["udp"],
+  },
 ];
 
 /**
@@ -305,11 +333,45 @@ function routeRuleSpec(rule: ManagedRouteRule): FirewallRuleSpec {
   };
 }
 
+/** Build the specs (one per protocol) for a single source port rule. */
+function sourcePortRuleSpecs(
+  rule: ManagedSourcePortRule,
+): readonly FirewallRuleSpec[] {
+  return rule.protocols.map((protocol) => {
+    const addArgs = [
+      "allow",
+      "proto",
+      protocol,
+      "from",
+      rule.source,
+      "port",
+      rule.sourcePort,
+      "to",
+      "any",
+    ];
+
+    return {
+      addArgs,
+      deleteArgs: ["delete", ...addArgs],
+      tupleKey: `allow ${protocol} any 0.0.0.0/0 ${rule.sourcePort} ${rule.source} in`,
+      comment: rule.label,
+      describe: `${protocol} from ${rule.source} port ${rule.sourcePort}`,
+    };
+  });
+}
+
 /** Flatten the managed rules into one spec per ufw rule unit. */
 export function firewallRuleSpecs(): readonly FirewallRuleSpec[] {
-  return MANAGED_FIREWALL_RULES.flatMap((rule) =>
-    rule.kind === "route" ? [routeRuleSpec(rule)] : portRuleSpecs(rule),
-  );
+  return MANAGED_FIREWALL_RULES.flatMap((rule) => {
+    switch (rule.kind) {
+      case "route":
+        return [routeRuleSpec(rule)];
+      case "source-port":
+        return sourcePortRuleSpecs(rule);
+      case "port":
+        return portRuleSpecs(rule);
+    }
+  });
 }
 
 /** Decode a ufw comment, stored as hex-encoded UTF-8 bytes. */
