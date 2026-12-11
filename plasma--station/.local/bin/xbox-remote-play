@@ -2,4 +2,8 @@
 # Steam preloads its overlay into what it launches, and in gaming mode that
 # crashes Firefox's renderer as it starts.
 unset LD_PRELOAD
+# Steam only sees which X11 window has focus, so on the Plasma (Wayland)
+# desktop it would switch to the mouse layout the moment Firefox took focus.
+# Under XWayland it sees the window and keeps the gamepad layout.
+export MOZ_ENABLE_WAYLAND=0
 exec firefox --new-window https://play.xbox.com/remoteplay
