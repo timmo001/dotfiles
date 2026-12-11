@@ -14,6 +14,16 @@
       },
       {
         "group": "Top / bottom",
+        "name": "69% top",
+        "tree": {
+          "dir": "tb",
+          "ratio": 69.09,
+          "a": "w",
+          "b": "w"
+        }
+      },
+      {
+        "group": "Top / bottom",
         "name": "63% top",
         "tree": {
           "dir": "tb",
@@ -124,6 +134,21 @@
           "b": {
             "dir": "lr",
             "ratio": 40.67,
+            "a": "w",
+            "b": "w"
+          }
+        }
+      },
+      {
+        "group": "Top / bottom",
+        "name": "69% top",
+        "tree": {
+          "dir": "tb",
+          "ratio": 75.11,
+          "a": "w",
+          "b": {
+            "dir": "lr",
+            "ratio": 42.5,
             "a": "w",
             "b": "w"
           }
