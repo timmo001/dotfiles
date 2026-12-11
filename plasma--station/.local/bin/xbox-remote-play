@@ -1,0 +1,5 @@
+#!/bin/sh
+# Steam preloads its overlay into what it launches, and in gaming mode that
+# crashes Firefox's renderer as it starts.
+unset LD_PRELOAD
+exec firefox --new-window https://play.xbox.com/remoteplay
