@@ -3,9 +3,12 @@
 # the detector finds a person or vehicle in a zone, and closes it once nothing
 # is detected any more (after a short grace, and always after a hard limit),
 # following kestrel watch. It only closes a window it opened: one already on
-# the media screen, such as from the doorbell key, is left alone. Once with
-# --open-only it shows the camera, closes it after the grace and exits. It
-# never takes focus.
+# the media screen, such as from the doorbell key, is left alone. A window a
+# previous run left up is taken over, so the grace and the limit still apply.
+# Stopping the watcher closes that window too. The window is the compositor's,
+# so exiting would otherwise leave the camera up. Once with --open-only it
+# shows the camera, closes it after the grace and exits; --no-auto-close keeps
+# it. It never takes focus.
 
 set -euo pipefail
 
@@ -128,6 +131,35 @@ is_ours() {
   [[ "$line" == *"opened by $BY."* ]]
 }
 
+# The first window this script opened that is still on the media screen.
+# Empty when there isn't one. A killed run leaves its window up, and the next
+# start would otherwise treat it as someone else's.
+ours_open() {
+  local status line addr
+  status="$(dot overlay status 2>/dev/null)" || return 0
+
+  while IFS= read -r line; do
+    [[ "$line" == *"opened by ${BY}."* ]] || continue
+    addr="${line%%:*}"
+    [[ -n "$addr" && "$addr" != "$line" ]] || continue
+    printf '%s\n' "$addr"
+    return 0
+  done <<< "$status"
+
+  return 0
+}
+
+# Track a window this script already opened so the grace and the limit run.
+take_over() {
+  local addr
+  addr="$(ours_open)"
+  [[ -n "$addr" ]] || return 0
+
+  popup_addr="$addr"
+  opened_at="$SECONDS"
+  log "taking over $CAMERA at $addr"
+}
+
 # Shows the camera. Keeps the window's address only when it wasn't on the
 # media screen already, so a window opened by anything else is never closed.
 # A failure after the window opened, such as turning the screen on, still
@@ -143,6 +175,13 @@ open_popup() {
   after="$(window_addresses)"
 
   if [[ -n "$addr" ]] && grep -qxF "$addr" <<< "$before"; then
+    if is_ours "$addr"; then
+      popup_addr="$addr"
+      opened_at="$SECONDS"
+      log "taking over $CAMERA at $addr"
+      return 0
+    fi
+
     log "$CAMERA was already showing, leaving it"
     return 0
   fi
@@ -161,13 +200,19 @@ open_popup() {
 
 close_popup() {
   local why="$1"
-
-  if [[ -n "$popup_addr" ]] && is_ours "$popup_addr"; then
-    dot overlay close "$popup_addr" >/dev/null 2>&1 || true
-    log "closed $popup_addr ($why)"
-  fi
+  local addr="$popup_addr"
 
   popup_addr=""
+  [[ -n "$addr" ]] || return 0
+
+  # On exit the status read can fail while the window is still ours. Any
+  # other close still checks, so a doorbell window is never closed.
+  if [[ "$why" != "exit" ]] && ! is_ours "$addr"; then
+    return 0
+  fi
+
+  dot overlay close "$addr" >/dev/null 2>&1 || true
+  log "closed $addr ($why)"
 }
 
 # Closes what it opened once nothing has been detected for the grace, or at
@@ -210,6 +255,8 @@ watch_stream() {
     args+=(--kind "$kind")
   done
 
+  take_over
+
   while true; do
     # What's active is read again on each start, so it says if anything
     # is still detected
@@ -248,6 +295,13 @@ cleanup() {
   if [[ -n "$watch_pid" ]]; then
     kill "$watch_pid" 2>/dev/null || true
   fi
+
+  # --open-only --no-auto-close is finished and meant to leave the window.
+  if (( OPEN_ONLY && ! AUTO_CLOSE )); then
+    return 0
+  fi
+
+  close_popup "exit"
 }
 
 main() {
