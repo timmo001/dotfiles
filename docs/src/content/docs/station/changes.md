@@ -125,7 +125,7 @@ None.
 
 ## Added files
 
-43 files only on this branch.
+48 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -143,12 +143,16 @@ None.
 - [`environment/.config/environment.d/50-dotfiles-path.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/environment/.config/environment.d/50-dotfiles-path.conf)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/pitchfork/.config/pitchfork/config.toml)
 - [`plasma--station/.config/autostart/dot-screen-hdr.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/dot-screen-hdr.desktop)
+- [`plasma--station/.config/autostart/steam-silent.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/steam-silent.desktop)
 - [`plasma--station/.config/autostart/system-bridge-session.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/system-bridge-session.desktop)
 - [`plasma--station/.config/plasma-workspace/env/dotfiles-path.sh`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/plasma-workspace/env/dotfiles-path.sh)
+- [`plasma--station/.local/bin/xbox-remote-play`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/bin/xbox-remote-play)
 - [`plasma--station/.local/share/applications/station-big-picture.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-big-picture.desktop)
 - [`plasma--station/.local/share/applications/station-gaming-mode.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-gaming-mode.desktop)
 - [`plasma--station/.local/share/applications/station-on-screen-keyboard.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-on-screen-keyboard.desktop)
 - [`plasma--station/.local/share/applications/station-turn-off-screen.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-turn-off-screen.desktop)
+- [`plasma--station/.local/share/applications/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/xbox-remote-play.desktop)
+- [`plasma--station/.local/share/icons/hicolor/512x512/apps/xbox-remote-play.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/icons/hicolor/512x512/apps/xbox-remote-play.png)
 - [`plasma--station/Desktop/big-picture.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/big-picture.desktop)
 - [`plasma--station/Desktop/chromium.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/chromium.desktop)
 - [`plasma--station/Desktop/gaming-mode.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/gaming-mode.desktop)
@@ -156,6 +160,7 @@ None.
 - [`plasma--station/Desktop/on-screen-keyboard.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/on-screen-keyboard.desktop)
 - [`plasma--station/Desktop/steam.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/steam.desktop)
 - [`plasma--station/Desktop/turn-off-screen.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/turn-off-screen.desktop)
+- [`plasma--station/Desktop/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/xbox-remote-play.desktop)
 - [`station/bin/desk`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/desk)
 - [`station/bin/game`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/game)
 - [`station/bin/headless`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/headless)
