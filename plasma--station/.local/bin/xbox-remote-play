@@ -6,4 +6,10 @@ unset LD_PRELOAD
 # desktop it would switch to the mouse layout the moment Firefox took focus.
 # Under XWayland it sees the window and keeps the gamepad layout.
 export MOZ_ENABLE_WAYLAND=0
+if [ "$XDG_SESSION_DESKTOP" = gamescope ]; then
+  # Gaming mode gives Firefox a 4K screen at 96 DPI and no window manager to
+  # make it full screen, so scale it up and start it full screen.
+  export GDK_SCALE=2
+  exec firefox --kiosk --new-window https://play.xbox.com/remoteplay
+fi
 exec firefox --new-window https://play.xbox.com/remoteplay
