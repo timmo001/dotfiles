@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Steam
+Comment=Start Steam in the background so the Steam Controller drives the desktop
+Exec=sh -c "dot screen steam-beta desktop; exec prime-run steam -silent"
+Icon=steam
+Terminal=false
+X-KDE-autostart-phase=2

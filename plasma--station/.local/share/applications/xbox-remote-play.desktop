@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Xbox Remote Play
+Comment=Play the Xbox Series X remotely in a Firefox window, through Steam so the controller acts as a gamepad
+Exec=steam steam://rungameid/11763958755702603776
+Icon=xbox-remote-play
+Terminal=false
+Categories=Game;
+Keywords=xbox;remote play;stream;console;
