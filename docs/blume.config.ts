@@ -15,6 +15,8 @@ export default defineConfig(
       repo: 'dotfiles',
       branch: distro.branch,
     },
+    // The repository doesn't cut releases, so there's no changelog to read
+    releases: false,
     navigation: {
       selectors: [distroSelector(distro)],
       sidebar: [
