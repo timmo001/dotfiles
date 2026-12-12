@@ -18,7 +18,7 @@
     "@timmo001/effect-ha-bridge": "1.11.0",
     "@timmo001/effect-herdr": "0.9.500-timmo001.0",
     "@timmo001/effect-upnext": "2.3.0",
-    "@timmo001/groundwork-report": "0.65.0",
+    "@timmo001/groundwork-pages": "0.65.0",
     "effect": "4.2.1",
     "fuse.js": "7.5.0",
     "semver": "7.8.6",

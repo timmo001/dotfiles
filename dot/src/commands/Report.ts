@@ -1,4 +1,4 @@
-import { readReportThemes } from "@timmo001/groundwork-report/desktop";
+import { readReportThemes } from "@timmo001/groundwork-pages/desktop";
 import { Clock, Console, Effect } from "effect";
 import { join } from "node:path";
 import { workersAiFor } from "../lib/decisionModel.js";

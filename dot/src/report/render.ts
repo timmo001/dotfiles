@@ -1,7 +1,7 @@
-import * as report from "@timmo001/groundwork-report";
-import { plural, signed } from "@timmo001/groundwork-report";
-import { reportAssets } from "@timmo001/groundwork-report/assets" with { type: "macro" };
-import type { ReportThemes } from "@timmo001/groundwork-report/desktop";
+import * as report from "@timmo001/groundwork-pages";
+import { plural, signed } from "@timmo001/groundwork-pages";
+import { reportAssets } from "@timmo001/groundwork-pages/assets" with { type: "macro" };
+import type { ReportThemes } from "@timmo001/groundwork-pages/desktop";
 import { listFiles } from "./code.js";
 import type {
   Bucket,
