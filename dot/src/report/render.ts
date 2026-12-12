@@ -440,12 +440,12 @@ function dependenciesMarkdown(result: DependenciesResult): string[] {
   const { section } = result;
   const info = categoryInfo(section);
 
-  const lines = [
-    DEPENDENCY_CATEGORIES.map(
-      (category) =>
-        `${info[category].label}: **${result.counts[category] ?? 0}**`,
-    ).join(" · "),
-  ];
+  const lines = countsTable(
+    DEPENDENCY_CATEGORIES.map((category) => ({
+      label: info[category].label,
+      value: result.counts[category] ?? 0,
+    })),
+  );
 
   if (section.prerequisites && section.prerequisites.length > 0)
     lines.push(
@@ -499,27 +499,56 @@ function githubMarkdown(item: GithubItem) {
   return `[#${item.number} ${escapeMarkdown(item.title)}](${item.url}) by ${escapeMarkdown(item.author)}${item.draft ? ", draft" : ""}`;
 }
 
-/** The Inbox message body: headline numbers, changes and the summary paragraph. */
+/** A one-row Markdown table: the labels as its header, the values under them. */
+const countsTable = (cells: readonly { label: string; value: number }[]) => [
+  `| ${cells.map((cell) => escapeMarkdown(cell.label)).join(" | ")} |`,
+  `| ${cells.map(() => "---").join(" | ")} |`,
+  `| ${cells.map((cell) => cell.value).join(" | ")} |`,
+];
+
+/**
+ * The Inbox message body, in Groundwork's message standard: the outcome
+ * first, an amber box only when a check's file is missing, and each section
+ * folded away with its numbers as a table and its changes since the last run.
+ */
 export function renderMarkdown(run: ReportRun, pageFile: string | undefined) {
+  const missing = run.results.flatMap((result) =>
+    result.type === "checks"
+      ? result.checks.filter((check) => check.state === "missing")
+      : [],
+  );
+
   const lines = [
-    `**${escapeMarkdown(run.config.title)}** · ${run.date}`,
+    escapeMarkdown(run.summary?.text ?? headline(run)),
     "",
-    ...(run.summary ? [run.summary.text, ""] : []),
+    ...(missing.length > 0
+      ? [
+          ":::warning",
+          `${plural(missing.length, "check")} can't run: ${missing.map((check) => escapeMarkdown(check.title)).join(", ")} ${missing.length === 1 ? "has" : "have"} no file.`,
+          ":::",
+          "",
+        ]
+      : []),
     ...(run.changes
       ? []
       : ["First run, so changes show from the next one.", ""]),
   ];
 
   for (const result of run.results) {
-    lines.push(`### ${escapeMarkdown(result.section.title)}`, "");
+    lines.push(
+      "<details>",
+      `<summary>${escapeMarkdown(result.section.title)}</summary>`,
+      "",
+    );
 
     if (result.type === "code")
       lines.push(
-        result.section.buckets
-          .map(
-            (bucket) => `${bucket.label}: **${result.counts[bucket.id] ?? 0}**`,
-          )
-          .join(" · "),
+        ...countsTable(
+          result.section.buckets.map((bucket) => ({
+            label: bucket.label,
+            value: result.counts[bucket.id] ?? 0,
+          })),
+        ),
       );
 
     if (result.type === "github")
@@ -551,7 +580,7 @@ export function renderMarkdown(run: ReportRun, pageFile: string | undefined) {
     const changes = changeLines(result, run.changes);
 
     if (changes.length > 0) {
-      lines.push("", "Since last run:");
+      lines.push("", "Since the last run:", "");
 
       for (const change of changes) {
         lines.push(`- ${escapeMarkdown(change.text)}`);
@@ -563,12 +592,12 @@ export function renderMarkdown(run: ReportRun, pageFile: string | undefined) {
       }
     }
 
-    lines.push("");
+    lines.push("", "</details>", "");
   }
 
   if (pageFile)
     lines.push(
-      `[Full report](${pageFile})`,
+      `[The whole report](${pageFile})`,
       "",
       // Like the brief, the open question keeps the report in the Inbox's list until it's answered.
       ":::question",
