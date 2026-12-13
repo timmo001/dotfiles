@@ -144,12 +144,25 @@ const cloneRedirect = (input: {
 
 const depthArgs = (depth: number | undefined) => (depth === undefined ? [] : [`--depth=${depth}`]);
 
+/** An atomic push of each rev to its branch, forced only while the remote branch is at the expected SHA. */
+const pushWithLeaseArgs = (input: {
+  readonly remote?: string;
+  readonly refs: readonly { readonly rev: string; readonly branch: string; readonly expected: string }[];
+}) => [
+  "push",
+  "--atomic",
+  ...input.refs.map((ref) => `--force-with-lease=refs/heads/${ref.branch}:${ref.expected}`),
+  "--",
+  input.remote ?? "origin",
+  ...input.refs.map((ref) => `${ref.rev}:refs/heads/${ref.branch}`),
+];
+
 /** Git repositories through the git CLI: status, history, diffs and other reads, plus fetch. */
 export const gitNamespace: ClientNamespace = {
   kind: "client",
   command: "git",
   description:
-    "Git in the session's directory, or another with directory: status, log, show, diff, grep, files, blame, branches, tags, remotes, refs, reflog, stashes and worktrees, plus fetch, pull, clone, staging, switching and deleting branches, stashing, merges, rebases, cherry-picks and submodules. Commit and push with dot.git_commit; pull requests, forks and other GitHub work go through gh.",
+    "Git in the session's directory, or another with directory: status, log, show, diff, grep, files, blame, branches, tags, remotes, refs, reflog, stashes, worktrees and in-memory merges, plus fetch, pull, clone, staging, restoring, switching and deleting branches, adding and removing worktrees, stashing, merges, rebases, cherry-picks, submodules and pushing existing commits with a lease. Commit and push new work with dot.git_commit; pull requests, forks and other GitHub work go through gh.",
   available: commandExists("git"),
   tools: [
     tool({
@@ -162,20 +175,59 @@ export const gitNamespace: ClientNamespace = {
     }),
     tool({
       name: "log",
-      description: "List commits, newest first, with their SHA, author, date, subject and refs.",
+      description:
+        "List commits, newest first, with their SHA, author, date, subject and refs, or with count, only how many there are. exclude lists a stacked branch's own commits, such as rev: branch, exclude: [parent, main].",
       access: "read",
       pinned: true,
       input: Schema.Struct({
         directory,
         rev: Schema.optionalKey(Rev),
+        exclude: Schema.optionalKey(Schema.Array(Rev)).annotate({
+          description: "Leave out commits reachable from these, as ^rev",
+        }),
         paths,
-        limit: Schema.optionalKey(Schema.Int).annotate({ description: "How many commits, 20 by default" }),
+        limit: Schema.optionalKey(Schema.Int).annotate({
+          description: "How many commits, 20 by default, or every one with count",
+        }),
         since: Schema.optionalKey(Schema.String).annotate({ description: "Such as 2 days ago or 2026-10-01" }),
         author: Schema.optionalKey(Schema.String),
         grep: Schema.optionalKey(Schema.String).annotate({ description: "A pattern the message must match" }),
         body: Schema.optionalKey(Schema.Boolean).annotate({ description: "Include each commit's full message" }),
+        merges: Schema.optionalKey(Schema.Literals(["only", "none"])).annotate({
+          description: "Only merge commits, or none of them",
+        }),
+        reverse: Schema.optionalKey(Schema.Boolean).annotate({
+          description: "Oldest first, applied after limit picks the newest",
+        }),
+        cherryPick: Schema.optionalKey(Schema.Boolean).annotate({
+          description: "With a symmetric range a...b, leave out commits whose change is on the other side",
+        }),
+        side: Schema.optionalKey(Schema.Literals(["left", "right"])).annotate({
+          description: "With a symmetric range a...b, only commits on a's side (left) or b's (right)",
+        }),
+        count: Schema.optionalKey(Schema.Boolean).annotate({ description: "Return only how many commits match" }),
       }),
-      run: (input, context) => {
+      // A count or a list of commits, depending on count.
+      run: (input, context): Effect.Effect<unknown, Tool.Error> => {
+        const filters = [
+          ...option("--since", input.since),
+          ...option("--author", input.author),
+          ...option("--grep", input.grep),
+          ...(input.merges === undefined ? [] : [{ only: "--merges", none: "--no-merges" }[input.merges]]),
+          ...flag("--cherry-pick", input.cherryPick),
+          ...(input.side === undefined ? [] : [`--${input.side}-only`]),
+          // git counts and lists nothing from exclusions alone, so they need a starting point.
+          input.rev ?? "HEAD",
+          ...(input.exclude ?? []).map((rev) => `^${rev}`),
+          ...pathArgs(input),
+        ];
+
+        if (input.count)
+          return Effect.map(
+            git(["rev-list", "--count", ...option("--max-count", input.limit), ...filters], cwd(input, context)),
+            (text) => ({ count: Number(text) }),
+          );
+
         const fields = ["%H", "%an", "%aI", "%s", "%D", ...(input.body ? ["%b"] : [])];
         const end = "\x1e";
 
@@ -184,11 +236,8 @@ export const gitNamespace: ClientNamespace = {
             "log",
             `--max-count=${input.limit ?? 20}`,
             `--format=${fields.join("%x1f")}%x1e`,
-            ...option("--since", input.since),
-            ...option("--author", input.author),
-            ...option("--grep", input.grep),
-            ...(input.rev === undefined ? [] : [input.rev]),
-            ...pathArgs(input),
+            ...flag("--reverse", input.reverse),
+            ...filters,
           ],
           cwd(input, context),
         ).pipe(
@@ -223,11 +272,15 @@ export const gitNamespace: ClientNamespace = {
         rev: Rev,
         path: Schema.optionalKey(Schema.String).annotate({ description: "Show this file at rev instead" }),
         stat: Schema.optionalKey(Schema.Boolean).annotate({ description: "Changed files and line counts, no patch" }),
+        remergeDiff: Schema.optionalKey(Schema.Boolean).annotate({
+          description:
+            "For a merge commit, what it changed beyond git's own merge of its parents: conflict resolutions and edits a rebase would lose",
+        }),
       }),
       run: (input, context) =>
         git(
           input.path === undefined
-            ? ["show", ...flag("--stat", input.stat), input.rev]
+            ? ["show", ...flag("--stat", input.stat), ...flag("--remerge-diff", input.remergeDiff), input.rev]
             : ["show", `${input.rev}:${input.path}`],
           cwd(input, context),
         ),
@@ -420,6 +473,47 @@ export const gitNamespace: ClientNamespace = {
       access: "read",
       input: Schema.Struct({ directory, a: Rev, b: Rev }),
       run: (input, context) => git(["merge-base", input.a, input.b], cwd(input, context)),
+    }),
+    tool({
+      name: "merge_tree",
+      description:
+        "Merge two revisions in memory, touching no branch, index or working tree: whether they merge cleanly, the merged tree's SHA (restore can check it out with source), and any conflicted paths and git's messages.",
+      access: "read",
+      input: Schema.Struct({
+        directory,
+        a: Rev,
+        b: Rev,
+        mergeBase: Schema.optionalKey(Rev).annotate({
+          description: "Merge from this base instead of a and b's own, such as a commit's parent to simulate a cherry-pick",
+        }),
+      }),
+      run: (input, context) =>
+        runCli(
+          "git",
+          [
+            "--no-pager",
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            ...option("--merge-base", input.mergeBase),
+            input.a,
+            input.b,
+          ],
+          { cwd: cwd(input, context), timeout: "2 minutes" },
+        ).pipe(
+          Effect.flatMap((run) => {
+            // Exit 1 reports conflicts, with the tree git would leave them in.
+            if (run.exitCode !== 0 && run.exitCode !== 1)
+              return Effect.fail(
+                new Tool.Error({ message: `git merge-tree exited ${run.exitCode}\n${tailLines(run.stderr || run.stdout)}` }),
+              );
+
+            const [head = "", ...messages] = run.stdout.trimEnd().split("\n\n");
+            const [tree, ...conflicts] = lines(head);
+
+            return Effect.succeed({ clean: run.exitCode === 0, tree, conflicts, messages: messages.join("\n\n") });
+          }),
+        ),
     }),
     tool({
       name: "stash_list",
@@ -615,19 +709,28 @@ export const gitNamespace: ClientNamespace = {
     tool({
       name: "restore",
       description:
-        "Unstage paths with staged, or discard their working tree changes without it. Discarded changes can't be recovered.",
+        "Unstage paths with staged, discard their working tree changes without it, or with both, do both, like checkout <source> -- <paths>. With a source, files it lacks are removed, so source, both and paths [':/'] replace the whole tree with that revision's or tree's, like read-tree -u --reset. Discarded changes can't be recovered.",
       access: "write",
       input: Schema.Struct({
         directory,
         paths: Schema.NonEmptyArray(Schema.String),
         staged: Schema.optionalKey(Schema.Boolean).annotate({ description: "Unstage, leaving the working tree alone" }),
-        source: Schema.optionalKey(Rev).annotate({ description: "Restore from this revision instead of the index or HEAD" }),
+        both: Schema.optionalKey(Schema.Boolean).annotate({ description: "Restore the index and the working tree" }),
+        source: Schema.optionalKey(Rev).annotate({
+          description: "Restore from this revision or tree instead of the index or HEAD",
+        }),
       }),
       // Unstaging and discarding are told apart, so "always" for one doesn't allow the other.
-      resource: (input) => (input.staged ? "--staged" : "--worktree"),
+      resource: (input) => (input.staged && !input.both ? "--staged" : "--worktree"),
       run: (input, context) =>
         gitChange(
-          ["restore", ...flag("--staged", input.staged), ...option("--source", input.source), "--", ...input.paths],
+          [
+            "restore",
+            ...(input.both ? ["--staged", "--worktree"] : flag("--staged", input.staged)),
+            ...option("--source", input.source),
+            "--",
+            ...input.paths,
+          ],
           cwd(input, context),
         ),
     }),
@@ -658,6 +761,46 @@ export const gitNamespace: ClientNamespace = {
       input: Schema.Struct({ directory, branch: Rev, force: Schema.optionalKey(Schema.Boolean) }),
       resource: (input) => (input.force ? "--force" : input.branch),
       run: (input, context) => gitChange(["branch", input.force ? "-D" : "-d", input.branch], cwd(input, context)),
+    }),
+    tool({
+      name: "worktree_add",
+      description:
+        "Add a worktree at path checked out at rev, HEAD by default: detached with detach, the safe way to rebuild a branch without touching this checkout, or on a new branch with branch.",
+      access: "write",
+      input: Schema.Struct({
+        directory,
+        path: Rev.annotate({ description: "Where the worktree goes, relative to directory or absolute" }),
+        rev: Schema.optionalKey(Rev).annotate({ description: "What to check out, HEAD by default" }),
+        detach: Schema.optionalKey(Schema.Boolean).annotate({ description: "Check out rev without a branch" }),
+        branch: Schema.optionalKey(Rev).annotate({ description: "Create this branch at rev and check it out" }),
+      }),
+      run: (input, context) =>
+        gitChange(
+          [
+            "worktree",
+            "add",
+            ...flag("--detach", input.detach),
+            ...(input.branch === undefined ? [] : ["-b", input.branch]),
+            "--",
+            input.path,
+            ...(input.rev === undefined ? [] : [input.rev]),
+          ],
+          cwd(input, context),
+        ),
+    }),
+    tool({
+      name: "worktree_remove",
+      description:
+        "Remove a worktree and its directory, refusing one with changes or untracked files unless force, which discards them.",
+      access: "write",
+      input: Schema.Struct({
+        directory,
+        path: Rev.annotate({ description: "The worktree's path, as worktree_list shows it" }),
+        force: Schema.optionalKey(Schema.Boolean),
+      }),
+      resource: (input) => (input.force ? "--force" : input.path),
+      run: (input, context) =>
+        gitChange(["worktree", "remove", ...flag("--force", input.force), "--", input.path], cwd(input, context)),
     }),
     tool({
       name: "stash_push",
@@ -755,10 +898,58 @@ export const gitNamespace: ClientNamespace = {
       access: "write",
       input: Schema.Struct({
         directory,
-        revs: Schema.optionalKey(Schema.NonEmptyArray(Rev)),
+        revs: Schema.optionalKey(Schema.NonEmptyArray(Rev)).annotate({
+          description: "Commits or ranges such as a..b, applied in order",
+        }),
+        strategyOptions: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+          description: "Merge strategy options, each passed as -X, such as theirs or ignore-all-space",
+        }),
+        allowEmpty: Schema.optionalKey(Schema.Boolean).annotate({ description: "Keep commits that were empty to begin with" }),
+        empty: Schema.optionalKey(Schema.Literals(["stop", "drop", "keep"])).annotate({
+          description:
+            "What to do with a commit that becomes empty because its change is already here: stop for you (the default), drop it or keep it",
+        }),
         action: Schema.optionalKey(ActionOrSkip),
       }),
-      run: (input, context) => sequence("cherry-pick", input, context, input.revs),
+      run: (input, context) =>
+        sequence(
+          "cherry-pick",
+          input,
+          context,
+          input.revs === undefined
+            ? undefined
+            : [
+                ...(input.strategyOptions ?? []).map((value) => `--strategy-option=${value}`),
+                ...flag("--allow-empty", input.allowEmpty),
+                ...option("--empty", input.empty),
+                ...input.revs,
+              ],
+        ),
+    }),
+    tool({
+      name: "push_with_lease",
+      description:
+        "Point remote branches at existing commits, such as a rebuilt stack, all at once or none: each overwrites its branch only while the remote still has the SHA you expect, so nobody else's push is lost. Asks on every call. Commit and push new work with dot.git_commit instead.",
+      access: "write",
+      alwaysAsk: true,
+      timeout: "5 minutes",
+      input: Schema.Struct({
+        directory,
+        remote: Schema.optionalKey(Rev).annotate({ description: "origin by default" }),
+        refs: Schema.NonEmptyArray(
+          Schema.Struct({
+            rev: Rev.annotate({ description: "The commit to push, such as a SHA or a local branch" }),
+            branch: Rev.annotate({ description: "The remote branch to point at it" }),
+            expected: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})?$/)).annotate({
+              description:
+                "The full SHA the remote branch must still point at, from ls_remote, or an empty string for a branch that must not exist yet",
+            }),
+          }),
+        ),
+      }),
+      resource: (input) => [input.remote ?? "origin", ...input.refs.map((ref) => ref.branch)].join(" "),
+      summary: (input) => ["git", ...pushWithLeaseArgs(input)].join(" "),
+      run: (input, context) => gitChange(pushWithLeaseArgs(input), cwd(input, context), "5 minutes"),
     }),
     tool({
       name: "submodule_update",
