@@ -36,5 +36,10 @@ export default defineConfig({
       files: ["herdr-app/.config/herdr-app/mods/**/*.js"],
       rules: { "typescript/no-useless-default-assignment": "off" },
     },
+    {
+      // Tear hosts set up and observe synchronously, outside any Effect runtime.
+      files: ["dot/tests/tear/**/*.ts"],
+      rules: { "timmo-effect/prefer-platform-services": "off" },
+    },
   ],
 });

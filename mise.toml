@@ -90,6 +90,13 @@ dir = "dot"
 depends = ["dot:install"]
 run = "bun test tests --pass-with-no-tests"
 
+[tasks."dot:tear"]
+description = "Run the dot Tear model tests (real processes; slower than dot:test)"
+dir = "dot/tests/tear"
+depends = ["dot:install"]
+# With no file, tear test finds every *.tear.ts here
+run = "bunx tear test --runs 30"
+
 [tasks."dot:check"]
 description = "Lint, type-check, test, and verify dot formatting"
 depends = ["lint:oxlint", "dot:typecheck", "dot:test", "dot:format:check"]

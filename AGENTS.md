@@ -20,7 +20,7 @@ Keep shared cross-project agent behaviour in the global `~/.config/opencode/AGEN
 
 - Main entrypoint: `scripts/.local/bin/dot` (compiled binary from `dot/src/`)
 - Source: `dot/` (Bun + Effect v4 CLI; excluded from stow)
-- TypeScript tests: `dot/tests/` (excluded from stow; usually empty)
+- TypeScript tests: `dot/tests/` (excluded from stow; mostly Tear tests in `dot/tests/tear/`)
 - Docs site: `docs/` (Blume, bun; excluded from stow; deploys to `dotfiles.timmo.dev`)
 - Stow config: `.stowrc`
 - Readme: `README.md` (slim pointer; links to the docs site, which is the canonical human documentation)
@@ -101,6 +101,8 @@ Keep shared cross-project agent behaviour in the global `~/.config/opencode/AGEN
 ## Testing
 
 Personal dotfiles: don't aim for coverage and don't add tests. There is no regression suite: validate by building, typing, formatting and running the changed command. Don't grow `dot/tests` to mirror `dot/src` or invent happy-path coverage.
+
+The exception is Tear tests in `dot/tests/tear/`: property tests (`*.test.ts`, run by `mise run dot:test`) and model tests (`*.tear.ts`, run by `mise run dot:tear`) that hunt for real bugs in locks, queues, races and edge cases. Add one when it targets a likely bug, keep each quick and small, and keep a model's state to what the code can't show. Each must have been seen to fail on a planted bug.
 
 ## Validation
 
