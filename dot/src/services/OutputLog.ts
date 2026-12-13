@@ -96,9 +96,11 @@ const SHOW_CURSOR = "\x1b[?25h";
  * second, one-decimal seconds under a minute, then whole minutes and seconds.
  */
 export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)}ms`;
+  // Each unit takes over where rounding would carry into the next one, so
+  // 999.5ms reads 1.0s rather than 1000ms, and 59.95s reads 1m 0s.
+  if (ms < 999.5) return `${Math.round(ms)}ms`;
 
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  if (ms < 59_950) return `${(ms / 1000).toFixed(1)}s`;
 
   const seconds = Math.round(ms / 1000);
 

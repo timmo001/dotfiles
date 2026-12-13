@@ -178,6 +178,11 @@ export function renderTable(opts: TableOptions): string[] {
     const title = cellOf(opts.title);
     const plain = `╭${widths.map((width) => "─".repeat(width + 2)).join("┬")}╮`;
     const text = truncate(title.text, total() - 6);
+
+    // Too narrow for any of the title: a gap with nothing in it would also
+    // push the corner off the end.
+    if (text === "") return border;
+
     const start = 4 + widthOf(text);
 
     return `${style.dim("╭─ ")}${(title.paint ?? style.label)(text)}${style.dim(` ${Array.from(plain).slice(start).join("")}`)}`;
