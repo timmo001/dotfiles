@@ -231,6 +231,8 @@ export interface ClientTool {
   readonly directory?: boolean;
   /** Whether to register the tool, when it depends on more than its namespace being available. */
   readonly available?: Effect.Effect<boolean>;
+  /** Asks on every call, never saving an "always" answer. */
+  readonly alwaysAsk?: boolean;
   readonly prepare: (input: CliInput, context: ClientContext) => Effect.Effect<ClientCall, Tool.Error>;
 }
 
@@ -291,6 +293,8 @@ export const clientTools =
     readonly input: S;
     /** Whether to register the tool, when it depends on more than its namespace being available. */
     readonly available?: Effect.Effect<boolean>;
+    /** Asks on every call, never saving an "always" answer. */
+    readonly alwaysAsk?: boolean;
     /** A pattern narrowing the permission resource below the tool id. */
     readonly resource?: (input: S["Type"]) => string;
     /** The call as the permission prompt shows it; the tool name and input when unset. */
@@ -309,6 +313,7 @@ export const clientTools =
       SchemaAST.isObjects(tool.input.ast) &&
       tool.input.ast.propertySignatures.some((property) => property.name === "directory"),
     available: tool.available,
+    alwaysAsk: tool.alwaysAsk,
     prepare: (input, context) =>
       Schema.decodeUnknownEffect(tool.input)(input, strictInput).pipe(
         Effect.mapError(

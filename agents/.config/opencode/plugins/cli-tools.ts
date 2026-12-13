@@ -178,6 +178,7 @@ export default Plugin.define({
               target,
               `${owner}_${target}`,
               prepared.summary,
+              tool.alwaysAsk,
             );
 
             const output = yield* prepared.run;
