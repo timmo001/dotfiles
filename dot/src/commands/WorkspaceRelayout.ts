@@ -6,10 +6,7 @@ import { ENV, envString } from "../lib/env.js";
 import { HOME_DIR } from "../lib/paths.js";
 import { decodeJson, type JsonValue } from "../lib/schema.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
-import {
-  acquireWorkspaceMutationLock,
-  releaseWorkspaceMutationLock,
-} from "../lib/workspaceMutationLock.js";
+import { acquireWorkspaceMutationLock } from "../lib/workspaceMutationLock.js";
 
 const LEAF = "w" as const;
 
@@ -1003,24 +1000,19 @@ export const workspaceRelayout = Effect.fn("workspaceRelayout")(
       );
     });
 
-    const lock = yield* Effect.try({
-      try: () =>
-        acquireWorkspaceMutationLock(
-          (message) => new WorkspaceRelayoutError({ message }),
-        ),
-      catch: (error) =>
-        error instanceof WorkspaceRelayoutError
-          ? error
-          : new WorkspaceRelayoutError({ message: String(error) }),
-    });
-
-    yield* run.pipe(
-      Effect.catchCause((cause) =>
-        notify(title, String(Cause.squash(cause))).pipe(
-          Effect.flatMap(() => Effect.failCause(cause)),
+    yield* acquireWorkspaceMutationLock(
+      (message) => new WorkspaceRelayoutError({ message }),
+    ).pipe(
+      Effect.andThen(
+        run.pipe(
+          Effect.catchCause((cause) =>
+            notify(title, String(Cause.squash(cause))).pipe(
+              Effect.flatMap(() => Effect.failCause(cause)),
+            ),
+          ),
         ),
       ),
-      Effect.ensuring(Effect.sync(() => releaseWorkspaceMutationLock(lock))),
+      Effect.scoped,
     );
   },
 );

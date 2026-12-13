@@ -3,10 +3,7 @@ import {
   formatCommandError,
   handleCommandError,
 } from "../git/commands/rows.js";
-import {
-  acquireWorkspaceMutationLock,
-  releaseWorkspaceMutationLock,
-} from "../lib/workspaceMutationLock.js";
+import { acquireWorkspaceMutationLock } from "../lib/workspaceMutationLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 
 /**
@@ -202,20 +199,9 @@ export const plannotatorInbox = Effect.fn("plannotatorInbox")(
     });
 
     // dot workspace setup and relayout move windows too; one at a time.
-    const lock = yield* Effect.try({
-      try: () =>
-        acquireWorkspaceMutationLock(
-          (message) => new PlannotatorInboxError({ message }),
-        ),
-      catch: (error) =>
-        error instanceof PlannotatorInboxError
-          ? error
-          : new PlannotatorInboxError({ message: String(error) }),
-    });
-
-    yield* replace.pipe(
-      Effect.ensuring(Effect.sync(() => releaseWorkspaceMutationLock(lock))),
-    );
+    yield* acquireWorkspaceMutationLock(
+      (message) => new PlannotatorInboxError({ message }),
+    ).pipe(Effect.andThen(replace), Effect.scoped);
   },
   // The bar and the app launcher run this, where nobody sees stderr.
   Effect.tapError((error) =>

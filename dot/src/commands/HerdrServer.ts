@@ -5,10 +5,7 @@ import { ENV, envFlag } from "../lib/env.js";
 import { STATE_DIR } from "../lib/paths.js";
 import { plural } from "../lib/runSummary.js";
 import { formatCause } from "../lib/schema.js";
-import {
-  acquireWorkspaceMutationLock,
-  releaseWorkspaceMutationLock,
-} from "../lib/workspaceMutationLock.js";
+import { acquireWorkspaceMutationLock } from "../lib/workspaceMutationLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { OutputLog } from "../services/OutputLog.js";
 
@@ -399,22 +396,15 @@ export const herdrServerAction = Effect.fn("herdrServerAction")(
         });
     }
 
-    yield* Effect.acquireRelease(
-      Effect.try({
-        try: () =>
-          acquireWorkspaceMutationLock(
-            (message) =>
-              new HerdrServerError({
-                message: message.replaceAll(
-                  "workspace mutation",
-                  "Herdr server change",
-                ),
-              }),
-            join(STATE_DIR, "dot", "herdr-server.lock"),
+    yield* acquireWorkspaceMutationLock(
+      (message) =>
+        new HerdrServerError({
+          message: message.replaceAll(
+            "workspace mutation",
+            "Herdr server change",
           ),
-        catch: (error) => new HerdrServerError({ message: formatCause(error) }),
-      }),
-      (path) => Effect.sync(() => releaseWorkspaceMutationLock(path)),
+        }),
+      join(STATE_DIR, "dot", "herdr-server.lock"),
     );
 
     const { sessions } = yield* Schema.decodeEffect(Sessions)(

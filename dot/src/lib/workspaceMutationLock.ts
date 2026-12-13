@@ -1,13 +1,6 @@
-import {
-  closeSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  unlinkSync,
-  writeSync,
-} from "fs";
-import { dirname, join } from "path";
+import { Effect, FileSystem } from "effect";
+import { join } from "path";
+import { acquireFileLock } from "./fileLock.js";
 import { STATE_DIR } from "./paths.js";
 
 /** Shared workspace mutation lock path. */
@@ -17,53 +10,41 @@ export const WORKSPACE_MUTATION_LOCK_PATH = join(
   "workspace-mutation.lock",
 );
 
-/** Acquire the shared PID lock for commands that mutate Hyprland workspaces. */
-export function acquireWorkspaceMutationLock(
-  failure: (message: string) => Error,
+/**
+ * Hold the shared lock for commands that mutate Hyprland workspaces until the
+ * surrounding scope closes, failing with `failure` when another command holds
+ * it.
+ *
+ * The lock is a kernel `flock` (see {@link acquireFileLock}), so it goes away
+ * with its holder and a crash never leaves it stale. Once held, the file holds
+ * the holder's PID so `dot reload` can stop a stuck holder. Never remove the
+ * file: a new one is a different lock.
+ */
+export const acquireWorkspaceMutationLock = Effect.fn(
+  "workspaceMutationLock.acquire",
+)(function* <E>(
+  failure: (message: string) => E,
   path = WORKSPACE_MUTATION_LOCK_PATH,
-): string {
-  mkdirSync(dirname(path), { recursive: true });
+) {
+  const fs = yield* FileSystem.FileSystem;
 
-  const create = () => {
-    const descriptor = openSync(path, "wx", 0o600);
+  yield* acquireFileLock(path).pipe(
+    Effect.mapError((error) =>
+      failure(
+        error.reason === "busy"
+          ? "Another workspace mutation is already running"
+          : `Could not acquire workspace mutation lock: ${error.message}`,
+      ),
+    ),
+  );
 
-    try {
-      writeSync(descriptor, String(process.pid));
-    } finally {
-      closeSync(descriptor);
-    }
-  };
-
-  try {
-    create();
-  } catch (initialError) {
-    let active = true;
-
-    try {
-      const pid = Number(readFileSync(path, "utf8"));
-
-      if (!Number.isInteger(pid) || pid <= 0) throw new Error("Invalid PID");
-      process.kill(pid, 0);
-    } catch {
-      active = false;
-    }
-
-    if (active) throw failure("Another workspace mutation is already running");
-    unlinkSync(path);
-
-    try {
-      create();
-    } catch {
-      throw failure(
-        `Could not acquire workspace mutation lock: ${String(initialError)}`,
-      );
-    }
-  }
-
-  return path;
-}
-
-/** Release a shared workspace mutation lock. */
-export function releaseWorkspaceMutationLock(path: string): void {
-  rmSync(path, { force: true });
-}
+  yield* fs
+    .writeFileString(path, String(process.pid))
+    .pipe(
+      Effect.mapError((error) =>
+        failure(
+          `Could not record the workspace mutation lock holder: ${error.message}`,
+        ),
+      ),
+    );
+});

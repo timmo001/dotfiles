@@ -8,10 +8,7 @@ import {
 } from "../lib/paths.js";
 import { ENV, envString } from "../lib/env.js";
 import { decodeJson, type JsonValue } from "../lib/schema.js";
-import {
-  acquireWorkspaceMutationLock,
-  releaseWorkspaceMutationLock,
-} from "../lib/workspaceMutationLock.js";
+import { acquireWorkspaceMutationLock } from "../lib/workspaceMutationLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { isWorkTime } from "../lib/workTime.js";
 
@@ -819,17 +816,6 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     yield* Effect.sleep(`${config.startupDelay} seconds`);
   }
 
-  const lock = yield* Effect.try({
-    try: () =>
-      acquireWorkspaceMutationLock(
-        (message) => new WorkspaceSetupError({ message }),
-      ),
-    catch: (error) =>
-      error instanceof WorkspaceSetupError
-        ? error
-        : new WorkspaceSetupError({ message: String(error) }),
-  });
-
   const run = Effect.gen(function* () {
     for (const dependency of [
       "hyprctl",
@@ -1140,12 +1126,10 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     }
   });
 
-  yield* run.pipe(
-    Effect.ensuring(
-      Effect.gen(function* () {
-        yield* hideOverlay();
-        releaseWorkspaceMutationLock(lock);
-      }),
-    ),
+  yield* acquireWorkspaceMutationLock(
+    (message) => new WorkspaceSetupError({ message }),
+  ).pipe(
+    Effect.andThen(run.pipe(Effect.ensuring(hideOverlay()))),
+    Effect.scoped,
   );
 });

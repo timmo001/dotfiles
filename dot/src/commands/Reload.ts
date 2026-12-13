@@ -2,6 +2,7 @@ import { resolveSocketPath, UpnextClient } from "@timmo001/effect-upnext";
 import { Effect, FileSystem, Option } from "effect";
 import { basename } from "path";
 import { reloadAgents } from "../lib/agentRuntime.js";
+import { acquireFileLock } from "../lib/fileLock.js";
 import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
 import { WORKSPACE_MUTATION_LOCK_PATH } from "../lib/workspaceMutationLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -92,12 +93,29 @@ const clearWorkspaceMutationLock = Effect.gen(function* () {
   const running = (pid: number) =>
     fs.exists(`/proc/${pid}`).pipe(Effect.orElseSucceed(() => false));
 
+  // Taking the lock for a moment shows whether anything holds it. The kernel
+  // drops it with its holder, so a leftover file never needs clearing.
+  const held = yield* acquireFileLock(WORKSPACE_MUTATION_LOCK_PATH).pipe(
+    Effect.scoped,
+    Effect.as(false),
+    Effect.catchTag("FileLockError", (error) =>
+      error.reason === "busy"
+        ? Effect.succeed(true)
+        : log
+            .warn(
+              `Could not check the workspace mutation lock: ${error.message}`,
+            )
+            .pipe(Effect.as(false)),
+    ),
+  );
+
+  if (!held) return;
+
   const lock = yield* fs
     .readFileString(WORKSPACE_MUTATION_LOCK_PATH)
     .pipe(Effect.option);
 
-  if (Option.isNone(lock)) return;
-  const pid = Number(lock.value);
+  const pid = Option.isSome(lock) ? Number(lock.value) : Number.NaN;
 
   const args =
     Number.isInteger(pid) && pid > 1
@@ -109,40 +127,38 @@ const clearWorkspaceMutationLock = Effect.gen(function* () {
         )
       : [];
 
-  if (args.length) {
-    const [command = "", subcommand = ""] = args;
-
-    if (basename(command) !== "dot" || !subcommand.startsWith("workspace-")) {
-      return yield* log.warn(
-        `Workspace mutation lock held by ${pid} (${args.join(" ")}), left in place`,
-      );
-    }
-
-    yield* executor.exitCode("pkill", ["-TERM", "-P", String(pid)]);
-    yield* executor.exitCode("kill", ["-TERM", "--", String(pid)]);
-
-    for (
-      let attempt = 0;
-      attempt < HOLDER_EXIT_ATTEMPTS && (yield* running(pid));
-      attempt += 1
-    ) {
-      yield* Effect.sleep("100 millis");
-    }
-
-    if (yield* running(pid)) {
-      return yield* log.warn(
-        `Workspace mutation ${pid} did not exit, lock left in place`,
-      );
-    }
-
-    yield* log.success(`Stopped stuck ${args.join(" ")}`);
+  if (!args.length) {
+    return yield* log.warn(
+      "Workspace mutation lock is held, but its holder isn't known; left in place",
+    );
   }
 
-  yield* fs
-    .remove(WORKSPACE_MUTATION_LOCK_PATH, { force: true })
-    .pipe(Effect.ignore);
+  const [command = "", subcommand = ""] = args;
 
-  yield* log.success("Cleared workspace mutation lock");
+  if (basename(command) !== "dot" || !subcommand.startsWith("workspace-")) {
+    return yield* log.warn(
+      `Workspace mutation lock held by ${pid} (${args.join(" ")}), left in place`,
+    );
+  }
+
+  yield* executor.exitCode("pkill", ["-TERM", "-P", String(pid)]);
+  yield* executor.exitCode("kill", ["-TERM", "--", String(pid)]);
+
+  for (
+    let attempt = 0;
+    attempt < HOLDER_EXIT_ATTEMPTS && (yield* running(pid));
+    attempt += 1
+  ) {
+    yield* Effect.sleep("100 millis");
+  }
+
+  if (yield* running(pid)) {
+    return yield* log.warn(
+      `Workspace mutation ${pid} did not exit, lock left in place`,
+    );
+  }
+
+  yield* log.success(`Stopped stuck ${args.join(" ")}`);
 }).pipe(Effect.withSpan("Reload.clearWorkspaceMutationLock"));
 
 const shell = Effect.gen(function* () {
