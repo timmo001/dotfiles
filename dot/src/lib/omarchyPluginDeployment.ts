@@ -157,6 +157,9 @@ export const exportTrackedPlugin = Effect.fn("OmarchyPlugin.exportTracked")(
 const sameFiles = Effect.fn("OmarchyPlugin.sameFiles")(function* (
   source: string,
   target: string,
+  // Staging drops only the plugin's own top-level `.git`, so only that one
+  // is left out of the comparison.
+  top = true,
 ): Effect.fn.Return<
   boolean,
   PlatformError.PlatformError,
@@ -177,7 +180,7 @@ const sameFiles = Effect.fn("OmarchyPlugin.sameFiles")(function* (
 
   if (expected.type === "Directory" && actual.type === "Directory") {
     const names = (yield* fs.readDirectory(source))
-      .filter((name) => name !== ".git")
+      .filter((name) => !top || name !== ".git")
       .sort();
 
     const targets = (yield* fs.readDirectory(target)).sort();
@@ -187,7 +190,7 @@ const sameFiles = Effect.fn("OmarchyPlugin.sameFiles")(function* (
     for (const [index, name] of names.entries()) {
       if (name !== targets[index]) return false;
 
-      if (!(yield* sameFiles(join(source, name), join(target, name)))) {
+      if (!(yield* sameFiles(join(source, name), join(target, name), false))) {
         return false;
       }
     }
