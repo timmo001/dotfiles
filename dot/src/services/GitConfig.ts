@@ -1036,120 +1036,179 @@ function pushDuplicateAliasDiagnostics(
 }
 
 function validGitSchedule(schedule: string): boolean {
-  return schedule === "work" || schedule.trim().split(/\s+/).length === 5;
+  return schedule === "work" || parseCronSchedule(schedule) !== null;
 }
 
+/** One cron(5) field's range and, for months and weekdays, its names. */
+interface CronFieldSpec {
+  readonly min: number;
+  readonly max: number;
+  /** Three-letter names, the first standing for `min`. */
+  readonly names?: readonly string[];
+}
+
+const CRON_FIELDS: readonly CronFieldSpec[] = [
+  { min: 0, max: 59 },
+  { min: 0, max: 23 },
+  { min: 1, max: 31 },
+  {
+    min: 1,
+    max: 12,
+    names: [
+      "jan",
+      "feb",
+      "mar",
+      "apr",
+      "may",
+      "jun",
+      "jul",
+      "aug",
+      "sep",
+      "oct",
+      "nov",
+      "dec",
+    ],
+  },
+  // 0 and 7 are both Sunday.
+  { min: 0, max: 7, names: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] },
+];
+
+/** A parsed five-field schedule: the values each field allows. */
+interface CronSchedule {
+  readonly minutes: ReadonlySet<number>;
+  readonly hours: ReadonlySet<number>;
+  readonly days: ReadonlySet<number>;
+  readonly months: ReadonlySet<number>;
+  readonly weekdays: ReadonlySet<number>;
+  /** Both day fields are restricted, so either one matching is enough. */
+  readonly eitherDay: boolean;
+}
+
+const CRON_ITEM = /^(\*|\?|[a-z0-9]+(?:-[a-z0-9]+)?)(?:\/([0-9]+))?$/i;
+
+/** A field value as a number, from digits or a name; null when invalid. */
+function cronValue(text: string, spec: CronFieldSpec): number | null {
+  if (/^[0-9]+$/.test(text)) return Number(text);
+
+  const index = spec.names?.indexOf(text.toLowerCase()) ?? -1;
+
+  return index === -1 ? null : spec.min + index;
+}
+
+/** The values one field allows, or null when it isn't valid cron(5). */
+function parseCronField(
+  text: string,
+  spec: CronFieldSpec,
+): ReadonlySet<number> | null {
+  const values = new Set<number>();
+
+  for (const item of text.split(",")) {
+    const match = CRON_ITEM.exec(item);
+
+    if (!match) return null;
+    const [, range = "", stepText] = match;
+    const step = stepText === undefined ? 1 : Number(stepText);
+    let start = spec.min;
+    let end = spec.max;
+
+    if (range !== "*" && range !== "?") {
+      const [from = "", to] = range.split("-");
+      const first = cronValue(from, spec);
+      const last = to === undefined ? null : cronValue(to, spec);
+
+      if (first === null || (to !== undefined && last === null)) return null;
+
+      // A bare value with a step (`N/step`) runs from N through max.
+      start = first;
+      end = last ?? (stepText === undefined ? first : spec.max);
+    }
+
+    if (step < 1 || start < spec.min || end > spec.max || start > end)
+      return null;
+
+    for (let value = start; value <= end; value += step) values.add(value);
+  }
+
+  return values;
+}
+
+/** Parse a five-field cron(5) schedule, or return null when it isn't valid. */
+function parseCronSchedule(schedule: string): CronSchedule | null {
+  const parts = schedule.trim().split(/\s+/);
+
+  if (parts.length !== CRON_FIELDS.length) return null;
+
+  const fields = parts.map((part, index) => {
+    const spec = CRON_FIELDS[index];
+
+    return spec ? parseCronField(part, spec) : null;
+  });
+
+  const [minutes, hours, days, months, weekdays] = fields;
+
+  if (!minutes || !hours || !days || !months || !weekdays) return null;
+
+  const restricted = (part: string | undefined) =>
+    part !== undefined && !part.startsWith("*") && !part.startsWith("?");
+
+  return {
+    minutes,
+    hours,
+    days,
+    months,
+    weekdays: weekdays.has(7) ? new Set([...weekdays, 0]) : weekdays,
+    eitherDay: restricted(parts[2]) && restricted(parts[4]),
+  };
+}
+
+/**
+ * Whether `now` falls in a cron(5) schedule. As in cron, when both the day of
+ * month and the weekday are restricted, either one matching is enough.
+ */
 function cronScheduleActive(schedule: string, now: Date): boolean {
-  const fields = schedule.trim().split(/\s+/);
+  const cron = parseCronSchedule(schedule);
 
-  if (fields.length !== 5) return false;
+  if (!cron) return false;
 
-  const checks: readonly [
-    value: number,
-    expr: string,
-    min: number,
-    max: number,
-  ][] = [
-    [now.getMinutes(), fields[0], 0, 59],
-    [now.getHours(), fields[1], 0, 23],
-    [now.getDate(), fields[2], 1, 31],
-    [now.getMonth() + 1, fields[3], 1, 12],
-    [now.getDay(), fields[4], 0, 6],
-  ];
+  const day = cron.days.has(now.getDate());
+  const weekday = cron.weekdays.has(now.getDay());
 
-  return checks.every(([value, expr, min, max]) =>
-    cronFieldMatches(value, expr, min, max),
+  return (
+    cron.minutes.has(now.getMinutes()) &&
+    cron.hours.has(now.getHours()) &&
+    cron.months.has(now.getMonth() + 1) &&
+    (cron.eitherDay ? day || weekday : day && weekday)
   );
 }
 
-function cronFieldMatches(
-  value: number,
-  expr: string,
-  min: number,
-  max: number,
-): boolean {
-  const trimmed = expr.trim();
+/** Hosts a github.com remote can name, including SSH over the HTTPS port. */
+const GITHUB_HOSTS = new Set([
+  "github.com",
+  "www.github.com",
+  "ssh.github.com",
+]);
 
-  if (trimmed === "*" || trimmed === "?") return true;
+/** `scheme://[user[:password]@]host[:port]/path` */
+const REMOTE_URL =
+  /^(?:ssh|git\+ssh|https?|git):\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.*)$/i;
 
-  return trimmed
-    .split(",")
-    .some((part) => cronFieldPartMatches(value, part, min, max));
-}
+/** scp-like `[user@]host:path` */
+const REMOTE_SCP = /^(?:[^@/:]+@)?([^/:]+):(.*)$/;
 
-function cronFieldPartMatches(
-  value: number,
-  part: string,
-  min: number,
-  max: number,
-): boolean {
-  const [rangePart, stepStr] = part.split("/", 2);
-  const hasStep = stepStr !== undefined;
-  const step = hasStep ? parseInt(stepStr, 10) : 1;
-  const range = parseCronRange(rangePart, min, max, hasStep);
-
-  return rangeMatches(value, range.start, range.end, step);
-}
-
-interface CronRange {
-  readonly start: number;
-  readonly end: number;
-}
-
-function parseCronRange(
-  rangePart: string,
-  min: number,
-  max: number,
-  hasStep: boolean,
-): CronRange {
-  if (rangePart === "*") return { start: min, end: max };
-
-  if (!rangePart.includes("-")) {
-    const value = parseInt(rangePart, 10);
-
-    // A bare value with a step (`N/step`) means "from N through max, every
-    // step"; without a step it matches only N.
-    return { start: value, end: hasStep ? max : value };
-  }
-
-  const [startStr, endStr] = rangePart.split("-", 2);
-
-  return { start: parseInt(startStr, 10), end: parseInt(endStr, 10) };
-}
-
-function rangeMatches(
-  value: number,
-  start: number,
-  end: number,
-  step: number,
-): boolean {
-  return [
-    step > 0,
-    Number.isFinite(start),
-    Number.isFinite(end),
-    value >= start,
-    value <= end,
-    (value - start) % step === 0,
-  ].every(Boolean);
-}
-
-/** Normalise a GitHub remote URL or owner/repo string to an owner/repo slug. */
+/**
+ * Normalise a GitHub remote URL or owner/repo string to an owner/repo slug.
+ * Any github.com URL or scp-style remote counts, whatever its user, password
+ * or port, since the commit guard relies on recognising every one.
+ */
 export function normalizeGitHubSlug(value: string): string | null {
-  let slug = value.trim();
+  const trimmed = value.trim();
+  const remote = REMOTE_URL.exec(trimmed) ?? REMOTE_SCP.exec(trimmed);
 
-  if (slug.startsWith("git@github.com:")) {
-    slug = slug.slice("git@github.com:".length);
-  } else if (slug.startsWith("ssh://git@github.com/")) {
-    slug = slug.slice("ssh://git@github.com/".length);
-  } else if (slug.startsWith("https://github.com/")) {
-    slug = slug.slice("https://github.com/".length);
-  } else if (slug.startsWith("http://github.com/")) {
-    slug = slug.slice("http://github.com/".length);
-  } else if (slug.startsWith("git://github.com/")) {
-    slug = slug.slice("git://github.com/".length);
-  }
+  if (remote && !GITHUB_HOSTS.has((remote[1] ?? "").toLowerCase())) return null;
 
-  slug = slug.replace(/\.git$/, "").replace(/\/$/, "");
+  const slug = (remote ? (remote[2] ?? "") : trimmed)
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "");
 
   return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug) ? slug : null;
 }
