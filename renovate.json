@@ -84,6 +84,12 @@
       "allowedVersions": "<3.15"
     },
     {
+      "description": "Hold the docs Cloudflare adapter on 14.x until Blume and docs-kit read 15.x's build output, which no longer writes dist/server/wrangler.json.",
+      "matchFileNames": ["docs/package.json"],
+      "matchPackageNames": ["@astrojs/cloudflare"],
+      "allowedVersions": "<15"
+    },
+    {
       "description": "Update the OpenCode plugin packages without a release delay, so they keep up with the latest OpenCode mise installs.",
       "matchPackageNames": ["@opencode/**"],
       "minimumReleaseAge": null
