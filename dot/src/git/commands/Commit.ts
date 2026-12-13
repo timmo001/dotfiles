@@ -58,6 +58,9 @@ const FORBIDDEN_CHARACTERS: readonly {
   { char: "\u2013", label: "en-dash (\u2013)" },
   { char: "\u2015", label: "horizontal bar (\u2015)" },
   { char: "\u2012", label: "figure dash (\u2012)" },
+  { char: "\u2E3A", label: "two-em dash (\u2E3A)" },
+  { char: "\u2E3B", label: "three-em dash (\u2E3B)" },
+  { char: "\uFE58", label: "small em-dash (\uFE58)" },
 ];
 
 /** Curly/smart quotes that should be plain straight quotes in a subject. */
@@ -197,13 +200,9 @@ export function validateCommitMessage(raw: string): CommitMessageCheck {
     );
   }
 
-  if (
-    Array.from(subject).some((character) => {
-      const code = character.charCodeAt(0);
-
-      return code <= 0x1f && code !== 0x0a && code !== 0x0d;
-    })
-  ) {
+  // Any Unicode control character (C0, DEL or C1); line breaks are refused
+  // above as a multi-line message.
+  if (/[^\P{Cc}\r\n]/u.test(subject)) {
     errors.push("Commit subject must not contain tabs or control characters.");
   }
 
