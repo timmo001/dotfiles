@@ -125,6 +125,11 @@ export function backupFileIfUnmanaged(
       .slice(0, 19);
 
     dest = join(backupDir, `${name}.${timestamp}`);
+
+    // Several backups in one second would otherwise share a name, and a
+    // rename onto an existing file silently replaces the earlier backup.
+    for (let copy = 1; existsSync(dest); copy += 1)
+      dest = join(backupDir, `${name}.${timestamp}-${copy}`);
   }
 
   renameSync(source, dest);
