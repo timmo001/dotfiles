@@ -6,12 +6,15 @@ The [dotfiles](https://github.com/timmo001/dotfiles) documentation site, built w
 
 The site is available at <https://ubuntu-server.dotfiles.timmo.dev>. The desktop build publishes its own copy at <https://dotfiles.timmo.dev>.
 
-## Project Structure
+## Site structure
 
-Content lives in `src/content/docs/` and is exposed as routes based on file names. Two sections are generated and should not be hand-edited:
+The Guide tab opens the home page. The dot, Server, Agents and Development tabs each open a section's `index.mdx` in `src/content/docs/`. The Server tab covers remote Herdr sessions, their configuration and the changes from the desktop. `blume.config.ts` sets the tabs, sidebar and redirects.
 
-- `src/content/docs/dot/commands/` and `dot-commands.json` — a page per top-level command, its index and their sidebar groups, generated from `dot/src/cli/spec.ts` by `bun run gen:cli`, which also writes `src/content/docs/dot/agents.md`.
-- `src/content/docs/agents/opencode/{commands,plugins}.md` — generated from the OpenCode assets by `bun run gen:opencode`. Skills are catalogued in [timmo001/skills `SKILLS.md`](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue).
+Regenerate these pages from their sources rather than editing them by hand:
+
+- `bun run gen:cli` reads `dot/src/cli/spec.ts` to write `src/content/docs/dot/commands/` (one page per top-level command and an index) and `dot-commands.json` (the sidebar groups). It also writes `src/content/docs/dot/agents.md` from `AgentTools.ts`.
+- `bun run gen:opencode` writes `src/content/docs/agents/opencode/{commands,plugins}.md` from the server's OpenCode assets. Skills are catalogued in [timmo001/skills `SKILLS.md`](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue).
+- `bun run gen:distro-diff` compares the server with the desktop in Git and writes `src/content/docs/server/changes.md`.
 
 ## Commands
 
@@ -23,7 +26,8 @@ All commands run from this `docs/` directory:
 - `bun run check`
 - `bun run validate`
 - `bun run preview`
-- `bun run gen` (regenerate the generated reference pages)
+- `bun run gen` (regenerate the dot and OpenCode references)
+- `bun run gen:distro-diff` (refresh the server changes page)
 - `bun run og` (regenerate the legacy shared Open Graph image)
 
 ## Deployment

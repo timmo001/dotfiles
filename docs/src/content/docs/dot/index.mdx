@@ -1,6 +1,6 @@
 ---
 title: The dot command
-description: Set up, update and check each machine, and work across repositories, the desktop and agents, from one CLI.
+description: Set up, update and check the server, manage repositories and run agents from one CLI.
 search:
   keywords:
     - cli
@@ -12,11 +12,17 @@ search:
     - help
 ---
 
-`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It owns setup, sync, stow, health checks, desktop helpers, and the git tooling used day to day. Related commands are grouped under a shared first word, such as `dot git commit` and `dot agent lint`, and `dot --help` or `dot help <command>` prints the same detail as these pages.
+`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It handles setup, sync, stow, health checks, server helpers and the git tooling used day to day. Related commands share a first word, such as `dot git commit` and `dot agent lint`. `dot --help` or `dot help <command>` prints the same detail as these pages.
+
+:::note[On the server]
+This branch leaves out the desktop commands. See the [server overview](/server/) for what changed.
+:::
 
 <PageCards paths={["/dot/commands", "/dot/agents"]} />
 
-## Set up and keep a machine current
+## Set up and update the server
+
+`dot up` checks the dotfiles, mise tools, gh extensions, apt and release packages, then runs the updates you choose.
 
 <PageCards paths={["/dot/commands/init", "/dot/commands/up", "/dot/commands/stow", "/dot/commands/doctor", "/dot/commands/setup"]} />
 
@@ -26,14 +32,21 @@ Managed-repo lists, browser choices, and notification rules live in the private 
 
 <PageCards paths={["/dot/commands/git", "/dot/commands/repo", "/dot/commands/pr", "/dot/commands/homeassistant"]} />
 
-## Run the desktop
+## Run the server
 
-<PageCards paths={["/dot/commands/workspace", "/dot/commands/omarchy", "/dot/commands/launch", "/dot/commands/overlay"]} />
+<PageCards paths={["/dot/commands/herdr", "/dot/commands/tunnel", "/dot/commands/fans", "/dot/commands/firewall", "/dot/commands/reload"]} />
 
 ## Wire up agents
 
-<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/herdr"]} />
+<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/session", "/dot/commands/notes"]} />
 
 ## Watch the machine
 
 <PageCards paths={["/dot/commands/updates", "/dot/commands/services", "/dot/commands/snapshot", "/dot/commands/backup"]} />
+
+<MovedSections sections={{
+  "setup-and-maintenance": "/dot#set-up-and-update-the-server",
+  "git-and-repos": "/dot#work-across-repositories",
+  server: "/dot#run-the-server",
+  "agents-and-tooling": "/dot#wire-up-agents",
+}} />

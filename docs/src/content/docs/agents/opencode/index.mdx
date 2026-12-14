@@ -13,7 +13,7 @@ search:
 
 [OpenCode](https://opencode.ai) is the main interactive agent UI: sessions, slash commands, plugins, and [Herdr](https://herdr.dev) panes. Most day-to-day agent work happens here. Config source lives under `agents/.config/opencode/`.
 
-## Layout
+## Find the configuration
 
 | Piece | Why |
 | --- | --- |
@@ -21,7 +21,7 @@ search:
 | Shared [skills](/agents/skills/) | Skills repo `main` + repo-local skills (see Skills page) |
 | Private overlay | Machine-specific OpenCode packages, AGENTS source, and MCP wiring |
 
-## Layers
+## Choose where a workflow belongs
 
 | Layer | Role |
 | --- | --- |
@@ -31,23 +31,33 @@ search:
 
 Commands do not own long workflows; skills and plugins do. AGENTS stays to cross-cutting policy that no skill description already carries.
 
-## Sync and publish
+## Sync the agent settings
 
 | Command / flow | Purpose |
 | --- | --- |
-| `dot agent sync` | Mirror global AGENTS into other harness instruction files (Cursor, Claude, Pi) |
+| `dot agent sync` | Mirror global AGENTS into other harness instruction files (Claude, Pi) |
 | `dot mcp sync` | Regenerate MCP configs from private `mcp.yml`; OpenCode repos opt in via `opencode_mcp` and `opencode_skills` in private `dot-git.yml` |
 | `dot skills` | Check and apply skill updates from the skills repo |
 | `dot update` / `dot init` | Run agents-sync (and related refresh) as part of maintenance |
 
-## Runtime
+## Start a session
 
-Sessions often run inside Herdr panes (OpenCode integration checked by `dot doctor`). The public Zsh config aliases `opencode` to OpenCode 2 (`opencode2`). Companion harnesses [Pi](/agents/pi/) and [Cursor](/agents/cursor/) share skills and/or AGENTS guidance but not this full plugin and command stack. See [Agents](/agents/) for how the harnesses fit together.
+Sessions often run inside [Herdr](/server/herdr/) panes (OpenCode integration checked by `dot doctor`). The public Zsh config aliases `opencode` to OpenCode 2 (`opencode2`). [Pi](/agents/pi/) shares skills and AGENTS guidance but not this full plugin and command stack. See [Agents](/agents/) for how the harnesses fit together.
 
-## Reference
+## Look up a command or plugin
 
 OpenCode-only catalogues, generated from `agents/.config/opencode/` by `mise run docs:gen` (do not hand-edit):
 
 <PageCards paths={["/agents/opencode/commands", "/agents/opencode/plugins"]} />
 
 Skills are catalogued in the skills repo, plus local skills: see [Skills](/agents/skills/). The [`dot` commands](/dot/commands/) are separate (CLI, not OpenCode).
+
+The [archived agent catalogue](https://github.com/timmo001/dotfiles/blob/353224032f99b6ea5075ce5474902e27a18813c1/docs/src/content/docs/agents/opencode/agents.md) lists the former profiles for permissions, tools and delegation. This branch no longer ships those profiles.
+
+<MovedSections sections={{
+  layout: "/agents/opencode#find-the-configuration",
+  layers: "/agents/opencode#choose-where-a-workflow-belongs",
+  "sync-and-publish": "/agents/opencode#sync-the-agent-settings",
+  runtime: "/agents/opencode#start-a-session",
+  reference: "/agents/opencode#look-up-a-command-or-plugin",
+}} />

@@ -18,6 +18,6 @@ Commands are thin routing prompts: they force an agent or carry explicit authori
 
 | Command | Description | Agent |
 | --- | --- | --- |
-| [`/commit-push`](https://github.com/timmo001/dotfiles/blob/distro/arch-omarchy-quattro/agents/.config/opencode/commands/commit-push.md) | Split current changes into coherent commits and push | `default` |
-| [`/commit`](https://github.com/timmo001/dotfiles/blob/distro/arch-omarchy-quattro/agents/.config/opencode/commands/commit.md) | Split current changes into coherent commits via the dot git commit gateway | `default` |
-| [`/plan`](https://github.com/timmo001/dotfiles/blob/distro/arch-omarchy-quattro/agents/.config/opencode/commands/plan.md) | Manual entrypoint to native plan mode from the current conversation context | `plan` |
+| [`/commit-push`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/commands/commit-push.md) | Split current changes into coherent commits and push | `default` |
+| [`/commit`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/commands/commit.md) | Split current changes into coherent commits via the dot git commit gateway | `default` |
+| [`/plan`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/commands/plan.md) | Manual entrypoint to native plan mode from the current conversation context | `plan` |

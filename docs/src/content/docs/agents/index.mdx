@@ -13,9 +13,13 @@ search:
 
 Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https://opencode.ai) is the primary harness; Pi is a thinner companion. Shared skills live in a separate repo. `dot` keeps a checkout detached at the latest `main` and links it into `~/.agents/skills/`.
 
-<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi"]} />
+## Choose a coding agent
 
-## Shared wiring
+<PageCards paths={["/agents/opencode", "/agents/pi"]} />
+
+## Keep skills and instructions in sync
+
+<PageCards paths={["/agents/skills", "/dot/agents"]} />
 
 | Mechanism | Role |
 | --- | --- |
@@ -25,3 +29,5 @@ Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https:/
 | `~/.agents/skills/` | Shared skills linked from the latest skills repo `main` |
 
 OpenCode owns the full agent, command, and plugin stack. Pi reuses skills and AGENTS, not that stack. The [agent tools](/dot/agents) page covers how agents reach `dot` itself.
+
+<MovedSections sections={{ "shared-wiring": "/agents#keep-skills-and-instructions-in-sync" }} />

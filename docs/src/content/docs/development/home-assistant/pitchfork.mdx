@@ -13,6 +13,8 @@ search:
     - HA_DEV_FRONTEND
 ---
 
+## Register the repositories and proxy
+
 `~/.config/pitchfork/config.toml` enables the proxy and registers both repositories as namespaces:
 
 ```toml
@@ -32,6 +34,8 @@ config = ["/home/<user>/.config/dotfiles-private/pitchfork/.config/pitchfork/hom
 dir = "/home/<user>/repos/home-assistant/frontend"
 config = ["/home/<user>/.config/dotfiles-private/pitchfork/.config/pitchfork/home-assistant/frontend.toml"]
 ```
+
+## Run Core or forward to production
 
 `home-assistant/core.toml`:
 
@@ -53,6 +57,8 @@ retry = true
 
 `--cors-origin` and `--cors-suffix` present a worktree's `https://serve.<worktree>.ha-frontend.localhost` origin to prod as the main serve origin, which prod already allows, and hand the browser back its own origin in the response.
 
+## Build and serve the frontend
+
 `home-assistant/frontend.toml`:
 
 ```toml
@@ -71,6 +77,8 @@ ready_cmd = { run = 'curl -fsS -o /dev/null "http://127.0.0.1:$PORT/"', timeout 
 ```
 
 The main checkout keeps 8124 while it's free; a worktree's `serve` is bumped off it.
+
+## Start Core in a frontend worktree
 
 `home-assistant/frontend-worktree.toml`, only used in worktrees' `pitchfork.local.toml`:
 

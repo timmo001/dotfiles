@@ -16,7 +16,7 @@ Personal dotfiles for a headless Ubuntu server, managed with [GNU Stow](https://
 
 ```bash
 # Public source of truth; stow packages live under this checkout
-git clone git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
+git clone --branch distro/ubuntu-server git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
 
 # Private overlay clone during init needs an authenticated gh
 gh auth status || gh auth login
@@ -38,16 +38,13 @@ Ongoing: `dot doctor` (health checks), `dot up` (check and apply every update).
 
 ## Docs map
 
-- [Overview](https://ubuntu-server.dotfiles.timmo.dev/)
-- [Getting started](https://ubuntu-server.dotfiles.timmo.dev/getting-started/)
-- [Distros](https://ubuntu-server.dotfiles.timmo.dev/distros/)
-- [Configuration](https://ubuntu-server.dotfiles.timmo.dev/configuration/)
-- [`dot`](https://ubuntu-server.dotfiles.timmo.dev/dot/overview/) · [command reference](https://ubuntu-server.dotfiles.timmo.dev/dot/commands/)
-- [Server](https://ubuntu-server.dotfiles.timmo.dev/server/overview/) · [Herdr](https://ubuntu-server.dotfiles.timmo.dev/server/herdr/)
-- [Stow packages](https://ubuntu-server.dotfiles.timmo.dev/stow/)
-- [Agents](https://ubuntu-server.dotfiles.timmo.dev/agents/overview/) · [skills](https://ubuntu-server.dotfiles.timmo.dev/agents/skills/)
-- [OpenCode](https://ubuntu-server.dotfiles.timmo.dev/agents/opencode/overview/) · [agents](https://ubuntu-server.dotfiles.timmo.dev/agents/opencode/agents/) · [commands](https://ubuntu-server.dotfiles.timmo.dev/agents/opencode/commands/) · [plugins](https://ubuntu-server.dotfiles.timmo.dev/agents/opencode/plugins/)
-- [Pi](https://ubuntu-server.dotfiles.timmo.dev/agents/pi/)
+Each section has a tab on the site; its landing page links the rest.
+
+- [Home](https://ubuntu-server.dotfiles.timmo.dev/) · [getting started](https://ubuntu-server.dotfiles.timmo.dev/getting-started/) · [configuration](https://ubuntu-server.dotfiles.timmo.dev/configuration/) · [stow packages](https://ubuntu-server.dotfiles.timmo.dev/stow/) · [distros](https://ubuntu-server.dotfiles.timmo.dev/distros/)
+- [`dot`](https://ubuntu-server.dotfiles.timmo.dev/dot/) · [commands](https://ubuntu-server.dotfiles.timmo.dev/dot/commands/) · [agent tools](https://ubuntu-server.dotfiles.timmo.dev/dot/agents/)
+- [Server](https://ubuntu-server.dotfiles.timmo.dev/server/) · [Herdr](https://ubuntu-server.dotfiles.timmo.dev/server/herdr/) · [changes from the desktop](https://ubuntu-server.dotfiles.timmo.dev/server/changes/)
+- [Agents](https://ubuntu-server.dotfiles.timmo.dev/agents/) · [skills](https://ubuntu-server.dotfiles.timmo.dev/agents/skills/) · [Pi](https://ubuntu-server.dotfiles.timmo.dev/agents/pi/) · [OpenCode](https://ubuntu-server.dotfiles.timmo.dev/agents/opencode/)
+- [Development](https://ubuntu-server.dotfiles.timmo.dev/development/) · [Home Assistant](https://ubuntu-server.dotfiles.timmo.dev/development/home-assistant/)
 
 Detail lives in code and `--help`. The site stays a short what-and-why reference.
 

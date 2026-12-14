@@ -1,6 +1,6 @@
 ---
 title: dot install
-description: "Ensure prerequisites, then backup/adopt dotfiles"
+description: "Ensure prerequisites, backup/adopt dotfiles and install the pinned OpenCode release"
 sidebar:
   label: install
 search:
@@ -10,7 +10,7 @@ search:
 
 <!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->
 
-Ensure prerequisites, then backup/adopt dotfiles
+Ensure prerequisites, backup/adopt dotfiles and install the pinned OpenCode release
 
 ```text
 dot install [flags]

@@ -87,8 +87,8 @@ Ranks tracked repositories from private dot-git.yml by fuzzy match on name, alia
 **Examples**
 
 ```bash
-dot repo search pacman
-dot repo search omarchy clock
+dot repo search dotfiles
+dot repo search home assistant
 dot repo search notse --limit 3 --json
 dot repo search ha --all
 ```

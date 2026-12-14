@@ -1,11 +1,18 @@
 ---
-title: Getting Started
-description: Bootstrap the Ubuntu server and keep it in sync.
+title: Getting started
+description: Set up the Ubuntu server, check its health and choose which updates to apply.
+search:
+  keywords:
+    - bootstrap
+    - mise install
+    - dot init
+    - dot doctor
+    - dot up
 ---
 
-How I stand up the [Ubuntu Server](https://ubuntu.com/server) machine. Personal setup; not a turnkey install for other people. See the [open items](/server/overview/#still-open) for what is still to do.
+How I set up the [Ubuntu Server](https://ubuntu.com/server) machine. This is a personal setup, for reference only. See [what's still open](/server/#still-open).
 
-## Bootstrap
+## Set up a fresh server
 
 ```bash
 # Public source of truth; stow packages live under this checkout
@@ -27,7 +34,7 @@ mise run dot:build
 ~/.config/dotfiles/scripts/.local/bin/dot init
 ```
 
-## Ongoing
+## Check and update the server
 
 ```bash
 # Health checks for the local setup
@@ -38,3 +45,8 @@ dot up
 ```
 
 Command detail is in `dot --help` and the [command reference](/dot/commands/).
+
+<MovedSections sections={{
+  bootstrap: "/getting-started#set-up-a-fresh-server",
+  ongoing: "/getting-started#check-and-update-the-server",
+}} />

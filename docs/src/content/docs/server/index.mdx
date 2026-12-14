@@ -1,9 +1,24 @@
 ---
-title: Overview
-description: What the Ubuntu server build keeps, what it drops, and what is still open.
+title: Server
+description: Connect to the Ubuntu server, check what it runs without a desktop and follow the remaining work.
+search:
+  keywords:
+    - Ubuntu
+    - headless
+    - SSH
+    - Herdr
+    - apt
+    - systemd
+    - distro/ubuntu-server
 ---
 
 The `distro/ubuntu-server` branch is a cut-down copy of the [Omarchy desktop](https://dotfiles.timmo.dev/) dotfiles for a headless [Ubuntu Server](https://ubuntu.com/server) machine. It keeps the terminal and service tooling, drops everything that needs a graphical session, and hosts a [Herdr](/server/herdr/) session that other machines attach to.
+
+## Connect to the server
+
+<PageCards paths={["/server/herdr", "/server/herdr/remote", "/server/herdr/configuration"]} />
+
+## Compare the server with the desktop
 
 | Kept | Why |
 | --- | --- |
@@ -19,9 +34,15 @@ The `distro/ubuntu-server` branch is a cut-down copy of the [Omarchy desktop](ht
 | Cursor and browser helpers | No desktop apps or browser |
 | pacman and AUR packages | Ubuntu uses apt; the package list is rewritten with apt names |
 
-## Still open
+<PageCards paths={["/server/changes", "/stow"]} />
 
-`dot` has its desktop code removed: packages install with apt, `dot up` runs apt and release packages, every part of it also runs headless as `dot up <stage>` for Upkeep, and failures go to the journal. [Changes from the desktop](/server/changes/) lists every file this branch removes or changes.
+## Keep the server up to date
+
+The server's `dot` build leaves out the desktop code. `dot up` updates apt and release packages. Upkeep can run each stage headlessly with `dot up <stage>`, and failures go to the journal.
+
+<PageCards paths={["/dot/commands/up", "/dot/commands/services", "/dot/commands/doctor"]} />
+
+## Still open
 
 Open server work is tracked in [GitHub issues](https://github.com/timmo001/dotfiles/issues).
 
