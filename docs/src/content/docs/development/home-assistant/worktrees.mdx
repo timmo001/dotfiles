@@ -1,0 +1,33 @@
+---
+title: Worktrees
+description: Run a frontend branch with its own Core instance, watch build and serve URL alongside the main checkout.
+search:
+  keywords:
+    - worktree
+    - dot ha dev
+    - frontend
+    - onboarding
+    - --fresh
+    - pitchfork.local.toml
+    - .ha-dev
+---
+
+Each linked worktree of the frontend can run its own servers next to the main checkout's, so a second session can browser test its own branch without waiting for the shared checkout. `dot ha` works out which checkout it runs in, and in a worktree `core`, `build` and `serve` are that worktree's own daemons:
+
+| Target | Daemon | URL |
+| --- | --- | --- |
+| `core` | `ha-frontend-<worktree>/dev` | `https://dev.<worktree>.ha-frontend.localhost` |
+| `build` | `ha-frontend-<worktree>/build` | Through the worktree's Core |
+| `serve` | `ha-frontend-<worktree>/serve` | `https://serve.<worktree>.ha-frontend.localhost` |
+
+`<worktree>` is the worktree's directory name in lowercase, with anything other than letters and digits turned into `-`. `build`, `dev` and `serve` are refused, as they would shadow the main checkout's hostnames.
+
+- `dot ha core dev` (or `dot ha dev`) starts a throwaway Core dev instance for the worktree. It runs Core from the Core checkout's virtual environment, serves the worktree's own watch build, and keeps its config in `<worktree>/.ha-dev/config`, copied from [`frontend.worktree.config`](/development/home-assistant/dot-config) the first time. Onboarding is done for it with the user `dev` and password `dev`. It always runs in the background, and `--latest` is refused.
+- `--fresh` throws the instance's config away and starts again. `--onboarding` leaves onboarding for you, for testing onboarding itself.
+- `dot ha f serve [target]` starts the worktree's own `serve`. `ha-core/prod` accepts any worktree's origin; any other Core must allow the worktree's serve URL in its [CORS allowed origins](/development/home-assistant/proxy).
+- `dot ha status` lists the main checkout's targets, then each worktree's. `dot ha stop` with no targets in a worktree only stops that worktree's daemons.
+- The gallery, demo and e2e suites stay on the main checkout, as their ports are fixed.
+
+Nothing is registered with pitchfork. The first `dot ha` command in a worktree writes `pitchfork.local.toml` there, with the namespace `ha-frontend-<worktree>`, the main checkout's [`frontend.toml` and `frontend-worktree.toml`](/development/home-assistant/pitchfork), and adds it and `.ha-dev/` to the repository's `info/exclude`. A new worktree gets `script/bootstrap` first when it has no `node_modules`. Removing the worktree removes its instance.
+
+Core keeps its HTTP settings in `.storage/http` rather than YAML, so `frontend-worktree-dev.sh` writes that file before every start, with the port pitchfork picked and trust for the proxy on `127.0.0.1`. Logins still go through the login page: `trusted_networks` can't tell this machine from anything else coming through the proxy.

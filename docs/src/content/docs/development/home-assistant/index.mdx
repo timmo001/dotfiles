@@ -1,0 +1,35 @@
+---
+title: Home Assistant
+description: Set up and run Home Assistant Core and the frontend with dot, pitchfork and Herdr.
+search:
+  keywords:
+    - dot homeassistant
+    - dot ha
+    - hass
+    - frontend
+    - pitchfork
+    - Herdr
+---
+
+I work on [Home Assistant Core](https://github.com/home-assistant/core) and the [frontend](https://github.com/home-assistant/frontend) most days. `dot homeassistant` (`dot ha`) sets up each repository, then runs its dev server as a [pitchfork](https://pitchfork.jdx.dev) daemon so it gets a stable HTTPS URL from pitchfork's proxy. Under [Herdr](/desktop/herdr/), each command opens its own tab in the `[HA] Core` or `[HA] Frontend` workspace.
+
+The short `hacdev`, `hafdev*` and `hadev*` functions in `.zshrc` just call `dot ha`. Repository paths, workspaces, daemon names, URLs and serve targets live in the private `~/.config/dot/homeassistant.yml`, and the pitchfork config lives in the private overlay too. See the [Pitchfork config](/development/home-assistant/pitchfork) and [dot config](/development/home-assistant/dot-config) with real URLs replaced.
+
+<PageCards paths={[
+  "/development/home-assistant/commands",
+  "/development/home-assistant/behaviour",
+  "/development/home-assistant/worktrees",
+  "/development/home-assistant/proxy",
+  "/development/home-assistant/pitchfork",
+  "/development/home-assistant/dot-config",
+]} />
+
+<MovedSections sections={{
+  "commands": "/development/home-assistant/commands",
+  "how-the-commands-behave": "/development/home-assistant/behaviour",
+  "worktrees": "/development/home-assistant/worktrees",
+  "core-behind-the-proxy": "/development/home-assistant/proxy",
+  "agents": "/development/home-assistant/behaviour#under-an-agent",
+  "pitchfork-config": "/development/home-assistant/pitchfork",
+  "dot-config": "/development/home-assistant/dot-config",
+}} />
