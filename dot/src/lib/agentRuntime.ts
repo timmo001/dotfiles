@@ -789,7 +789,13 @@ const reloadOpenCode = Effect.gen(function* () {
     return "skipped" as const;
   }
 
-  const exitCode = yield* executor.exitCode(OPENCODE, ["reload"]);
+  // The service rebuilds every folder a session has used, and fails the reload
+  // on one that's since been deleted, such as a worktree removed after its run.
+  // The rest still reload and the deleted folder is dropped, so one more try
+  // settles it.
+  const exitCode = yield* executor
+    .exitCode(OPENCODE, ["reload"])
+    .pipe(Effect.repeat({ times: 1, while: (code) => code !== 0 }));
 
   if (exitCode !== 0) {
     yield* log.warn(`OpenCode reload failed (exit ${exitCode})`);
