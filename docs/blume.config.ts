@@ -9,7 +9,7 @@ const distro = distroById(currentDistro);
 export default defineConfig(
   docsConfig({
     title: 'Dotfiles',
-    description: 'An agent-driven Omarchy setup for development, desktop, and automation.',
+    description: 'A headless Ubuntu server build of my dotfiles, with a shared Herdr session.',
     site: distro.site,
     github: {
       owner: 'timmo001',
@@ -25,7 +25,7 @@ export default defineConfig(
         { href: '/getting-started', icon: 'rocket', label: 'Getting started' },
         { href: '/dot/commands', icon: 'terminal', label: 'Commands' },
         { href: '/dot/commands/up', icon: 'refresh-cw', label: 'dot up' },
-        { href: '/desktop/hyprland', icon: 'monitor', label: 'Hyprland' },
+        { href: '/server/herdr', icon: 'terminal', label: 'Herdr' },
         { href: '/agents/opencode', icon: 'bot', label: 'OpenCode' },
         { href: '/development/home-assistant', icon: 'house', label: 'Home Assistant' },
       ],
@@ -38,7 +38,7 @@ export default defineConfig(
       tabs: [
         { label: 'Guide', path: '/' },
         { label: 'dot', path: '/dot' },
-        { label: 'Desktop', path: '/desktop' },
+        { label: 'Server', path: '/server' },
         { label: 'Agents', path: '/agents' },
         { label: 'Development', path: '/development' },
       ],
@@ -59,14 +59,15 @@ export default defineConfig(
             items: ['/dot/commands', '/dot/agents', ...dotCommandGroups],
           },
           {
-            label: 'Desktop',
-            root: '/desktop',
+            label: 'Server',
+            root: '/server',
             items: [
-              '/desktop/hyprland',
-              '/desktop/uwsm',
-              '/desktop/omarchy-shell',
-              '/desktop/ghostty',
-              '/desktop/herdr',
+              {
+                label: 'Herdr',
+                root: '/server/herdr',
+                items: ['/server/herdr/remote', '/server/herdr/configuration'],
+              },
+              '/server/changes',
             ],
           },
           {
@@ -75,7 +76,6 @@ export default defineConfig(
             items: [
               '/agents/skills',
               '/agents/pi',
-              '/agents/cursor',
               {
                 label: 'OpenCode',
                 root: '/agents/opencode',
@@ -107,6 +107,7 @@ export default defineConfig(
     redirects: [
       // Each section's overview became its landing page
       { from: '/dot/overview', to: '/dot', status: 301 },
+      { from: '/server/overview', to: '/server', status: 301 },
       { from: '/agents/overview', to: '/agents', status: 301 },
       { from: '/agents/opencode/overview', to: '/agents/opencode', status: 301 },
       { from: '/opencode', to: '/agents/opencode', status: 301 },
@@ -120,17 +121,24 @@ export default defineConfig(
       { from: '/reference/commands', to: '/agents/opencode/commands', status: 301 },
       { from: '/reference/plugins', to: '/agents/opencode/plugins', status: 301 },
       { from: '/other-agents/pi', to: '/agents/pi', status: 301 },
-      { from: '/other-agents/cursor', to: '/agents/cursor', status: 301 },
+      { from: '/other-agents/cursor', to: '/distros', status: 301 },
       { from: '/other-agents/agents-llms', to: '/', status: 301 },
       { from: '/agents/agents-llms', to: '/', status: 301 },
       { from: '/pi', to: '/agents/pi', status: 301 },
-      { from: '/cursor', to: '/agents/cursor', status: 301 },
+      { from: '/cursor', to: '/distros', status: 301 },
+      { from: '/agents/cursor', to: '/distros', status: 301 },
       { from: '/agents-llms', to: '/', status: 301 },
-      { from: '/hyprland', to: '/desktop/hyprland', status: 301 },
-      { from: '/ghostty', to: '/desktop/ghostty', status: 301 },
-      { from: '/herdr', to: '/desktop/herdr', status: 301 },
-      { from: '/uwsm', to: '/desktop/uwsm', status: 301 },
-      { from: '/omarchy-shell', to: '/desktop/omarchy-shell', status: 301 },
+      { from: '/herdr', to: '/server/herdr', status: 301 },
+      { from: '/desktop/herdr', to: '/server/herdr', status: 301 },
+      // The Distros page links to the desktop build for desktop-only tools.
+      { from: '/hyprland', to: '/distros', status: 301 },
+      { from: '/ghostty', to: '/distros', status: 301 },
+      { from: '/uwsm', to: '/distros', status: 301 },
+      { from: '/omarchy-shell', to: '/distros', status: 301 },
+      { from: '/desktop/hyprland', to: '/distros', status: 301 },
+      { from: '/desktop/ghostty', to: '/distros', status: 301 },
+      { from: '/desktop/uwsm', to: '/distros', status: 301 },
+      { from: '/desktop/omarchy-shell', to: '/distros', status: 301 },
     ],
     seo: {
       og: {

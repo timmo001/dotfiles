@@ -1,6 +1,6 @@
 # Docs Agent Guide
 
-This directory is the Blume + Astro documentation site for the dotfiles repo, deployed to `dotfiles.timmo.dev`. Keep changes small and aligned with existing patterns.
+This directory is the Blume + Astro documentation site for the Ubuntu server branch, deployed to `ubuntu-server.dotfiles.timmo.dev`. Keep changes small and aligned with existing patterns.
 
 ## Toolchain
 
@@ -15,7 +15,7 @@ This directory is the Blume + Astro documentation site for the dotfiles repo, de
 
 ## Layout
 
-- Content: `src/content/docs/` (Markdown/MDX with YAML frontmatter; file names map to routes). Each section has a header tab and a folder with an `index.mdx` landing page: `dot/`, `desktop/`, `agents/` (`agents/opencode/` for OpenCode, other harnesses directly under `agents/`) and `development/` (`development/home-assistant/` for Home Assistant). The Guide tab holds the home page and the top-level pages. Generated catalogues live under `dot/commands/`, `dot/agents.md` and `agents/opencode/{commands,plugins}.md`.
+- Content: `src/content/docs/` (Markdown/MDX with YAML frontmatter; file names map to routes). The Guide tab holds the home page and the top-level pages. Each other tab opens an `index.mdx`: `dot/`, `server/` (`server/herdr/` for remote sessions and configuration, `server/changes.md` for the distro diff), `agents/` (`agents/opencode/`, Pi and skills) and `development/` (`development/home-assistant/` for Home Assistant).
 - Tabs, sidebar order and redirects are set explicitly in `blume.config.ts` (`navigation.tabs`, `navigation.sidebar`, `redirects`); the `dot` command groups come from the generated `dot-commands.json`. The `dotfiles-docs` skill (`.agents/skills/dotfiles-docs/`) owns the section and page rules.
 - Site components for MDX live in `components/` and are registered in `components.ts`: `<PageCards paths={[...]} />` links pages as cards from their title and description (the home and landing pages), and `<MovedSections sections={{ ... }} />` forwards old `#anchor` links on a split page to the anchor's new page.
 - Branding: `src/assets/logo.svg` is the source logo; `public/favicon.svg`, `public/logo-light.svg` and `public/logo-dark.svg` are copies of it. Overview illustrations live in `public/illustrations/`.
@@ -53,7 +53,8 @@ On a distro branch, `src/content/docs/server/changes.md` is generated from git b
 
 ## Authoring
 
-- Use YAML frontmatter with `title` and `description`.
+- Use YAML frontmatter with a sentence-case `title`, a one-line `description` saying what the reader can do, and `search.keywords` as a block list.
+- Group `PageCards` under task headings on landing pages. Keep the home page in step with each section. Use `MovedSections` for old anchors when splitting a page and 301 redirects for moved routes.
 - File names are kebab-case and map to routes; internal links are root-relative.
 - Use Blume callouts (`:::note`, `:::tip`, `:::caution`) in MDX files and language tags on code fences.
 - Blume components such as `Card`, `CardGroup`, `Tabs`, `Tab`, and `FileTree` are globally available in MDX without imports.
