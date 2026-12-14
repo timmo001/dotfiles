@@ -1,6 +1,6 @@
 ---
 title: Stow packages
-description: Look up which package holds each app's settings and how to spot laptop-only overrides.
+description: Find each app's settings and see which packages and overrides apply only to Station.
 search:
   keywords:
     - zsh
@@ -10,10 +10,13 @@ search:
     - systemd
     - tmux
     - Yazi
-    - laptop overlays
+    - Station overlays
+    - Plasma
 ---
 
-Everything below is applied with `dot stow`. Dedicated pages cover [Herdr](/station/herdr/), [Agents](/agents/), [OpenCode](/agents/opencode/) and [Pi](/agents/pi/). The rest stay as one-line blurbs. Station skips the desktop-only packages (Hyprland, UWSM, Omarchy and its themes, Cursor and the Herdr app); they live on the [desktop build](https://dotfiles.timmo.dev/stow/).
+`dot stow` links app settings into place. Dedicated pages cover [Ghostty](/station/ghostty/), [Herdr](/station/herdr/), [Agents](/agents/), [OpenCode](/agents/opencode/) and [Pi](/agents/pi/). Station skips the desktop-only packages (Hyprland, UWSM, Omarchy and its themes, Cursor and the Herdr app); they live on the [desktop build](https://dotfiles.timmo.dev/stow/).
+
+## Find a package
 
 | Package | Why it exists |
 | --- | --- |
@@ -26,14 +29,17 @@ Everything below is applied with `dot stow`. Dedicated pages cover [Herdr](/stat
 | `mise/` | Global [mise](https://mise.jdx.dev) config for this machine class |
 | `neovim/` | [Neovim](https://neovim.io) editor config |
 | `pi/` | Pi companion config; see [Pi](/agents/pi/) |
-| `plannotator/` | Shared [Plannotator](https://github.com/backnotprop/plannotator) plan/review settings |
 | `ripgrep/` | Default ripgrep flags |
 | `scripts/` | `~/.local/bin` helpers used by the desktop and `dot` |
 | `starship/` | [Starship](https://starship.rs) prompt config |
-| `station/` | Root-owned lid, polkit and `game`/`desk`/`headless` command files that `dot up` installs; see [Station](/station/overview/) |
-| `plasma--station/` | Plasma desktop config for Station only |
 | `systemd/` | User units (timers and services) |
 | `tmux/` | Terminal multiplexer fallback config |
 | `yazi/` | [Yazi](https://yazi-rs.github.io) file manager plugins and config |
 
-Station-only overlays use the `--station` package suffix (`plasma--station`, `systemd--station`).
+## Identify Station's overrides
+
+Station-only overlays use the `--station` package suffix. `plasma--station/` holds Plasma desktop config and `systemd--station/` holds user units and service settings.
+
+`dot up` installs the root-owned lid and polkit settings and the `game`, `desk` and `headless` commands from `station/`. See [System setup and services](/station/system/) and [TV and screen modes](/station/screens/).
+
+Shared [Plannotator](https://github.com/backnotprop/plannotator) plan and review settings sit outside the public packages.

@@ -1,0 +1,44 @@
+---
+title: Station
+description: Switch the TV between sessions, run services with the lid shut and see what differs from the Omarchy desktop.
+search:
+  keywords:
+    - Dell XPS 15
+    - CachyOS
+    - Steam
+    - Plasma
+    - server
+    - headless
+    - dot screen
+---
+
+Station is a Dell XPS 15 running [CachyOS](https://cachyos.org). It is the always-on server for the house and the games console on the TV. The `distro/arch-station` branch is the [Omarchy desktop](https://dotfiles.timmo.dev/) dotfiles with Station's changes on top, minus everything that needs the Omarchy session.
+
+:::caution[Personal setup]
+This build is tuned for one machine and a private overlay that is not public. Borrow the pieces you want rather than installing it wholesale.
+:::
+
+## Run the server and the TV
+
+<PageCards paths={["/station/screens", "/station/system"]} />
+
+## Connect to a terminal
+
+<PageCards paths={["/station/herdr", "/station/herdr/mods", "/station/ghostty"]} />
+
+## Compare Station with the desktop
+
+| Dropped | Why |
+| --- | --- |
+| Hyprland, UWSM, Omarchy Shell and themes | Station uses Plasma and gamescope instead |
+| Hokum, Cursor and Nix | Station skips these desktop tools |
+| The Herdr app and Omarchy pacman hooks | They only apply to the desktop |
+
+<PageCards paths={["/station/changes"]} />
+
+<MovedSections sections={{
+  "boot-and-screens": "/station/screens",
+  "system-setup": "/station/system",
+  services: "/station/system#keep-services-running",
+  dropped: "/station#compare-station-with-the-desktop",
+}} />

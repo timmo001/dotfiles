@@ -1,0 +1,44 @@
+---
+title: Worktree daemon and template
+description: Configure an isolated Core instance to use a frontend worktree's build and HTTP settings.
+search:
+  keywords:
+    - frontend-worktree.toml
+    - pitchfork.local.toml
+    - HA_DEV_FRONTEND
+    - HTTP_STORAGE_SCHEMA
+    - configuration.yaml
+---
+
+## Run Core from a linked checkout
+
+`home-assistant/frontend-worktree.toml`, only used in worktrees' `pitchfork.local.toml`:
+
+```toml
+[daemons.dev]
+run = 'exec "$HOME/.config/pitchfork/home-assistant/frontend-worktree-dev.sh"'
+depends = ["build"]
+port = { expect = [8140], bump = 10 }
+ready_cmd = { run = 'curl -fsS -o /dev/null "http://127.0.0.1:$PORT/manifest.json"', timeout = "5m" }
+retry = true
+stop_signal = { signal = "SIGTERM", timeout = "60s" }
+```
+
+`home-assistant/frontend-worktree-dev.sh` writes `.ha-dev/config/.storage/http` with Core's own `HTTP_STORAGE_SCHEMA` (the port, `use_x_forwarded_for` and trusted proxies `127.0.0.1/32` and `::1/128`), then runs `hass -c .ha-dev/config` with `HA_DEV_FRONTEND` set to the worktree.
+
+## Set the initial configuration
+
+The instance template, `~/.config/dot/homeassistant/dev-config/configuration.yaml`:
+
+```yaml
+default_config:
+
+homeassistant:
+  name: Dev (worktree)
+
+frontend:
+  development_repo: !env_var HA_DEV_FRONTEND
+
+demo:
+kitchen_sink:
+```

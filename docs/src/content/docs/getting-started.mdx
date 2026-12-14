@@ -12,11 +12,11 @@ search:
 
 How I stand up Station, which runs [CachyOS](https://cachyos.org) with no Omarchy session. Personal setup; not a turnkey install for other people.
 
-## Bootstrap
+## Set up Station
 
 ```bash
 # Public source of truth; stow packages live under this checkout
-git clone git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
+git clone --branch distro/arch-station git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
 
 # Private overlay clone during init needs an authenticated gh
 gh auth status || gh auth login
@@ -34,7 +34,7 @@ mise run dot:build
 ~/.config/dotfiles/scripts/.local/bin/dot init
 ```
 
-## Ongoing
+## Check Station and apply updates
 
 ```bash
 # Health checks for the local setup
@@ -44,4 +44,6 @@ dot doctor
 dot up
 ```
 
-Command detail is in `dot --help` and the [command reference](/dot/commands/). `dot up` also applies Station's system settings; see the [overview](/station/overview/).
+Command detail is in `dot --help` and the [command reference](/dot/commands/). `dot up` also applies [Station's system settings](/station/system/).
+
+<MovedSections sections={{ bootstrap: "/getting-started#set-up-station", ongoing: "/getting-started#check-station-and-apply-updates" }} />
