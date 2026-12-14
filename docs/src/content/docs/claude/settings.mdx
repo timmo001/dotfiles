@@ -1,0 +1,23 @@
+---
+title: Settings and instructions
+description: Find the files dot cloud setup links or writes and see which instructions take priority.
+search:
+  keywords:
+    - ~/.claude
+    - settings.json
+    - CLAUDE.md
+    - AGENTS.md
+    - PolicyKit
+    - private checkout
+---
+
+The [setup script](/getting-started/) runs [`dot cloud setup`](/dot/commands/cloud/#dot-cloud-setup) to prepare Claude Code's user config.
+
+## Find the source of each file
+
+| Piece | Source | Why |
+| --- | --- | --- |
+| `~/.claude/settings.json` | Link to `cloud/claude/settings.json` | A few permission rules and the [session start hook](/claude/session-start/), without the desktop hooks that need stowed OpenCode config and [Plannotator](https://github.com/backnotprop/plannotator) |
+| `~/.claude/CLAUDE.md` | `cloud/claude/CLAUDE.md`, then the private global `AGENTS.md` when available | Notes on what the VM has and lacks, ahead of my usual instructions. The notes win where the two disagree |
+| `~/.claude/skills/` | Links into `~/.agents/skills/` | The shared [skills](/agents/skills/), minus `pkexec-root`, which needs PolicyKit |
+| `~/.config/dotfiles-private` | Clone, or link to the attached checkout | [Private config](/configuration/) `dot` reads, such as the tracked repositories |

@@ -9,7 +9,7 @@ const distro = distroById(currentDistro);
 export default defineConfig(
   docsConfig({
     title: 'Dotfiles',
-    description: 'A headless Ubuntu server build of my dotfiles, with a shared Herdr session.',
+    description: 'My dotfiles for cloud agent environments, starting with Claude Code cloud sessions.',
     site: distro.site,
     github: {
       owner: 'timmo001',
@@ -24,10 +24,10 @@ export default defineConfig(
       popular: [
         { href: '/getting-started', icon: 'rocket', label: 'Getting started' },
         { href: '/dot/commands', icon: 'terminal', label: 'Commands' },
-        { href: '/dot/commands/up', icon: 'refresh-cw', label: 'dot up' },
-        { href: '/server/herdr', icon: 'terminal', label: 'Herdr' },
-        { href: '/agents/opencode', icon: 'bot', label: 'OpenCode' },
-        { href: '/development/home-assistant', icon: 'house', label: 'Home Assistant' },
+        { href: '/dot/commands/cloud', icon: 'cloud', label: 'dot cloud' },
+        { href: '/claude', icon: 'bot', label: 'Claude Code' },
+        { href: '/claude/session-start', icon: 'refresh-cw', label: 'Session start hook' },
+        { href: '/agents/skills', icon: 'book-open', label: 'Skills' },
       ],
     },
     navigation: {
@@ -38,9 +38,8 @@ export default defineConfig(
       tabs: [
         { label: 'Guide', path: '/' },
         { label: 'dot', path: '/dot' },
-        { label: 'Server', path: '/server' },
+        { label: 'Claude Code', path: '/claude' },
         { label: 'Agents', path: '/agents' },
-        { label: 'Development', path: '/development' },
       ],
       sidebar: {
         // Flat groups: Blume's folding `group` display puts each group's
@@ -52,6 +51,7 @@ export default defineConfig(
           '/configuration',
           '/stow',
           '/distros',
+          '/changes',
           {
             label: 'dot',
             root: '/dot',
@@ -59,45 +59,19 @@ export default defineConfig(
             items: ['/dot/commands', '/dot/agents', ...dotCommandGroups],
           },
           {
-            label: 'Server',
-            root: '/server',
-            items: [
-              {
-                label: 'Herdr',
-                root: '/server/herdr',
-                items: ['/server/herdr/remote', '/server/herdr/configuration'],
-              },
-              '/server/changes',
-            ],
+            label: 'Claude Code',
+            root: '/claude',
+            items: ['/claude/settings', '/claude/session-start'],
           },
           {
             label: 'Agents',
             root: '/agents',
             items: [
               '/agents/skills',
-              '/agents/pi',
               {
                 label: 'OpenCode',
                 root: '/agents/opencode',
                 items: ['/agents/opencode/commands', '/agents/opencode/plugins'],
-              },
-            ],
-          },
-          {
-            label: 'Development',
-            root: '/development',
-            items: [
-              {
-                label: 'Home Assistant',
-                root: '/development/home-assistant',
-                items: [
-                  '/development/home-assistant/commands',
-                  '/development/home-assistant/behaviour',
-                  '/development/home-assistant/worktrees',
-                  '/development/home-assistant/proxy',
-                  '/development/home-assistant/pitchfork',
-                  '/development/home-assistant/dot-config',
-                ],
               },
             ],
           },
@@ -107,7 +81,7 @@ export default defineConfig(
     redirects: [
       // Each section's overview became its landing page
       { from: '/dot/overview', to: '/dot', status: 301 },
-      { from: '/server/overview', to: '/server', status: 301 },
+      { from: '/claude/overview', to: '/claude', status: 301 },
       { from: '/agents/overview', to: '/agents', status: 301 },
       { from: '/agents/opencode/overview', to: '/agents/opencode', status: 301 },
       { from: '/opencode', to: '/agents/opencode', status: 301 },
@@ -120,17 +94,17 @@ export default defineConfig(
       { from: '/reference/agents', to: '/agents/opencode', status: 301 },
       { from: '/reference/commands', to: '/agents/opencode/commands', status: 301 },
       { from: '/reference/plugins', to: '/agents/opencode/plugins', status: 301 },
-      { from: '/other-agents/pi', to: '/agents/pi', status: 301 },
+      { from: '/other-agents/pi', to: '/agents', status: 301 },
       { from: '/other-agents/cursor', to: '/distros', status: 301 },
       { from: '/other-agents/agents-llms', to: '/', status: 301 },
       { from: '/agents/agents-llms', to: '/', status: 301 },
-      { from: '/pi', to: '/agents/pi', status: 301 },
+      { from: '/pi', to: '/agents', status: 301 },
       { from: '/cursor', to: '/distros', status: 301 },
       { from: '/agents/cursor', to: '/distros', status: 301 },
+      { from: '/server', to: '/', status: 301 },
+      { from: '/server/changes', to: '/changes', status: 301 },
       { from: '/agents-llms', to: '/', status: 301 },
-      { from: '/herdr', to: '/server/herdr', status: 301 },
-      { from: '/desktop/herdr', to: '/server/herdr', status: 301 },
-      // The Distros page links to the desktop build for desktop-only tools.
+      // Desktop pages only exist on the desktop build; the Distros page links there.
       { from: '/hyprland', to: '/distros', status: 301 },
       { from: '/ghostty', to: '/distros', status: 301 },
       { from: '/uwsm', to: '/distros', status: 301 },
@@ -139,6 +113,8 @@ export default defineConfig(
       { from: '/desktop/ghostty', to: '/distros', status: 301 },
       { from: '/desktop/uwsm', to: '/distros', status: 301 },
       { from: '/desktop/omarchy-shell', to: '/distros', status: 301 },
+      { from: '/herdr', to: '/', status: 301 },
+      { from: '/desktop/herdr', to: '/', status: 301 },
     ],
     seo: {
       og: {

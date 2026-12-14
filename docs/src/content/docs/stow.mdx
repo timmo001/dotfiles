@@ -1,13 +1,23 @@
 ---
-title: Stow Packages
-description: The few packages the cloud build keeps, and why it drops the rest.
+title: Stow packages
+description: See which packages the cloud build keeps for the build, tests and docs, and why it drops the rest.
+search:
+  keywords:
+    - cloud VM
+    - OpenCode
+    - dotfiles-skills
+    - mise
+    - scripts
+    - skill-maintenance
 ---
 
-A cloud session VM never runs `dot stow`, so this build drops the shell, editor, terminal and service packages the [server build](https://ubuntu-server.dotfiles.timmo.dev/stow/) stows. What's left is only what the build, tests and docs still read. See [Claude Code](/claude/overview/) for what a session gets instead.
+A cloud session VM never runs `dot stow`, so this build drops the shell, editor, terminal and service packages the [server build](https://ubuntu-server.dotfiles.timmo.dev/stow/) stows. See [Claude Code](/claude/) for what a session gets instead.
+
+## Find the packages the build still uses
 
 | Package | Why it stays |
 | --- | --- |
-| `agents/` | Shared OpenCode assets, which the docs generators and tests read; see [OpenCode](/agents/opencode/overview/) |
-| `dotfiles-skills/` | Global skills tied to these paths or private overlays, validated by lint; see [Skills](/agents/skills/) |
+| `agents/` | Shared OpenCode assets, which the docs generators and tests read. See [OpenCode](/agents/opencode/) |
+| `dotfiles-skills/` | Global skills tied to these paths or private overlays, validated by lint. See [Skills](/agents/skills/) |
 | `mise/` | Global [mise](https://mise.jdx.dev) config, read by the dependency tooling and its tests |
 | `scripts/` | Untracked: where `dot` and `skill-maintenance` are built |

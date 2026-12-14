@@ -1,0 +1,25 @@
+---
+title: Session start hook
+description: See how Claude Code refreshes a cached environment and loads instructions that were missing at startup.
+search:
+  keywords:
+    - SessionStart
+    - dot cloud session-start
+    - snapshot
+    - private overlay
+    - additional context
+    - compaction
+---
+
+The [setup script](/getting-started/) runs before a session has GitHub access, so it can't clone the private overlay. It can use an attached checkout, but the snapshot it leaves can be days old. The [settings](/claude/settings/) run [`dot cloud session-start`](/dot/commands/cloud/#dot-cloud-session-start) as a [SessionStart hook](https://code.claude.com/docs/en/hooks#sessionstart) once the session has access.
+
+## Refresh the checkout and instructions
+
+| Step | Why |
+| --- | --- |
+| Reset `~/.config/dotfiles` to the latest `distro/cloud` | Picks up branch changes without rebuilding the environment. `dot` rebuilds in the background when commits arrive |
+| Link the attached private checkout or clone the private overlay | Makes the global instructions and tracked repositories available |
+| Rewrite `CLAUDE.md` | So reloads such as compaction see the global instructions |
+| Pass the global instructions as additional context | Claude Code reads `CLAUDE.md` before hooks run, so a session that started without them gets them this way |
+
+The hook prints nothing else and never fails, so a problem can't stop a session starting. Outside a cloud session it does nothing.

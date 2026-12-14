@@ -4,17 +4,17 @@ The [dotfiles](https://github.com/timmo001/dotfiles) documentation site, built w
 
 ## Site
 
-The site is available at <https://ubuntu-server.dotfiles.timmo.dev>. The desktop build publishes its own copy at <https://dotfiles.timmo.dev>.
+The Cloud site is at <https://cloud.dotfiles.timmo.dev>. The [Ubuntu server](https://ubuntu-server.dotfiles.timmo.dev) and [desktop](https://dotfiles.timmo.dev) builds publish their own copies.
 
-## Site structure
+## Project Structure
 
-The Guide tab opens the home page. The dot, Server, Agents and Development tabs each open a section's `index.mdx` in `src/content/docs/`. The Server tab covers remote Herdr sessions, their configuration and the changes from the desktop. `blume.config.ts` sets the tabs, sidebar and redirects.
+Content lives in `src/content/docs/`. The Guide tab holds the home page and the other top-level pages. The dot, Claude Code and Agents tabs open `dot/index.mdx`, `claude/index.mdx` and `agents/index.mdx`. OpenCode sits under Agents. `blume.config.ts` sets the tabs, sidebar and redirects.
 
-Regenerate these pages from their sources rather than editing them by hand:
+Regenerate these files rather than editing them by hand:
 
-- `bun run gen:cli` reads `dot/src/cli/spec.ts` to write `src/content/docs/dot/commands/` (one page per top-level command and an index) and `dot-commands.json` (the sidebar groups). It also writes `src/content/docs/dot/agents.md` from `AgentTools.ts`.
-- `bun run gen:opencode` writes `src/content/docs/agents/opencode/{commands,plugins}.md` from the server's OpenCode assets. Skills are catalogued in [timmo001/skills `SKILLS.md`](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue).
-- `bun run gen:distro-diff` compares the server with the desktop in Git and writes `src/content/docs/server/changes.md`.
+- `bun run gen:cli` writes `src/content/docs/dot/commands/` (one page per top-level command and an index), `dot-commands.json` (sidebar groups) and `src/content/docs/dot/agents.md` (agent tools).
+- `bun run gen:opencode` writes `src/content/docs/agents/opencode/{commands,plugins}.md` from the OpenCode assets. Skills are catalogued in [timmo001/skills `SKILLS.md`](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue).
+- `bun run gen:distro-diff` writes `src/content/docs/changes.md` from the difference between Cloud and its last shared commit with the desktop. The Distro diff workflow refreshes it on push.
 
 ## Commands
 
@@ -26,8 +26,7 @@ All commands run from this `docs/` directory:
 - `bun run check`
 - `bun run validate`
 - `bun run preview`
-- `bun run gen` (regenerate the dot and OpenCode references)
-- `bun run gen:distro-diff` (refresh the server changes page)
+- `bun run gen` (regenerate the generated reference pages)
 - `bun run og` (regenerate the legacy shared Open Graph image)
 
 ## Deployment

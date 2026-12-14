@@ -1,33 +1,25 @@
 ---
 title: Agents
-description: See how OpenCode and Pi share skills and guidance on the server.
+description: See how Claude Code uses the shared skills and where to find the OpenCode config for my machines.
 search:
   keywords:
-    - opencode
-    - pi
-    - skills
-    - agents.md
-    - mcp
+    - Claude Code
+    - OpenCode
+    - shared skills
+    - cloud session
     - harness
 ---
 
-Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https://opencode.ai) is the primary harness; Pi is a thinner companion. Shared skills live in a separate repo. `dot` keeps a checkout detached at the latest `main` and links it into `~/.agents/skills/`.
+Cloud sessions run [Claude Code](/claude/). I use [OpenCode](https://opencode.ai) on my machines and still publish its config from this repo.
 
-## Choose a coding agent
+## Use the shared skills in Claude Code
 
-<PageCards paths={["/agents/opencode", "/agents/pi"]} />
+Shared skills live in a separate repo. `dot` keeps a checkout at `~/.local/share/dot/skills`, detached at the latest `main`, and links it into `~/.agents/skills/` and `~/.claude/skills/`.
 
-## Keep skills and instructions in sync
+<PageCards paths={["/agents/skills", "/claude/settings", "/claude/session-start"]} />
 
-<PageCards paths={["/agents/skills", "/dot/agents"]} />
+## Browse the OpenCode config
 
-| Mechanism | Role |
-| --- | --- |
-| [`dot agent sync`](/dot/commands/agent) | Mirror global AGENTS into other harness instruction files |
-| [`dot mcp sync`](/dot/commands/mcp) | Regenerate MCP configs from the private overlay; OpenCode repos opt in per checkout |
-| [`dot skills`](/dot/commands/skills) | Check and apply updates from the skills repo |
-| `~/.agents/skills/` | Shared skills linked from the latest skills repo `main` |
+A cloud session doesn't run OpenCode. Its commands and plugins are here for reference.
 
-OpenCode owns the full agent, command, and plugin stack. Pi reuses skills and AGENTS, not that stack. The [agent tools](/dot/agents) page covers how agents reach `dot` itself.
-
-<MovedSections sections={{ "shared-wiring": "/agents#keep-skills-and-instructions-in-sync" }} />
+<PageCards paths={["/agents/opencode", "/agents/opencode/commands", "/agents/opencode/plugins"]} />

@@ -1,52 +1,48 @@
 ---
 title: The dot command
-description: Set up, update and check the server, manage repositories and run agents from one CLI.
+description: Pick the commands that work in a cloud session and look up flags and examples for the full CLI.
 search:
   keywords:
-    - cli
-    - dot command
-    - bun
-    - effect
-    - setup
-    - health checks
+    - CLI
+    - Bun
+    - Effect
+    - dot cloud
+    - tracked repositories
+    - GraphQL
     - help
 ---
 
-`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It handles setup, sync, stow, health checks, server helpers and the git tooling used day to day. Related commands share a first word, such as `dot git commit` and `dot agent lint`. `dot --help` or `dot help <command>` prints the same detail as these pages.
+`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4). The [setup script](/getting-started/) builds it from this branch and links it to `~/.local/bin/dot`. It carries the server's commands, but most of them set up or maintain a real machine, so only a few are useful in a session.
 
-:::note[On the server]
-This branch leaves out the desktop commands. See the [server overview](/server/) for what changed.
-:::
+## Set up a session
 
-<PageCards paths={["/dot/commands", "/dot/agents"]} />
+The setup script runs `dot cloud setup` to link the Claude Code settings, write the instructions and link the skills. Claude Code runs `dot cloud session-start` when the session starts.
 
-## Set up and update the server
-
-`dot up` checks the dotfiles, mise tools, gh extensions, apt and release packages, then runs the updates you choose.
-
-<PageCards paths={["/dot/commands/init", "/dot/commands/up", "/dot/commands/stow", "/dot/commands/doctor", "/dot/commands/setup"]} />
+<PageCards paths={["/dot/commands/cloud", "/claude/session-start"]} />
 
 ## Work across repositories
 
-Managed-repo lists, browser choices, and notification rules live in the private `dot-git.yml` overlay. Branch and stack context for agents come from the separate [context](https://context.timmo.dev) tool.
+`dot repo` lists or fuzzy-searches the tracked repositories. `dot git diff` shows which repositories on disk have local changes and which are ahead or behind.
 
-<PageCards paths={["/dot/commands/git", "/dot/commands/repo", "/dot/commands/pr", "/dot/commands/homeassistant"]} />
+The session's GitHub proxy blocks GraphQL, so commands that use it through `gh`, including parts of `dot pr`, fail. `dot pr list` uses REST for attached repositories.
 
-## Run the server
+<PageCards paths={["/dot/commands/repo", "/dot/commands/git", "/dot/commands/pr"]} />
 
-<PageCards paths={["/dot/commands/herdr", "/dot/commands/tunnel", "/dot/commands/fans", "/dot/commands/firewall", "/dot/commands/reload"]} />
+## Run agent tasks
 
-## Wire up agents
+Use `dot skills` from a skills checkout to validate, import and update skills. `dot agent detect` checks whether the current process runs under an AI agent, and `dot agent lint` runs the repository's configured lint commands on changed files. `dot run` runs a command with a deadline and cleans up its process group.
 
-<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/session"]} />
+<PageCards paths={["/dot/commands/skills", "/dot/commands/agent", "/dot/commands/run"]} />
 
-## Watch the machine
+## Look up the full CLI
 
-<PageCards paths={["/dot/commands/updates", "/dot/commands/services", "/dot/commands/snapshot", "/dot/commands/backup"]} />
+`dot init`, `update`, `stow`, `doctor`, `services`, `herdr` and the other setup, service and desktop helpers expect a machine with stowed config and user services. Leave them for the [server](https://ubuntu-server.dotfiles.timmo.dev/dot/) and [desktop](https://dotfiles.timmo.dev/dot/) builds.
+
+For all flags and subcommands, see the reference generated from `dot/src/cli/spec.ts`, run `dot --help` or use `dot help <command>`.
+
+<PageCards paths={["/dot/commands", "/dot/agents"]} />
 
 <MovedSections sections={{
-  "setup-and-maintenance": "/dot#set-up-and-update-the-server",
-  "git-and-repos": "/dot#work-across-repositories",
-  server: "/dot#run-the-server",
-  "agents-and-tooling": "/dot#wire-up-agents",
+  "in-a-session": "/dot#set-up-a-session",
+  "machine-commands": "/dot#look-up-the-full-cli",
 }} />

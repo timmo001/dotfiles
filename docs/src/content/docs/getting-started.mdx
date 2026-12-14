@@ -1,9 +1,18 @@
 ---
-title: Getting Started
-description: Create a Claude Code cloud environment that runs this build, and check it works.
+title: Getting started
+description: Create a Claude Code cloud environment that runs this build and check it works.
+search:
+  keywords:
+    - setup script
+    - claude.ai
+    - trusted network access
+    - snapshots
+    - cache
+    - cloud-setup.log
+    - cloud-rebuild.log
 ---
 
-How I set up a [cloud environment](https://code.claude.com/docs/en/cloud-environments) for Claude Code sessions. Personal setup; not a turnkey install for other people.
+How I set up a [cloud environment](https://code.claude.com/docs/en/cloud-environments) for Claude Code sessions. This is my personal setup, for reference. I wouldn't install it wholesale in another environment.
 
 ## Create the environment
 
@@ -16,13 +25,13 @@ How I set up a [cloud environment](https://code.claude.com/docs/en/cloud-environ
    curl -fsSL https://raw.githubusercontent.com/timmo001/dotfiles/distro/cloud/cloud/setup.sh | bash
    ```
 
-4. Give the session access to the private overlay, either by attaching `timmo001/dotfiles-private` to sessions or with the Claude GitHub App installed on it. Without it, sessions get the cloud notes but not my global agent instructions or tracked repositories.
+4. Give the session access to the [private overlay](/configuration/), either by attaching `timmo001/dotfiles-private` to sessions or with the Claude GitHub App installed on it. Without it, sessions get the cloud notes but not my global agent instructions or tracked repositories.
 
 Keep it a personal environment rather than an organisation-shared one: it writes my own instructions into the VM.
 
-## Caching
+## Reuse the snapshot
 
-The setup script runs in the first session, takes about a minute, and the environment snapshots the result. It runs again only when the script or allowed hosts change, or after the cache expires in about a week. The [session start hook](/claude/overview/#session-start) keeps a snapshot current between rebuilds, so branch changes reach the next session without editing the script.
+The setup script runs in the first session, takes about a minute, and the environment snapshots the result. It runs again only when the script or allowed hosts change, or after the cache expires in about a week. The [session start hook](/claude/session-start/) keeps a snapshot current between rebuilds, so branch changes reach the next session without editing the script.
 
 ## Check it works
 
@@ -33,3 +42,5 @@ The setup script runs in the first session, takes about a minute, and the enviro
 | `dot repo list` | The tracked repositories from the private overlay |
 | `~/.local/state/dot/cloud-setup.log` | The setup script's output |
 | `~/.local/state/dot/cloud-rebuild.log` | The last background rebuild after the hook pulled new commits |
+
+<MovedSections sections={{ "caching": "/getting-started#reuse-the-snapshot" }} />

@@ -25,15 +25,12 @@ The script clones this branch, installs mise and the pinned toolchain, builds `d
 
 ## Docs map
 
-- [Overview](https://cloud.dotfiles.timmo.dev/)
-- [Getting started](https://cloud.dotfiles.timmo.dev/getting-started/)
-- [Claude Code](https://cloud.dotfiles.timmo.dev/claude/overview/)
-- [Configuration](https://cloud.dotfiles.timmo.dev/configuration/)
-- [Distros](https://cloud.dotfiles.timmo.dev/distros/)
-- [`dot`](https://cloud.dotfiles.timmo.dev/dot/overview/) · [command reference](https://cloud.dotfiles.timmo.dev/dot/commands/)
-- [Agents](https://cloud.dotfiles.timmo.dev/agents/overview/) · [skills](https://cloud.dotfiles.timmo.dev/agents/skills/)
-- [OpenCode](https://cloud.dotfiles.timmo.dev/agents/opencode/overview/) · [agents](https://cloud.dotfiles.timmo.dev/agents/opencode/agents/) · [commands](https://cloud.dotfiles.timmo.dev/agents/opencode/commands/) · [plugins](https://cloud.dotfiles.timmo.dev/agents/opencode/plugins/)
-- [Stow packages](https://cloud.dotfiles.timmo.dev/stow/) · [changes from the desktop](https://cloud.dotfiles.timmo.dev/changes/)
+Each section has a tab on the site. Its landing page links the rest.
+
+- [Guide](https://cloud.dotfiles.timmo.dev/) · [getting started](https://cloud.dotfiles.timmo.dev/getting-started/) · [configuration](https://cloud.dotfiles.timmo.dev/configuration/) · [stow packages](https://cloud.dotfiles.timmo.dev/stow/) · [distros](https://cloud.dotfiles.timmo.dev/distros/) · [changes from the desktop](https://cloud.dotfiles.timmo.dev/changes/)
+- [`dot`](https://cloud.dotfiles.timmo.dev/dot/) · [commands](https://cloud.dotfiles.timmo.dev/dot/commands/) · [agent tools](https://cloud.dotfiles.timmo.dev/dot/agents/) · [`dot cloud`](https://cloud.dotfiles.timmo.dev/dot/commands/cloud/)
+- [Claude Code](https://cloud.dotfiles.timmo.dev/claude/) · [settings and instructions](https://cloud.dotfiles.timmo.dev/claude/settings/) · [session start hook](https://cloud.dotfiles.timmo.dev/claude/session-start/)
+- [Agents](https://cloud.dotfiles.timmo.dev/agents/) · [skills](https://cloud.dotfiles.timmo.dev/agents/skills/) · [OpenCode](https://cloud.dotfiles.timmo.dev/agents/opencode/)
 
 Detail lives in code and `--help`. The site stays a short what-and-why reference.
 
