@@ -1,13 +1,13 @@
 ---
 name: dotfiles-docs
-description: Author and maintain the Ubuntu server's Blume docs site (docs/, ubuntu-server.dotfiles.timmo.dev) in this repo. Use when editing or pruning docs pages, blume.config.ts navigation, README docs links or docs/AGENTS.md, or deciding whether a change needs a docs edit.
+description: Author and maintain the Cloud branch's Blume docs site (docs/, cloud.dotfiles.timmo.dev). Use when editing or pruning docs pages, blume.config.ts navigation, README docs links or docs/AGENTS.md, or deciding whether a change needs a docs edit.
 metadata:
   author: timmo001
 ---
 
 # Dotfiles docs
 
-Repo-local contract for `docs/` (Blume site at `ubuntu-server.dotfiles.timmo.dev`). Reinforces the Documentation section in repo-root `AGENTS.md`; does not replace `docs/AGENTS.md` toolchain notes.
+Repo-local contract for `docs/` on `distro/cloud`. See `docs/AGENTS.md` for the toolchain and deployment.
 
 Load this whenever the work touches hand-written documentation in this repository. Pair with `maintain-docs` when catching docs up to code; this skill owns the local density and privacy rules that flow must follow here.
 
@@ -25,7 +25,7 @@ Short personal reference: what each major part of **these** dotfiles is, and why
 
 ## Upstream vs local
 
-- Do **not** rewrite upstream product manuals (Herdr, Hyprland, Ghostty, Omarchy, OpenCode, Quickshell, etc.).
+- Do **not** rewrite upstream product manuals (Claude Code, OpenCode, mise, etc.).
 - Link to official docs for product behaviour; document only local customisations, package layout, and how this repo wires them.
 - Name external applications with an upstream link. Use plain Markdown links (`[Name](https://example.com)`); `markdown.externalLinks` opens them in a new tab, so do not write HTML anchors.
 
@@ -33,7 +33,6 @@ Short personal reference: what each major part of **these** dotfiles is, and why
 
 - Do **not** document private overlay apps, plugins, or config by name or personal detail.
 - Broad wording only (for example: "a private overlay can add or override plugins").
-- Exception: plain display output names (`HDMI-A-2`, `eDP-1`, `DP-1`) are fine.
 
 ## Generated catalogues
 
@@ -41,7 +40,7 @@ Short personal reference: what each major part of **these** dotfiles is, and why
   - `docs/src/content/docs/dot/commands/` (a page per top-level command and the `index.mdx` that groups them) and `docs/dot-commands.json` (their sidebar groups) ← `dot/src/cli/spec.ts`. A new top-level command needs a group in the map in `docs/scripts/generate-cli-reference.ts`, or the generator fails.
   - `docs/src/content/docs/dot/agents.md` ← `dot/src/commands/AgentTools.ts`
   - `docs/src/content/docs/agents/opencode/{commands,plugins}.md` ← OpenCode assets
-  - `docs/src/content/docs/server/changes.md` ← Git, via `mise run docs:gen:distro-diff`
+  - `docs/src/content/docs/changes.md` ← Git, via `mise run docs:gen:distro-diff`. Keep this at `/changes` on Cloud.
 - Shared skills are catalogued in [timmo001/skills](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue) (`SKILLS.md`). Document them on `/agents/skills` (link the catalogue, then list repo-local `.agents/skills/` only). Do not ship or regenerate `reference/skills`.
 - After that link, optionally list **repo-local** skills under `.agents/skills/` only (name + short role from each `SKILL.md` description). Do not catalogue the shared skills or `dotfiles-skills/` there.
 - After OpenCode or `dot` sources change: `mise run docs:gen` and commit the result.
@@ -52,12 +51,12 @@ Short personal reference: what each major part of **these** dotfiles is, and why
 
 The site follows [Groundwork's docs](https://groundwork.timmo.dev) layout. Keep `blume.config.ts`, the home page, each section's landing page and the README docs map aligned with it:
 
-- **A tab per section** in `navigation.tabs`: Guide (`/`: the home page, getting started, configuration, stow, distros), dot (`/dot`), Server (`/server`), Agents (`/agents`) and Development (`/development`). Under a tab the sidebar shows only that section's groups, so a section's name is never stacked over its groups' names.
+- **A tab per section** in `navigation.tabs`: Guide (`/`: the home page, getting started, configuration, stow, distros and changes), dot (`/dot`), Claude Code (`/claude`) and Agents (`/agents`). Under a tab the sidebar shows only that section's groups.
 - **Each section is a sidebar group with a `root`** (its `index.mdx` landing page) that matches the tab's path. Groups inside it are flat, never `display: "group"`: folding groups put a link inside a `<summary>`, which axe fails.
 - **The home page is the hub**: a heading per section linking its landing page, each with `<PageCards paths={[...]} />` for its main pages. A landing page opens with a short intro and cards for its pages, grouped under task headings rather than one long list.
 - **A page per topic.** Split a page that grows several distinct topics into a folder with an `index.mdx` (it keeps the old route), and add `<MovedSections sections={{ anchor: "/new/page" }} />` to the index so old `#anchor` links still land. A page that moves to a new route gets a `redirects` entry in `blume.config.ts`.
 - **Every page has a one-line `description`** saying what the reader gets from it (cards show it), and `search.keywords` as a block list of terms not already in its title.
-- Keep the Server tab to the headless build: remote sessions and configuration under `/server/herdr/*`, the generated comparison at `/server/changes`. OpenCode lives under `/agents/opencode/*` with Pi and skills beside it under `/agents/*`. Machine-readable docs URLs live on the home page.
+- Cloud sessions run Claude Code. Keep settings and the session start hook under `/claude`, shared skills at `/agents/skills` and the published OpenCode config under `/agents/opencode`. Distinguish commands that work in a session from inherited machine commands. Machine-readable docs URLs live on the home page.
 
 ## Voice and shape
 

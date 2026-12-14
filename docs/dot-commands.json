@@ -48,7 +48,8 @@
       "/dot/commands/firewall",
       "/dot/commands/fans",
       "/dot/commands/tunnel",
-      "/dot/commands/work-time"
+      "/dot/commands/work-time",
+      "/dot/commands/cloud"
     ]
   }
 ]

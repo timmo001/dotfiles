@@ -1,0 +1,28 @@
+---
+title: Claude Code
+description: See how a cloud session gets my settings, instructions and skills and picks up changes between snapshots.
+search:
+  keywords:
+    - cloud session
+    - dot cloud setup
+    - settings.json
+    - CLAUDE.md
+    - shared skills
+    - SessionStart
+---
+
+[Claude Code](https://code.claude.com/docs) reads user-level config from `~/.claude/` in a cloud session VM like anywhere else. The desktop config lives in the private overlay and expects my machines, so the cloud build keeps its own.
+
+## Set up the environment
+
+The setup script runs `dot cloud setup` to put the settings, instructions and skills in place before the environment takes its snapshot.
+
+<PageCards paths={["/getting-started", "/claude/settings"]} />
+
+## Refresh a session
+
+The session start hook picks up changes to the branch and adds the global instructions once GitHub access is available.
+
+<PageCards paths={["/claude/session-start", "/dot/commands/cloud"]} />
+
+<MovedSections sections={{ "session-start": "/claude/session-start" }} />

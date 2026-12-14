@@ -1,82 +1,62 @@
 ---
 title: Dotfiles
-description: Set up and maintain a headless Ubuntu server and connect to its shared Herdr session.
+description: Set up a Claude Code cloud environment and see which parts of my dotfiles a session uses.
 search:
   keywords:
     - overview
-    - Ubuntu Server
-    - remote Herdr
-    - SSH
-    - gnu stow
+    - Claude Code
+    - cloud environment
+    - session VM
+    - Ubuntu server
     - dot
     - llms.txt
-    - mcp
+    - MCP
 ---
 
-The headless [Ubuntu Server](https://ubuntu.com/server) build of my dotfiles keeps the terminal and service tools from my [Omarchy desktop](https://dotfiles.timmo.dev/) and hosts a [Herdr](/server/herdr/) session for remote clients. [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks the machine. Private machine details live in a separate overlay.
-
-:::note[Work in progress]
-This build is ahead of the real server. See [what's still open](/server/#still-open).
-:::
+My dotfiles for agent sessions that run in a short-lived cloud VM, starting with [Claude Code cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web). This is the [Ubuntu server](https://ubuntu-server.dotfiles.timmo.dev/) build cut down to what a session uses: the compiled `dot` CLI, its pinned toolchain, my Claude Code settings and instructions, and the shared skills. Nothing is stowed and no services run.
 
 ```bash
-# Check every update, pick what to apply, then run it
-dot up
-
-# Run the health checks and save a report
-dot doctor
+# The cloud environment's setup script
+curl -fsSL https://raw.githubusercontent.com/timmo001/dotfiles/distro/cloud/cloud/setup.sh | bash
 ```
 
 :::caution[Personal setup]
-These docs and the public dotfiles are for reference. They are tuned for my machines and a private overlay that is not public, so installation is not recommended. Have your agents borrow the ideas you want instead.
+These docs and the public dotfiles are for reference. They are tuned for my own cloud environment and a private overlay that is not public, so pointing your setup script at them is not recommended. Have your agents borrow the ideas you want instead.
 :::
 
-## How it fits together
+<PageCards paths={["/getting-started", "/claude", "/dot"]} />
 
-<div style={{ display: "flex", flexWrap: "wrap", gap: "1.5rem", justifyContent: "center", margin: "1.5rem 0" }}>
-  <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-    <img src="/illustrations/stow.svg" alt="" width="120" height="120" />
-    <figcaption>Stow links the packages into place</figcaption>
-  </figure>
-  <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-    <img src="/logo-dark.svg" alt="" width="120" height="120" />
-    <figcaption><code>dot</code> sets up and maintains the machine</figcaption>
-  </figure>
-  <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-    <img src="/illustrations/agents.svg" alt="" width="120" height="120" />
-    <figcaption>Agents share skills and guidance</figcaption>
-  </figure>
-</div>
+## How a session gets set up
+
+| Stage | What happens |
+| --- | --- |
+| Setup script | Runs once per environment: clones this branch, installs mise and the toolchain, builds `dot` and runs `dot cloud setup`. The environment snapshots the result |
+| Session start | A Claude Code hook pulls the latest branch, clones or links the private overlay and adds the global agent instructions |
+| Session | `dot`, `mise`, the skills and the instructions are ready. Repositories attached to the session are cloned under `/home/user` |
 
 ## Everything here
 
-Each section has a tab in the header. Start with [Getting started](/getting-started/) on a fresh machine.
+Each section has a tab in the header. The Guide covers the environment, the private overlay, the packages this branch keeps and how it differs from the desktop.
 
-<PageCards paths={["/getting-started", "/configuration", "/stow", "/distros"]} />
+<PageCards paths={["/getting-started", "/configuration", "/stow", "/distros", "/changes"]} />
 
 ### [dot](/dot/)
 
-The CLI that sets up, updates and checks each machine, and every command it has.
+The commands that work in a session, the full CLI reference and the tools agents can call.
 
-<PageCards paths={["/dot/commands", "/dot/agents", "/dot/commands/up", "/dot/commands/doctor"]} />
+<PageCards paths={["/dot/commands", "/dot/agents", "/dot/commands/cloud", "/dot/commands/repo"]} />
 
-### [Server](/server/)
+### [Claude Code](/claude/)
 
-Connect to the shared terminal over SSH and compare the server build with the desktop.
+The settings, instructions and skills a session gets, and the hook that refreshes them.
 
-<PageCards paths={["/server/herdr", "/server/herdr/remote", "/server/herdr/configuration", "/server/changes"]} />
+<PageCards paths={["/claude/settings", "/claude/session-start"]} />
 
 ### [Agents](/agents/)
 
-The coding agents, the skills they share and the wiring that keeps them in step.
+The shared skills catalogue, the skills in this repo and the OpenCode config I publish from it.
 
-<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi"]} />
-
-### [Development](/development/)
-
-The projects worked on most days, run as local dev servers.
-
-<PageCards paths={["/development/home-assistant", "/development/home-assistant/commands", "/development/home-assistant/worktrees"]} />
+<PageCards paths={["/agents/skills", "/agents/opencode"]} />
 
 ## Machine-readable docs
 
@@ -84,11 +64,14 @@ Build-time [llms.txt](https://llmstxt.org) bundles and a read-only docs MCP, gen
 
 | URL | Use |
 | --- | --- |
-| [llms.txt](https://ubuntu-server.dotfiles.timmo.dev/llms.txt) | Compact page index |
-| [llms-full.txt](https://ubuntu-server.dotfiles.timmo.dev/llms-full.txt) | Full docs bundle |
-| [MCP endpoint](https://ubuntu-server.dotfiles.timmo.dev/mcp) | Hosted MCP (search, page and navigation) |
+| [cloud.dotfiles.timmo.dev/llms.txt](https://cloud.dotfiles.timmo.dev/llms.txt) | Compact page index |
+| [cloud.dotfiles.timmo.dev/llms-full.txt](https://cloud.dotfiles.timmo.dev/llms-full.txt) | Full docs bundle |
+| [cloud.dotfiles.timmo.dev/mcp](https://cloud.dotfiles.timmo.dev/mcp) | Hosted MCP (search, page and navigation) |
 | `/{route}.md` | One page as Markdown |
 
-Ask AI on the site is off. For live repo state, use [context](https://context.timmo.dev) rather than these static bundles.
+Ask AI on the site is off.
 
-<MovedSections sections={{ core: "/#everything-here" }} />
+<MovedSections sections={{
+  "core": "/#everything-here",
+  "this-branch": "/#everything-here",
+}} />
