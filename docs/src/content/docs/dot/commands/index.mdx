@@ -1,0 +1,333 @@
+---
+title: Commands
+description: Every dot command, alias, flag and example, generated from the CLI command tree.
+search:
+  keywords:
+    - command reference
+    - cli
+    - flags
+    - options
+    - aliases
+    - usage
+---
+
+{/* Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. */}
+
+Every `dot` command, generated from the same Effect command tree that powers parsing, help and shell completions.
+
+## Setup
+
+| Command | What it does |
+| --- | --- |
+| [`dot init`](/dot/commands/init) | Run one-time first-use machine setup |
+| [`dot install`](/dot/commands/install) | Ensure prerequisites, then backup/adopt dotfiles |
+| [`dot up`](/dot/commands/up) | Check everything, pick what to update, then run it. |
+| [`dot stow`](/dot/commands/stow) | Re-stow public/private dotfiles |
+| [`dot clean`](/dot/commands/clean) | Unstow managed dotfiles |
+| [`dot setup`](/dot/commands/setup) | Set up package repositories and Herdr machines |
+| [`dot secrets`](/dot/commands/secrets) | Write other machines' secret files from this desktop |
+| [`dot completions`](/dot/commands/completions) | Generate shell completions |
+| [`dot doctor`](/dot/commands/doctor) | Run parallel health checks for dependencies, repositories, stow integrity, services, packages, browser configuration, hardware video, firewall rules, and OpenCode/Herdr integration. |
+| [`dot help`](/dot/commands/help) | Show this help menu |
+
+## Repositories
+
+| Command | What it does |
+| --- | --- |
+| [`dot git`](/dot/commands/git) | Work across tracked Git repositories |
+| [`dot repo`](/dot/commands/repo) | List, induct and run hooks for tracked repositories in private dot-git.yml |
+| [`dot pr`](/dot/commands/pr) | Watch, list, read reviews on and queue pull requests |
+| [`dot report`](/dot/commands/report) | Configurable reports from code scans, GitHub searches and file checks |
+| [`dot private`](/dot/commands/private) | Work with the private package repository |
+| [`dot homeassistant`](/dot/commands/homeassistant) | Run Home Assistant Core and frontend dev servers |
+
+## Desktop
+
+| Command | What it does |
+| --- | --- |
+| [`dot omarchy`](/dot/commands/omarchy) | Manage Omarchy plugins and the shell layout |
+| [`dot reload`](/dot/commands/reload) | Reload the desktop shell and services, or selected parts |
+| [`dot workspace`](/dot/commands/workspace) | Set up and lay out desktop workspaces |
+| [`dot launch`](/dot/commands/launch) | Launch desktop apps |
+| [`dot link`](/dot/commands/link) | Route links to the work or personal browser, or to the Git panel |
+| [`dot overlay`](/dot/commands/overlay) | The media screen: one off-screen screen for videos, cameras, files and apps, shown on your monitor |
+| [`dot hdr`](/dot/commands/hdr) | Switch the primary monitor between HDR and SDR |
+| [`dot game`](/dot/commands/game) | Pause heavy background services and turn on HDR while gaming |
+| [`dot macropad`](/dot/commands/macropad) | Program and draw the 12-key, 4-knob macro pad |
+
+## Agents
+
+| Command | What it does |
+| --- | --- |
+| [`dot agent`](/dot/commands/agent) | Agent harness tooling: instruction sync, linting, tools and detection |
+| [`dot mcp`](/dot/commands/mcp) | Serve dot's agent tools over MCP, or manage agent MCP server configs |
+| [`dot skills`](/dot/commands/skills) | Maintain imported agent skills |
+| [`dot session`](/dot/commands/session) | Inspect and move agent sessions |
+| [`dot notes`](/dot/commands/notes) | Integrate with the notes tool |
+| [`dot plannotator`](/dot/commands/plannotator) | Plannotator tooling |
+| [`dot herdr`](/dot/commands/herdr) | Manage the shared Herdr server and repository workspaces |
+
+## Machine
+
+| Command | What it does |
+| --- | --- |
+| [`dot status`](/dot/commands/status) | Run work under a pinned terminal status header |
+| [`dot updates`](/dot/commands/updates) | Check everything dot up updates, for the status bar and OpenCode |
+| [`dot daemon`](/dot/commands/daemon) | Serve status checks to the bar, OpenCode and the CLI over a Unix socket |
+| [`dot services`](/dot/commands/services) | Monitor registered systemd user services and timers |
+| [`dot run`](/dot/commands/run) | Run a command with a deadline and process-group cleanup |
+| [`dot http`](/dot/commands/http) | Local HTTP helpers |
+| [`dot snapshot`](/dot/commands/snapshot) | Save a CPU and memory snapshot with process rankings |
+| [`dot backup`](/dot/commands/backup) | Back up with Kopia and test restores |
+| [`dot firewall`](/dot/commands/firewall) | Reconcile managed ufw firewall rules |
+| [`dot fans`](/dot/commands/fans) | Control chassis fans from a Home Assistant temperature |
+| [`dot tunnel`](/dot/commands/tunnel) | Run shared Cloudflare tunnels on one machine at a time |
+| [`dot station`](/dot/commands/station) | Work with Station from this machine |
+| [`dot work-time`](/dot/commands/work-time) | Print whether it's work time now, as JSON |
+
+<MovedSections sections={{
+  "dot-agent": "/dot/commands/agent",
+  "dot-agent-detect": "/dot/commands/agent#dot-agent-detect",
+  "dot-agent-lint": "/dot/commands/agent#dot-agent-lint",
+  "dot-agent-oxlint": "/dot/commands/agent#dot-agent-oxlint",
+  "dot-agent-screen": "/dot/commands/agent#dot-agent-screen",
+  "dot-agent-screen-border": "/dot/commands/agent#dot-agent-screen-border",
+  "dot-agent-screen-claim": "/dot/commands/agent#dot-agent-screen-claim",
+  "dot-agent-screen-flag": "/dot/commands/agent#dot-agent-screen-flag",
+  "dot-agent-screen-give": "/dot/commands/agent#dot-agent-screen-give",
+  "dot-agent-screen-label": "/dot/commands/agent#dot-agent-screen-label",
+  "dot-agent-screen-off": "/dot/commands/agent#dot-agent-screen-off",
+  "dot-agent-screen-on": "/dot/commands/agent#dot-agent-screen-on",
+  "dot-agent-screen-opacity": "/dot/commands/agent#dot-agent-screen-opacity",
+  "dot-agent-screen-padding": "/dot/commands/agent#dot-agent-screen-padding",
+  "dot-agent-screen-place": "/dot/commands/agent#dot-agent-screen-place",
+  "dot-agent-screen-release": "/dot/commands/agent#dot-agent-screen-release",
+  "dot-agent-screen-size": "/dot/commands/agent#dot-agent-screen-size",
+  "dot-agent-screen-status": "/dot/commands/agent#dot-agent-screen-status",
+  "dot-agent-screen-take": "/dot/commands/agent#dot-agent-screen-take",
+  "dot-agent-screen-unflag": "/dot/commands/agent#dot-agent-screen-unflag",
+  "dot-agent-screen-view": "/dot/commands/agent#dot-agent-screen-view",
+  "dot-agent-sync": "/dot/commands/agent#dot-agent-sync",
+  "dot-agent-tools": "/dot/commands/agent#dot-agent-tools",
+  "dot-backup": "/dot/commands/backup",
+  "dot-backup-changed": "/dot/commands/backup#dot-backup-changed",
+  "dot-backup-snapshot": "/dot/commands/backup#dot-backup-snapshot",
+  "dot-backup-test-restore": "/dot/commands/backup#dot-backup-test-restore",
+  "dot-backup-verify": "/dot/commands/backup#dot-backup-verify",
+  "dot-clean": "/dot/commands/clean",
+  "dot-completions": "/dot/commands/completions",
+  "dot-daemon": "/dot/commands/daemon",
+  "dot-doctor": "/dot/commands/doctor",
+  "dot-fans": "/dot/commands/fans",
+  "dot-fans-run": "/dot/commands/fans#dot-fans-run",
+  "dot-firewall": "/dot/commands/firewall",
+  "dot-game": "/dot/commands/game",
+  "dot-game-launch": "/dot/commands/game#dot-game-launch",
+  "dot-game-list": "/dot/commands/game#dot-game-list",
+  "dot-game-off": "/dot/commands/game#dot-game-off",
+  "dot-game-on": "/dot/commands/game#dot-game-on",
+  "dot-game-run": "/dot/commands/game#dot-game-run",
+  "dot-game-sync": "/dot/commands/game#dot-game-sync",
+  "dot-git": "/dot/commands/git",
+  "dot-git-commit": "/dot/commands/git#dot-git-commit",
+  "dot-git-diff": "/dot/commands/git#dot-git-diff",
+  "dot-git-issues": "/dot/commands/git#dot-git-issues",
+  "dot-git-log": "/dot/commands/git#dot-git-log",
+  "dot-git-log-show": "/dot/commands/git#dot-git-log-show",
+  "dot-git-notifications": "/dot/commands/git#dot-git-notifications",
+  "dot-git-notifications-dismiss": "/dot/commands/git#dot-git-notifications-dismiss",
+  "dot-git-notifications-dismiss-dependencies": "/dot/commands/git#dot-git-notifications-dismiss-dependencies",
+  "dot-git-notifications-dismiss-remaining": "/dot/commands/git#dot-git-notifications-dismiss-remaining",
+  "dot-git-refresh": "/dot/commands/git#dot-git-refresh",
+  "dot-git-shepherd": "/dot/commands/git#dot-git-shepherd",
+  "dot-git-watch": "/dot/commands/git#dot-git-watch",
+  "dot-git-web": "/dot/commands/git#dot-git-web",
+  "dot-hdr": "/dot/commands/hdr",
+  "dot-hdr-off": "/dot/commands/hdr#dot-hdr-off",
+  "dot-hdr-on": "/dot/commands/hdr#dot-hdr-on",
+  "dot-help": "/dot/commands/help",
+  "dot-herdr": "/dot/commands/herdr",
+  "dot-herdr-agents": "/dot/commands/herdr#dot-herdr-agents",
+  "dot-herdr-context": "/dot/commands/herdr#dot-herdr-context",
+  "dot-herdr-model": "/dot/commands/herdr#dot-herdr-model",
+  "dot-herdr-pane": "/dot/commands/herdr#dot-herdr-pane",
+  "dot-herdr-pane-move": "/dot/commands/herdr#dot-herdr-pane-move",
+  "dot-herdr-repo": "/dot/commands/herdr#dot-herdr-repo",
+  "dot-herdr-repo-open": "/dot/commands/herdr#dot-herdr-repo-open",
+  "dot-herdr-restart": "/dot/commands/herdr#dot-herdr-restart",
+  "dot-herdr-start": "/dot/commands/herdr#dot-herdr-start",
+  "dot-herdr-stop": "/dot/commands/herdr#dot-herdr-stop",
+  "dot-homeassistant": "/dot/commands/homeassistant",
+  "dot-homeassistant-core": "/dot/commands/homeassistant#dot-homeassistant-core",
+  "dot-homeassistant-core-dev": "/dot/commands/homeassistant#dot-homeassistant-core-dev",
+  "dot-homeassistant-core-setup": "/dot/commands/homeassistant#dot-homeassistant-core-setup",
+  "dot-homeassistant-dev": "/dot/commands/homeassistant#dot-homeassistant-dev",
+  "dot-homeassistant-frontend": "/dot/commands/homeassistant#dot-homeassistant-frontend",
+  "dot-homeassistant-frontend-build": "/dot/commands/homeassistant#dot-homeassistant-frontend-build",
+  "dot-homeassistant-frontend-demo": "/dot/commands/homeassistant#dot-homeassistant-frontend-demo",
+  "dot-homeassistant-frontend-dev": "/dot/commands/homeassistant#dot-homeassistant-frontend-dev",
+  "dot-homeassistant-frontend-e2e": "/dot/commands/homeassistant#dot-homeassistant-frontend-e2e",
+  "dot-homeassistant-frontend-gallery": "/dot/commands/homeassistant#dot-homeassistant-frontend-gallery",
+  "dot-homeassistant-frontend-serve": "/dot/commands/homeassistant#dot-homeassistant-frontend-serve",
+  "dot-homeassistant-frontend-test": "/dot/commands/homeassistant#dot-homeassistant-frontend-test",
+  "dot-homeassistant-frontend-test-e2e": "/dot/commands/homeassistant#dot-homeassistant-frontend-test-e2e",
+  "dot-homeassistant-logs": "/dot/commands/homeassistant#dot-homeassistant-logs",
+  "dot-homeassistant-status": "/dot/commands/homeassistant#dot-homeassistant-status",
+  "dot-homeassistant-stop": "/dot/commands/homeassistant#dot-homeassistant-stop",
+  "dot-http": "/dot/commands/http",
+  "dot-http-forward": "/dot/commands/http#dot-http-forward",
+  "dot-init": "/dot/commands/init",
+  "dot-install": "/dot/commands/install",
+  "dot-launch": "/dot/commands/launch",
+  "dot-launch-floating": "/dot/commands/launch#dot-launch-floating",
+  "dot-launch-floating-webapp": "/dot/commands/launch#dot-launch-floating-webapp",
+  "dot-link": "/dot/commands/link",
+  "dot-link-git": "/dot/commands/link#dot-link-git",
+  "dot-link-native-host": "/dot/commands/link#dot-link-native-host",
+  "dot-link-open": "/dot/commands/link#dot-link-open",
+  "dot-macropad": "/dot/commands/macropad",
+  "dot-macropad-apply": "/dot/commands/macropad#dot-macropad-apply",
+  "dot-macropad-read": "/dot/commands/macropad#dot-macropad-read",
+  "dot-macropad-render": "/dot/commands/macropad#dot-macropad-render",
+  "dot-mcp": "/dot/commands/mcp",
+  "dot-mcp-sync": "/dot/commands/mcp#dot-mcp-sync",
+  "dot-notes": "/dot/commands/notes",
+  "dot-notes-capture": "/dot/commands/notes#dot-notes-capture",
+  "dot-notes-capture-sync": "/dot/commands/notes#dot-notes-capture-sync",
+  "dot-omarchy": "/dot/commands/omarchy",
+  "dot-omarchy-plugin": "/dot/commands/omarchy#dot-omarchy-plugin",
+  "dot-omarchy-plugin-add": "/dot/commands/omarchy#dot-omarchy-plugin-add",
+  "dot-omarchy-plugin-remove": "/dot/commands/omarchy#dot-omarchy-plugin-remove",
+  "dot-omarchy-plugin-update": "/dot/commands/omarchy#dot-omarchy-plugin-update",
+  "dot-omarchy-shell": "/dot/commands/omarchy#dot-omarchy-shell",
+  "dot-omarchy-shell-config": "/dot/commands/omarchy#dot-omarchy-shell-config",
+  "dot-overlay": "/dot/commands/overlay",
+  "dot-overlay-app": "/dot/commands/overlay#dot-overlay-app",
+  "dot-overlay-aspect": "/dot/commands/overlay#dot-overlay-aspect",
+  "dot-overlay-border": "/dot/commands/overlay#dot-overlay-border",
+  "dot-overlay-camera": "/dot/commands/overlay#dot-overlay-camera",
+  "dot-overlay-close": "/dot/commands/overlay#dot-overlay-close",
+  "dot-overlay-label": "/dot/commands/overlay#dot-overlay-label",
+  "dot-overlay-move": "/dot/commands/overlay#dot-overlay-move",
+  "dot-overlay-mute": "/dot/commands/overlay#dot-overlay-mute",
+  "dot-overlay-next": "/dot/commands/overlay#dot-overlay-next",
+  "dot-overlay-on": "/dot/commands/overlay#dot-overlay-on",
+  "dot-overlay-opacity": "/dot/commands/overlay#dot-overlay-opacity",
+  "dot-overlay-open": "/dot/commands/overlay#dot-overlay-open",
+  "dot-overlay-padding": "/dot/commands/overlay#dot-overlay-padding",
+  "dot-overlay-place": "/dot/commands/overlay#dot-overlay-place",
+  "dot-overlay-play-pause": "/dot/commands/overlay#dot-overlay-play-pause",
+  "dot-overlay-previous": "/dot/commands/overlay#dot-overlay-previous",
+  "dot-overlay-reload": "/dot/commands/overlay#dot-overlay-reload",
+  "dot-overlay-send": "/dot/commands/overlay#dot-overlay-send",
+  "dot-overlay-size": "/dot/commands/overlay#dot-overlay-size",
+  "dot-overlay-status": "/dot/commands/overlay#dot-overlay-status",
+  "dot-overlay-toggle": "/dot/commands/overlay#dot-overlay-toggle",
+  "dot-overlay-view": "/dot/commands/overlay#dot-overlay-view",
+  "dot-overlay-volume": "/dot/commands/overlay#dot-overlay-volume",
+  "dot-plannotator": "/dot/commands/plannotator",
+  "dot-plannotator-inbox": "/dot/commands/plannotator#dot-plannotator-inbox",
+  "dot-pr": "/dot/commands/pr",
+  "dot-pr-list": "/dot/commands/pr#dot-pr-list",
+  "dot-pr-queue": "/dot/commands/pr#dot-pr-queue",
+  "dot-pr-reviews": "/dot/commands/pr#dot-pr-reviews",
+  "dot-private": "/dot/commands/private",
+  "dot-private-pkg": "/dot/commands/private#dot-private-pkg",
+  "dot-private-pkg-publish": "/dot/commands/private#dot-private-pkg-publish",
+  "dot-reload": "/dot/commands/reload",
+  "dot-repo": "/dot/commands/repo",
+  "dot-repo-hook": "/dot/commands/repo#dot-repo-hook",
+  "dot-repo-induct": "/dot/commands/repo#dot-repo-induct",
+  "dot-repo-list": "/dot/commands/repo#dot-repo-list",
+  "dot-repo-search": "/dot/commands/repo#dot-repo-search",
+  "dot-report": "/dot/commands/report",
+  "dot-report-list": "/dot/commands/report#dot-report-list",
+  "dot-report-run": "/dot/commands/report#dot-report-run",
+  "dot-run": "/dot/commands/run",
+  "dot-secrets": "/dot/commands/secrets",
+  "dot-secrets-push": "/dot/commands/secrets#dot-secrets-push",
+  "dot-services": "/dot/commands/services",
+  "dot-services-act": "/dot/commands/services#dot-services-act",
+  "dot-services-busy": "/dot/commands/services#dot-services-busy",
+  "dot-services-dismiss": "/dot/commands/services#dot-services-dismiss",
+  "dot-services-export": "/dot/commands/services#dot-services-export",
+  "dot-services-investigate": "/dot/commands/services#dot-services-investigate",
+  "dot-services-logs": "/dot/commands/services#dot-services-logs",
+  "dot-services-notify": "/dot/commands/services#dot-services-notify",
+  "dot-services-probe": "/dot/commands/services#dot-services-probe",
+  "dot-services-probe-http": "/dot/commands/services#dot-services-probe-http",
+  "dot-services-probe-kopia": "/dot/commands/services#dot-services-probe-kopia",
+  "dot-services-probe-syncthing": "/dot/commands/services#dot-services-probe-syncthing",
+  "dot-services-run": "/dot/commands/services#dot-services-run",
+  "dot-services-run-logs": "/dot/commands/services#dot-services-run-logs",
+  "dot-services-schedule": "/dot/commands/services#dot-services-schedule",
+  "dot-services-schedule-check": "/dot/commands/services#dot-services-schedule-check",
+  "dot-services-start": "/dot/commands/services#dot-services-start",
+  "dot-services-status": "/dot/commands/services#dot-services-status",
+  "dot-services-stop": "/dot/commands/services#dot-services-stop",
+  "dot-services-watch": "/dot/commands/services#dot-services-watch",
+  "dot-session": "/dot/commands/session",
+  "dot-session-current": "/dot/commands/session#dot-session-current",
+  "dot-session-queue": "/dot/commands/session#dot-session-queue",
+  "dot-session-remove": "/dot/commands/session#dot-session-remove",
+  "dot-session-send": "/dot/commands/session#dot-session-send",
+  "dot-session-status": "/dot/commands/session#dot-session-status",
+  "dot-session-take": "/dot/commands/session#dot-session-take",
+  "dot-session-watch": "/dot/commands/session#dot-session-watch",
+  "dot-setup": "/dot/commands/setup",
+  "dot-setup-herdr": "/dot/commands/setup#dot-setup-herdr",
+  "dot-setup-herdr-machines": "/dot/commands/setup#dot-setup-herdr-machines",
+  "dot-setup-private": "/dot/commands/setup#dot-setup-private",
+  "dot-setup-private-repo": "/dot/commands/setup#dot-setup-private-repo",
+  "dot-setup-public": "/dot/commands/setup#dot-setup-public",
+  "dot-setup-public-repo": "/dot/commands/setup#dot-setup-public-repo",
+  "dot-skills": "/dot/commands/skills",
+  "dot-skills-check": "/dot/commands/skills#dot-skills-check",
+  "dot-skills-consumers": "/dot/commands/skills#dot-skills-consumers",
+  "dot-skills-consumers-add": "/dot/commands/skills#dot-skills-consumers-add",
+  "dot-skills-consumers-remove": "/dot/commands/skills#dot-skills-consumers-remove",
+  "dot-skills-import": "/dot/commands/skills#dot-skills-import",
+  "dot-skills-updates": "/dot/commands/skills#dot-skills-updates",
+  "dot-skills-validate": "/dot/commands/skills#dot-skills-validate",
+  "dot-snapshot": "/dot/commands/snapshot",
+  "dot-station": "/dot/commands/station",
+  "dot-station-desktop": "/dot/commands/station#dot-station-desktop",
+  "dot-station-desktop-off": "/dot/commands/station#dot-station-desktop-off",
+  "dot-station-desktop-on": "/dot/commands/station#dot-station-desktop-on",
+  "dot-station-desktop-status": "/dot/commands/station#dot-station-desktop-status",
+  "dot-station-desktop-toggle": "/dot/commands/station#dot-station-desktop-toggle",
+  "dot-station-desktop-watch": "/dot/commands/station#dot-station-desktop-watch",
+  "dot-station-screen": "/dot/commands/station#dot-station-screen",
+  "dot-station-screen-desktop": "/dot/commands/station#dot-station-screen-desktop",
+  "dot-station-screen-game": "/dot/commands/station#dot-station-screen-game",
+  "dot-station-screen-keyboard": "/dot/commands/station#dot-station-screen-keyboard",
+  "dot-station-screen-last": "/dot/commands/station#dot-station-screen-last",
+  "dot-station-screen-moonlight": "/dot/commands/station#dot-station-screen-moonlight",
+  "dot-station-screen-off": "/dot/commands/station#dot-station-screen-off",
+  "dot-station-screen-status": "/dot/commands/station#dot-station-screen-status",
+  "dot-status": "/dot/commands/status",
+  "dot-status-run": "/dot/commands/status#dot-status-run",
+  "dot-stow": "/dot/commands/stow",
+  "dot-tunnel": "/dot/commands/tunnel",
+  "dot-tunnel-run": "/dot/commands/tunnel#dot-tunnel-run",
+  "dot-up": "/dot/commands/up",
+  "dot-up-agents": "/dot/commands/up#dot-up-agents",
+  "dot-up-containers": "/dot/commands/up#dot-up-containers",
+  "dot-up-dotfiles": "/dot/commands/up#dot-up-dotfiles",
+  "dot-up-first-party": "/dot/commands/up#dot-up-first-party",
+  "dot-up-herdr": "/dot/commands/up#dot-up-herdr",
+  "dot-up-plugins": "/dot/commands/up#dot-up-plugins",
+  "dot-up-repos": "/dot/commands/up#dot-up-repos",
+  "dot-up-shell": "/dot/commands/up#dot-up-shell",
+  "dot-up-skills": "/dot/commands/up#dot-up-skills",
+  "dot-up-stow": "/dot/commands/up#dot-up-stow",
+  "dot-up-tools": "/dot/commands/up#dot-up-tools",
+  "dot-updates": "/dot/commands/updates",
+  "dot-updates-refresh": "/dot/commands/updates#dot-updates-refresh",
+  "dot-updates-status": "/dot/commands/updates#dot-updates-status",
+  "dot-updates-watch": "/dot/commands/updates#dot-updates-watch",
+  "dot-work-time": "/dot/commands/work-time",
+  "dot-workspace": "/dot/commands/workspace",
+  "dot-workspace-relayout": "/dot/commands/workspace#dot-workspace-relayout",
+  "dot-workspace-setup": "/dot/commands/workspace#dot-workspace-setup"
+}} />

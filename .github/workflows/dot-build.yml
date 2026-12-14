@@ -75,7 +75,12 @@ jobs:
 
       - name: Verify regenerated command reference is committed
         run: |
-          if ! git diff --exit-code -- docs/src/content/docs/dot/commands.md docs/src/content/docs/dot/agents.md; then
+          drift=$(git status --porcelain --untracked-files=all -- \
+            docs/src/content/docs/dot/commands/ \
+            docs/dot-commands.json \
+            docs/src/content/docs/dot/agents.md)
+          if [ -n "$drift" ]; then
+            echo "$drift"
             echo "::error::Dot command reference is out of date. Run 'mise run docs:gen:cli' and commit the result (and run dot completions when command metadata changes)."
             exit 1
           fi

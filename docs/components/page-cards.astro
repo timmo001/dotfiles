@@ -1,0 +1,34 @@
+---
+/**
+ * `<PageCards paths={[...]} />`: a card linking to each of the given pages,
+ * with its title and description. Used on the home page and each section's
+ * landing page, like Groundwork's own.
+ */
+import data from "blume:data";
+import Card from "blume/components/content/Card.astro";
+
+interface Props {
+  /** The pages to link, as their paths, such as "/getting-started". */
+  paths: string[];
+}
+
+const { paths } = Astro.props;
+
+const pages = paths.map((path) => {
+  const route = data.routes.find((item) => item.path === path);
+
+  if (route === undefined) throw new Error(`Unknown page: ${path}`);
+
+  return route;
+});
+---
+
+<div class="not-prose my-6 grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
+  {
+    pages.map((page) => (
+      <Card title={page.title} href={page.path}>
+        {page.description}
+      </Card>
+    ))
+  }
+</div>

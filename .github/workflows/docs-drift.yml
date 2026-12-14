@@ -18,7 +18,8 @@ on:
       - 'dotfiles-skills/.agents/skills/**'
       - 'docs/scripts/generate-cli-reference.ts'
       - 'docs/scripts/generate-opencode-reference.ts'
-      - 'docs/src/content/docs/dot/commands.md'
+      - 'docs/src/content/docs/dot/commands/**'
+      - 'docs/dot-commands.json'
       - 'docs/src/content/docs/dot/agents.md'
       - 'docs/src/content/docs/agents/opencode/commands.md'
       - 'docs/src/content/docs/agents/opencode/plugins.md'
@@ -33,7 +34,8 @@ on:
       - 'dotfiles-skills/.agents/skills/**'
       - 'docs/scripts/generate-cli-reference.ts'
       - 'docs/scripts/generate-opencode-reference.ts'
-      - 'docs/src/content/docs/dot/commands.md'
+      - 'docs/src/content/docs/dot/commands/**'
+      - 'docs/dot-commands.json'
       - 'docs/src/content/docs/dot/agents.md'
       - 'docs/src/content/docs/agents/opencode/commands.md'
       - 'docs/src/content/docs/agents/opencode/plugins.md'
@@ -76,11 +78,14 @@ jobs:
 
       - name: Verify generated docs are in sync
         run: |
-          if ! git diff --exit-code -- \
-            docs/src/content/docs/dot/commands.md \
+          drift=$(git status --porcelain --untracked-files=all -- \
+            docs/src/content/docs/dot/commands/ \
+            docs/dot-commands.json \
             docs/src/content/docs/dot/agents.md \
             docs/src/content/docs/agents/opencode/commands.md \
-            docs/src/content/docs/agents/opencode/plugins.md; then
+            docs/src/content/docs/agents/opencode/plugins.md)
+          if [ -n "$drift" ]; then
+            echo "$drift"
             echo "::error::Generated docs are out of date. Run 'mise run docs:gen' and commit the result (the dot command reference also pairs with 'dot completions')."
             exit 1
           fi

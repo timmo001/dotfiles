@@ -1,0 +1,72 @@
+[
+  {
+    "label": "Setup",
+    "items": [
+      "/dot/commands/init",
+      "/dot/commands/install",
+      "/dot/commands/up",
+      "/dot/commands/stow",
+      "/dot/commands/clean",
+      "/dot/commands/setup",
+      "/dot/commands/secrets",
+      "/dot/commands/completions",
+      "/dot/commands/doctor",
+      "/dot/commands/help"
+    ]
+  },
+  {
+    "label": "Repositories",
+    "items": [
+      "/dot/commands/git",
+      "/dot/commands/repo",
+      "/dot/commands/pr",
+      "/dot/commands/report",
+      "/dot/commands/private",
+      "/dot/commands/homeassistant"
+    ]
+  },
+  {
+    "label": "Desktop",
+    "items": [
+      "/dot/commands/omarchy",
+      "/dot/commands/reload",
+      "/dot/commands/workspace",
+      "/dot/commands/launch",
+      "/dot/commands/link",
+      "/dot/commands/overlay",
+      "/dot/commands/hdr",
+      "/dot/commands/game",
+      "/dot/commands/macropad"
+    ]
+  },
+  {
+    "label": "Agents",
+    "items": [
+      "/dot/commands/agent",
+      "/dot/commands/mcp",
+      "/dot/commands/skills",
+      "/dot/commands/session",
+      "/dot/commands/notes",
+      "/dot/commands/plannotator",
+      "/dot/commands/herdr"
+    ]
+  },
+  {
+    "label": "Machine",
+    "items": [
+      "/dot/commands/status",
+      "/dot/commands/updates",
+      "/dot/commands/daemon",
+      "/dot/commands/services",
+      "/dot/commands/run",
+      "/dot/commands/http",
+      "/dot/commands/snapshot",
+      "/dot/commands/backup",
+      "/dot/commands/firewall",
+      "/dot/commands/fans",
+      "/dot/commands/tunnel",
+      "/dot/commands/station",
+      "/dot/commands/work-time"
+    ]
+  }
+]

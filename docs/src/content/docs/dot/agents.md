@@ -1,6 +1,14 @@
 ---
-title: Agents
+title: Agent tools
 description: "dot's agent surface: Code Mode tools, the MCP server, the skills and every operation with its access."
+search:
+  keywords:
+    - code mode
+    - mcp
+    - agent tools
+    - permissions
+    - jobs
+    - skills
 ---
 
 <!-- Generated from dot/src/commands/AgentTools.ts by `mise run docs:gen:cli`. Do not edit by hand. -->

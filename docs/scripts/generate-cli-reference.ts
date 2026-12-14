@@ -1,6 +1,6 @@
 // Generates the command reference from the executable Effect command tree.
 import { Effect } from 'effect';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { commandDocs, commandHelp, dotCommand } from '../../dot/src/cli/spec.ts';
@@ -9,26 +9,91 @@ import { agentToolManifest } from '../../dot/src/commands/AgentTools.ts';
 type AnyCommand = (typeof dotCommand.subcommands)[number]['commands'][number];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outFile = path.join(root, 'src/content/docs/dot/commands.md');
-const lines: string[] = [];
-const push = (line = '') => lines.push(line);
+const commandsDir = path.join(root, 'src/content/docs/dot/commands');
+const generated =
+  'Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand.';
+const groupMap = {
+  Setup: [
+    'init',
+    'install',
+    'up',
+    'stow',
+    'clean',
+    'setup',
+    'secrets',
+    'completions',
+    'doctor',
+    'help',
+  ],
+  Repositories: ['git', 'repo', 'pr', 'report', 'private', 'homeassistant'],
+  Desktop: [
+    'omarchy',
+    'reload',
+    'workspace',
+    'launch',
+    'link',
+    'overlay',
+    'hdr',
+    'game',
+    'macropad',
+    'screen',
+  ],
+  Agents: ['agent', 'mcp', 'skills', 'session', 'notes', 'plannotator', 'herdr'],
+  Machine: [
+    'status',
+    'updates',
+    'daemon',
+    'services',
+    'run',
+    'http',
+    'snapshot',
+    'backup',
+    'firewall',
+    'fans',
+    'tunnel',
+    'station',
+    'work-time',
+    'cloud',
+  ],
+};
+
 const code = (text: string) => `\`${text}\``;
+// Blume reads `{{ ... }}` in prose as a template tag, so show it as code
+const prose = (text: string) => text.replace(/\{\{.*?\}\}/g, (tag) => code(tag));
+const route = (name: string) => `/dot/commands/${name}`;
+const shortDescription = (command: AnyCommand) =>
+  command.shortDescription ?? command.description ?? '';
+const keywords = (words: Iterable<string>) => [
+  'search:',
+  '  keywords:',
+  ...Array.from(words, (word) => `    - ${word}`),
+];
+
+function anchor(title: string, used: Set<string>) {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9 -]/g, '')
+    .replaceAll(' ', '-');
+  let id = slug;
+  for (let i = 1; used.has(id); i++) id = `${slug}-${i}`;
+  used.add(id);
+  return id;
+}
 
 function optionValue(option: { readonly _tag: string; readonly value?: string }): string {
   return option._tag === 'Some' ? (option.value ?? '') : '';
 }
 
-function renderCommand(command: AnyCommand, parent: readonly string[], depth: number): void {
-  const commandPath = [...parent, command.name];
-  const help = commandHelp(command, ['dot', ...commandPath]);
+function renderCommand(command: AnyCommand, parent: readonly string[]) {
+  const lines: string[] = [];
+  const push = (line = '') => lines.push(line);
+  const help = commandHelp(command, ['dot', ...parent, command.name]);
   const docs = commandDocs(command);
-  push(`${'#'.repeat(depth)} ${code(`dot ${commandPath.join(' ')}`)}`);
-  push();
   if (command.alias) {
     push(`Aliases: ${code(`dot ${[...parent, command.alias].join(' ')}`)}`);
     push();
   }
-  push(command.shortDescription ?? command.description ?? '');
+  push(shortDescription(command));
   push();
   push('```text');
   push(help.usage);
@@ -36,7 +101,7 @@ function renderCommand(command: AnyCommand, parent: readonly string[], depth: nu
   push();
   const description = docs?.description ?? command.description;
   if (description && description !== command.shortDescription) {
-    push(description);
+    push(prose(description));
     push();
   }
   if (docs?.modes?.length) {
@@ -83,27 +148,119 @@ function renderCommand(command: AnyCommand, parent: readonly string[], depth: nu
     push('```');
     push();
   }
-  for (const group of command.subcommands) {
-    for (const child of group.commands) renderCommand(child as AnyCommand, commandPath, Math.min(depth + 1, 4));
+  return lines;
+}
+
+const commands = dotCommand.subcommands.flatMap((group) => group.commands);
+const grouped = new Set(Object.values(groupMap).flat());
+const summaries = new Map<string, string>();
+for (const command of commands) {
+  if (!grouped.has(command.name)) {
+    throw new Error(
+      `Add '${command.name}' to the group map in docs/scripts/generate-cli-reference.ts`,
+    );
+  }
+  const [sentence] = shortDescription(command).split(/(?<=[.!?])\s+|\n/, 1);
+  summaries.set(command.name, sentence);
+}
+
+await mkdir(commandsDir, { recursive: true });
+for (const entry of await readdir(commandsDir, { withFileTypes: true })) {
+  if (
+    entry.isFile() &&
+    entry.name.endsWith('.md') &&
+    !summaries.has(path.basename(entry.name, '.md'))
+  ) {
+    await unlink(path.join(commandsDir, entry.name));
   }
 }
 
-push('---');
-push('title: Command Reference');
-push('description: Every dot command, alias, flag and example, generated from the CLI command tree.');
-push('sidebar:');
-push('  order: 2');
-push('---');
-push();
-push('<!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->');
-push();
-push('This page lists every `dot` command from the same Effect command tree that powers parsing, help, dispatch, and shell completions.');
-push();
-for (const group of dotCommand.subcommands) for (const command of group.commands) renderCommand(command, [], 2);
+// Keep the old tree order for collisions, but start a fresh set of headings on each page.
+const oldAnchors = new Set<string>();
+const sections = new Map<string, string>();
+for (const command of commands) {
+  const name = command.name;
+  const words = new Set([name]);
+  if (command.alias) words.add(command.alias);
+  const pageAnchors = new Set<string>();
+  const body = renderCommand(command, []);
+  sections.set(anchor(`dot ${name}`, oldAnchors), route(name));
 
-await mkdir(path.dirname(outFile), { recursive: true });
-await writeFile(outFile, `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`);
-console.log(`Wrote ${path.relative(root, outFile)}`);
+  function renderChildren(parent: AnyCommand, parentPath: string[]): void {
+    for (const child of parent.subcommands.flatMap((group) => group.commands)) {
+      const childPath = [...parentPath, child.name];
+      const keyword = childPath.join(' ');
+      words.add(keyword);
+      const title = `dot ${keyword}`;
+      sections.set(anchor(title, oldAnchors), `${route(name)}#${anchor(title, pageAnchors)}`);
+      body.push(
+        `${'#'.repeat(Math.min(childPath.length, 4))} ${code(title)}`,
+        '',
+        ...renderCommand(child, parentPath),
+      );
+      renderChildren(child, childPath);
+    }
+  }
+  renderChildren(command, [name]);
+
+  const page = [
+    '---',
+    `title: dot ${name}`,
+    `description: ${JSON.stringify(summaries.get(name))}`,
+    'sidebar:',
+    `  label: ${name}`,
+    ...keywords(words),
+    '---',
+    '',
+    `<!-- ${generated} -->`,
+    '',
+    ...body,
+  ];
+  await writeFile(
+    path.join(commandsDir, `${name}.md`),
+    `${page
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trimEnd()}\n`,
+  );
+}
+
+const index = [
+  '---',
+  'title: Commands',
+  'description: Every dot command, alias, flag and example, generated from the CLI command tree.',
+  ...keywords(['command reference', 'cli', 'flags', 'options', 'aliases', 'usage']),
+  '---',
+  '',
+  `{/* ${generated} */}`,
+  '',
+  'Every `dot` command, generated from the same Effect command tree that powers parsing, help and shell completions.',
+  '',
+];
+const sidebar = [];
+for (const [label, names] of Object.entries(groupMap)) {
+  const items = [];
+  for (const name of names) {
+    const summary = summaries.get(name);
+    if (summary === undefined) continue;
+    if (!items.length) index.push(`## ${label}`, '', '| Command | What it does |', '| --- | --- |');
+    items.push(route(name));
+    const cell = summary.replace(/[{}<>|]/g, (char) => `&#${char.charCodeAt(0)};`);
+    index.push(`| [${code(`dot ${name}`)}](${route(name)}) | ${cell} |`);
+  }
+  if (items.length) {
+    sidebar.push({ label, items });
+    index.push('');
+  }
+}
+const moved = Object.fromEntries([...oldAnchors].sort().map((id) => [id, sections.get(id)]));
+index.push(`<MovedSections sections={${JSON.stringify(moved, null, 2)}} />`);
+
+await writeFile(path.join(commandsDir, 'index.mdx'), `${index.join('\n')}\n`);
+await writeFile(path.join(root, 'dot-commands.json'), `${JSON.stringify(sidebar, null, 2)}\n`);
+console.log(
+  `Wrote ${commands.length} command pages, the index with ${sections.size} moved sections and dot-commands.json`,
+);
 
 const agentsFile = path.join(root, 'src/content/docs/dot/agents.md');
 const { tools } = Effect.runSync(agentToolManifest);
@@ -114,8 +271,9 @@ const mcp = (tool: (typeof tools)[number]) =>
 
 const agents = [
   '---',
-  'title: Agents',
+  'title: Agent tools',
   "description: \"dot's agent surface: Code Mode tools, the MCP server, the skills and every operation with its access.\"",
+  ...keywords(['code mode', 'mcp', 'agent tools', 'permissions', 'jobs', 'skills']),
   '---',
   '',
   '<!-- Generated from dot/src/commands/AgentTools.ts by `mise run docs:gen:cli`. Do not edit by hand. -->',

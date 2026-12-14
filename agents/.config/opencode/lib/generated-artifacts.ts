@@ -6,10 +6,12 @@ interface GeneratedArtifact {
 }
 
 const GENERATED_ARTIFACTS = [
-  {
-    path: "docs/src/content/docs/dot/commands.md",
-    command: "mise run docs:gen:cli",
-  },
+  ...["docs/src/content/docs/dot/commands/", "docs/dot-commands.json"].map(
+    (path) => ({
+      path,
+      command: "mise run docs:gen:cli",
+    }),
+  ),
   ...["commands.md", "plugins.md"].map((name) => ({
     path: `docs/src/content/docs/agents/opencode/${name}`,
     command: "mise run docs:gen:opencode",
@@ -101,7 +103,11 @@ export function generatedArtifactForPath(
 ): GeneratedArtifact | undefined {
   const absoluteTarget = isAbsolute(target) ? target : resolve(base, target);
   const relativeTarget = repositoryRelativePath(root, absoluteTarget);
-  return GENERATED_ARTIFACTS.find(({ path }) => path === relativeTarget);
+  return GENERATED_ARTIFACTS.find(({ path }) =>
+    path.endsWith("/")
+      ? relativeTarget?.startsWith(path)
+      : path === relativeTarget,
+  );
 }
 
 export function generatedArtifactFromPatch(
@@ -129,6 +135,14 @@ export function generatedArtifactFromShell(
     const artifact = GENERATED_ARTIFACTS.find(({ path }) => {
       const absolutePath = resolve(root, path);
       const workdirRelativePath = relative(base, absolutePath);
+      if (path.endsWith("/")) {
+        return (
+          trimmed.includes(path) ||
+          (workdirRelativePath
+            ? trimmed.includes(`${workdirRelativePath}/`)
+            : /\.mdx?\b/.test(trimmed))
+        );
+      }
       return (
         trimmed.includes(path) ||
         trimmed.includes(absolutePath) ||
