@@ -25,15 +25,15 @@ Plugins provide context, evidence, or enforcement hooks for OpenCode. Server plu
 
 | Plugin | Description |
 | --- | --- |
-| [`cli-tools`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/cli-tools.ts) | Exposes everyday CLIs and Effect clients as typed Code Mode tools |
-| [`commit-context`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/commit-context.ts) | Injects session-attributed commit scope into commit command prompts |
-| [`context-capture`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/context-capture.ts) | Opt-in capture of the assembled starter context for token profiling |
-| [`env-protection`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/env-protection.ts) | Blocks direct access to .env files, and any extra secret files listed in env-protection.yml, to prevent leaking secrets |
-| [`generated-artifact-guard`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/generated-artifact-guard.ts) | Blocks direct mutation of generated dotfiles artefacts |
-| [`mcp-repo-gate`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/mcp-repo-gate.ts) | Per-repo MCP server gating for OpenCode |
-| [`notes-guard`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/notes-guard.ts) | Blocks direct file access to the repository notes vault |
-| [`pitchfork-dev-server-guard`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/pitchfork-dev-server-guard.ts) | Enforces a project's declared pitchfork dev-server workflow for agents |
-| [`reload-continue`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/reload-continue.ts) | Tells a session cut off by a location reload to carry on, instead of waiting for the user |
-| [`skill-updates`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/skill-updates/tui.tsx) | Shows pending update and missing install counts in the prompt footer, from `dot updates status --json` |
-| [`subagent-chrome-devtools-guard`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/subagent-chrome-devtools-guard.ts) | Blocks Chrome DevTools tools from delegated subagent sessions |
-| [`subagent-viewer`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/subagent-viewer.ts) | Opens a narrow, read-only Herdr pane beside the parent session for each new subagent |
+| [`cli-tools`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/cli-tools.ts) | Exposes everyday CLIs and Effect clients as typed Code Mode tools |
+| [`commit-context`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/commit-context.ts) | Injects session-attributed commit scope into commit command prompts |
+| [`context-capture`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/context-capture.ts) | Opt-in capture of the assembled starter context for token profiling |
+| [`env-protection`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/env-protection.ts) | Blocks direct access to .env files, and any extra secret files listed in env-protection.yml, to prevent leaking secrets |
+| [`generated-artifact-guard`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/generated-artifact-guard.ts) | Blocks direct mutation of generated dotfiles artefacts |
+| [`mcp-repo-gate`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/mcp-repo-gate.ts) | Per-repo MCP server gating for OpenCode |
+| [`notes-guard`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/notes-guard.ts) | Blocks direct file access to the repository notes vault |
+| [`pitchfork-dev-server-guard`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/pitchfork-dev-server-guard.ts) | Enforces a project's declared pitchfork dev-server workflow for agents |
+| [`reload-continue`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/reload-continue.ts) | Tells a session cut off by a location reload to carry on, instead of waiting for the user |
+| [`skill-updates`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/skill-updates/tui.tsx) | Shows pending update and missing install counts in the prompt footer, from `dot updates status --json` |
+| [`subagent-chrome-devtools-guard`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/subagent-chrome-devtools-guard.ts) | Blocks Chrome DevTools tools from delegated subagent sessions |
+| [`subagent-viewer`](https://github.com/timmo001/dotfiles/blob/distro/opencode-app/agents/.config/opencode/plugins/subagent-viewer.ts) | Opens a narrow, read-only Herdr pane beside the parent session for each new subagent |

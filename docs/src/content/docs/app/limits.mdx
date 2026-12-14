@@ -1,0 +1,26 @@
+---
+title: What's off in the app
+description: Check which desktop and server features are off in the container and what the app supplies instead.
+search:
+  keywords:
+    - headless
+    - Plannotator
+    - Pi
+    - OpenTunnel
+    - systemd
+    - Herdr
+    - NAS
+---
+
+The app inherits the [Ubuntu server](https://ubuntu-server.dotfiles.timmo.dev/) branch's headless setup. Some NAS code and config still lives in the branch even though the container can't run it.
+
+## Check what runs in the container
+
+| Off | Why |
+| --- | --- |
+| Plannotator | No browser to open its reviews in |
+| Pi and OpenTunnel | OpenCode here is the app, and the app runs its own tunnel |
+| systemd units and the Herdr service | No systemd in the container. [Herdr](https://herdr.dev) comes with the app's image |
+| Desktop packages | The server build already leaves them out |
+
+[Changes from the desktop](/app/changes/) lists the files this branch removes, changes and adds.

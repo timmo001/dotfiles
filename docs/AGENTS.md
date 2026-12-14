@@ -1,6 +1,6 @@
 # Docs Agent Guide
 
-This directory is the Blume + Astro documentation site for the Ubuntu server branch, deployed to `ubuntu-server.dotfiles.timmo.dev`. Keep changes small and aligned with existing patterns.
+This directory is the Blume + Astro documentation site for the OpenCode app branch, deployed to `opencode-app.dotfiles.timmo.dev`. Keep changes small and aligned with existing patterns.
 
 ## Toolchain
 
@@ -15,7 +15,7 @@ This directory is the Blume + Astro documentation site for the Ubuntu server bra
 
 ## Layout
 
-- Content: `src/content/docs/` (Markdown/MDX with YAML frontmatter; file names map to routes). The Guide tab holds the home page and the top-level pages. Each other tab opens an `index.mdx`: `dot/`, `server/` (`server/herdr/` for remote sessions and configuration, `server/changes.md` for the distro diff), `agents/` (`agents/opencode/`, Pi and skills) and `development/` (`development/home-assistant/` for Home Assistant).
+- Content: `src/content/docs/` (Markdown/MDX with YAML frontmatter; file names map to routes). The Guide tab holds the home page and top-level pages. The other tabs have an `index.mdx` each: `dot/`, `app/` for the container, `agents/` (including `agents/opencode/` for the harness) and `development/` (including `development/home-assistant/`).
 - Tabs, sidebar order and redirects are set explicitly in `blume.config.ts` (`navigation.tabs`, `navigation.sidebar`, `redirects`); the `dot` command groups come from the generated `dot-commands.json`. The `dotfiles-docs` skill (`.agents/skills/dotfiles-docs/`) owns the section and page rules.
 - Site components for MDX live in `components/` and are registered in `components.ts`: `<PageCards paths={[...]} />` links pages as cards from their title and description (the home and landing pages), and `<MovedSections sections={{ ... }} />` forwards old `#anchor` links on a split page to the anchor's new page.
 - Branding: `src/assets/logo.svg` is the source logo; `public/favicon.svg`, `public/logo-light.svg` and `public/logo-dark.svg` are copies of it. Overview illustrations live in `public/illustrations/`.
@@ -47,14 +47,13 @@ Two areas are generated from the single source of truth in the repo:
 
 Regenerate the affected catalogue from its source and include the output in the changeset; never hand-edit it. `mise run docs:gen` regenerates both. `docs:dev` also regenerates them, while production builds consume committed output. CI checks catalogue drift and builds the site.
 
-On a distro branch, `src/content/docs/server/changes.md` is generated from git by `mise run docs:gen:distro-diff`; never hand-edit it. The Distro diff workflow regenerates it on every push to the branch and commits it back when it changed, so Cloudflare does no generation and nobody needs to regenerate it by hand. `dev` regenerates it locally. The script fetches the default branch and full history from GitHub when the clone is shallow.
+`mise run docs:gen:distro-diff` generates `src/content/docs/app/changes.md` from Git separately. Never hand-edit it. The Distro diff workflow regenerates it on every push to the branch and commits it back when it changes. `dev` regenerates it locally. The script fetches the default branch and full history from GitHub when the clone is shallow.
 
 `mise run docs:og` (wraps `bun run og`) renders the raster branding from `src/assets/logo.svg` with docs-kit's `writeBrandImages`: the Open Graph image `public/og.png`, the search engine logo `public/logo.png`, `public/apple-touch-icon.png`, and the GitHub social preview `.github/social-preview.png` (upload it by hand under the repository's **Settings > Social preview**). Regenerate them only when the branding or tagline changes.
 
 ## Authoring
 
-- Use YAML frontmatter with a sentence-case `title`, a one-line `description` saying what the reader can do, and `search.keywords` as a block list.
-- Group `PageCards` under task headings on landing pages. Keep the home page in step with each section. Use `MovedSections` for old anchors when splitting a page and 301 redirects for moved routes.
+- Use YAML frontmatter with a sentence-case `title`, a one-line `description` and `search.keywords` as a block list.
 - File names are kebab-case and map to routes; internal links are root-relative.
 - Use Blume callouts (`:::note`, `:::tip`, `:::caution`) in MDX files and language tags on code fences.
 - Blume components such as `Card`, `CardGroup`, `Tabs`, `Tab`, and `FileTree` are globally available in MDX without imports.

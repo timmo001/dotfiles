@@ -38,13 +38,12 @@
     "items": [
       "/dot/commands/status",
       "/dot/commands/updates",
-      "/dot/commands/services",
       "/dot/commands/reload",
+      "/dot/commands/services",
       "/dot/commands/run",
       "/dot/commands/http",
       "/dot/commands/snapshot",
       "/dot/commands/backup",
-      "/dot/commands/firewall",
       "/dot/commands/fans",
       "/dot/commands/tunnel",
       "/dot/commands/work-time"

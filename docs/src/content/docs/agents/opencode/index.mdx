@@ -1,63 +1,54 @@
 ---
 title: OpenCode
-description: Find how the primary coding agent is set up here, from its commands and skills to the plugins that guard it.
+description: Find the commands, skills and plugins I use in OpenCode and see how the app loads private settings.
 search:
   keywords:
-    - opencode 2
+    - opencode2
     - slash commands
     - plugins
-    - agents.md
-    - mcp
-    - herdr
+    - AGENTS.md
+    - MCP
+    - Herdr
+    - opencode.jsonc
 ---
 
-[OpenCode](https://opencode.ai) is the main interactive agent UI: sessions, slash commands, plugins, and [Herdr](https://herdr.dev) panes. Most day-to-day agent work happens here. Config source lives under `agents/.config/opencode/`.
-
-## Find the configuration
-
-| Piece | Why |
-| --- | --- |
-| `agents/.config/opencode/` | Commands, `plugins/`, and shared `lib/` |
-| Shared [skills](/agents/skills/) | Skills repo `main` + repo-local skills (see Skills page) |
-| Private overlay | Machine-specific OpenCode packages, AGENTS source, and MCP wiring |
-
-## Choose where a workflow belongs
-
-| Layer | Role |
-| --- | --- |
-| Commands | Thin routers: intent, arguments, required skills/context, output shape |
-| Skills | Reusable workflows and behavioural contracts ([Skills](/agents/skills/)) |
-| Plugins | Context injection and enforcement hooks (commit context, guards, workflows) |
-
-Commands do not own long workflows; skills and plugins do. AGENTS stays to cross-cutting policy that no skill description already carries.
-
-## Sync the agent settings
-
-| Command / flow | Purpose |
-| --- | --- |
-| `dot agent sync` | Mirror global AGENTS into other harness instruction files (Claude, Pi) |
-| `dot mcp sync` | Regenerate MCP configs from private `mcp.yml`; OpenCode repos opt in via `opencode_mcp` and `opencode_skills` in private `dot-git.yml` |
-| `dot skills` | Check and apply skill updates from the skills repo |
-| `dot update` / `dot init` | Run agents-sync (and related refresh) as part of maintenance |
-
-## Start a session
-
-Sessions often run inside [Herdr](/server/herdr/) panes (OpenCode integration checked by `dot doctor`). The public Zsh config aliases `opencode` to OpenCode 2 (`opencode2`). [Pi](/agents/pi/) shares skills and AGENTS guidance but not this full plugin and command stack. See [Agents](/agents/) for how the harnesses fit together.
+I use [OpenCode](https://opencode.ai) for most interactive agent work, often in [Herdr](https://herdr.dev) panes. `dot doctor` checks the integration. The public Zsh config aliases `opencode` to OpenCode 2 (`opencode2`). Companion harnesses such as Cursor share skills or AGENTS guidance without the full OpenCode command and plugin setup. See [Agents](/agents/).
 
 ## Look up a command or plugin
 
-OpenCode-only catalogues, generated from `agents/.config/opencode/` by `mise run docs:gen` (do not hand-edit):
+`mise run docs:gen` generates these catalogues from `agents/.config/opencode/`. Regenerate them after source changes rather than editing them by hand.
 
 <PageCards paths={["/agents/opencode/commands", "/agents/opencode/plugins"]} />
 
-Skills are catalogued in the skills repo, plus local skills: see [Skills](/agents/skills/). The [`dot` commands](/dot/commands/) are separate (CLI, not OpenCode).
+## Choose where a change belongs
 
-The [archived agent catalogue](https://github.com/timmo001/dotfiles/blob/353224032f99b6ea5075ce5474902e27a18813c1/docs/src/content/docs/agents/opencode/agents.md) lists the former profiles for permissions, tools and delegation. This branch no longer ships those profiles.
+| Piece | What it holds |
+| --- | --- |
+| `agents/.config/opencode/` | Commands, `plugins/` and shared `lib/` |
+| Commands | Intent, arguments, required skills or context and the output format |
+| [Skills](/agents/skills/) | Reusable workflows and rules from the skills repo's `main` and this checkout |
+| Plugins | Hooks that add context or enforce rules, such as the commit checks |
+| Private overlay | Machine-specific OpenCode packages, AGENTS source and MCP settings |
+
+Keep long workflows in skills and plugins. AGENTS covers rules that apply across tasks and aren't already in skill descriptions.
+
+## Sync instructions and settings
+
+The [app owns the links into `/config`](/app/options/). `dot mcp sync` adds the private instructions and settings through the untracked `~/.config/opencode/opencode.jsonc`.
+
+| Command | Purpose |
+| --- | --- |
+| `dot agent sync` | Mirror global AGENTS into other harness instruction files, including Cursor and Claude |
+| `dot mcp sync` | Regenerate MCP configs from private `mcp.yml`. OpenCode repos opt in via `opencode_mcp` and `opencode_skills` in private `dot-git.yml` |
+| `dot skills` | Check and apply skill updates from the skills repo |
+| `dot update` / `dot init` | Sync agent instructions as part of maintenance and setup |
+
+<PageCards paths={["/agents/skills", "/dot/commands", "/dot/agents"]} />
 
 <MovedSections sections={{
-  layout: "/agents/opencode#find-the-configuration",
-  layers: "/agents/opencode#choose-where-a-workflow-belongs",
-  "sync-and-publish": "/agents/opencode#sync-the-agent-settings",
-  runtime: "/agents/opencode#start-a-session",
-  reference: "/agents/opencode#look-up-a-command-or-plugin",
+  "layout": "/agents/opencode/#choose-where-a-change-belongs",
+  "layers": "/agents/opencode/#choose-where-a-change-belongs",
+  "sync-and-publish": "/agents/opencode/#sync-instructions-and-settings",
+  "runtime": "/agents/opencode/",
+  "reference": "/agents/opencode/#look-up-a-command-or-plugin",
 }} />

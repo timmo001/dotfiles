@@ -1,30 +1,34 @@
 ---
 title: Configuration
-description: Find out which app settings, package lists and repository details live in the private overlay and which are public.
+description: Find the package lists, app settings and repository details in the public dotfiles and the private overlay.
 search:
   keywords:
-    - private overlay
     - dot-git.yml
     - mcp.yml
-    - pacman
-    - AUR
+    - system_packages
+    - mise
+    - host overrides
     - environment variables
 ---
 
-Behaviour prefers CLI flags. Environment variables cover process context and secrets. Machine-specific and private data stay in `~/.config/dotfiles-private`.
+`dot` prefers command-line flags for behaviour. Environment variables cover process context and secrets. Machine-specific and private data stay in `~/.config/dotfiles-private`.
 
-| Piece | Why |
+## Find the setting to change
+
+| Piece | Where it lives |
 | --- | --- |
-| Private overlay | Host-only config, secrets, package lists, browser checks, `dot-git.yml` |
-| Public packages | Debian packages in `.dot-public-packages` and mise tools in `.dot-public-tools`, installed by the app's options; `dot` only checks them |
-| Stow packages | App config in this repo; see [Stow packages](/stow/) and the App / Agents pages |
-| Env vars | `DOT_*` and `DOTFILES_*` influence `dot` and session tooling. Host-specific private packages (`<name>--<host>`) follow the machine's hostname |
+| Private overlay | Host-only config, secrets, package lists, browser checks and `dot-git.yml` |
+| Public packages | Debian packages in `.dot-public-packages` and mise tools in `.dot-public-tools`. The [app's options](/app/options/) install them. `dot` only checks them |
+| Stow packages | App config in this repo. See [Stow packages](/stow/), [OpenCode app](/app/) and [Agents](/agents/) |
+| Environment variables | `DOT_*` and `DOTFILES_*` affect `dot` and session tools. Host-specific private packages (`<name>--<host>`) follow the machine's hostname |
+
+## Check the private overlay
 
 | Private file (typical) | Role |
 | --- | --- |
-| `dot-git.yml` | Managed repos, shortcuts, notifications, activity, PR tracking, and OpenCode MCP opt-ins |
+| `dot-git.yml` | Managed repos, shortcuts, notifications, activity, pull request tracking and OpenCode MCP opt-ins |
 | Package manifests | Private install lists |
 | Browser checks | Machine-specific doctor expectations |
-| MCP spec (`mcp.yml`) | Source for `dot mcp sync` |
+| MCP spec (`mcp.yml`) | Source for [`dot mcp sync`](/dot/commands/mcp/) |
 
-Prefer reading the stowed source and private YAML over expanding this page further. Flags and env details live in `dot --help` and code.
+Read the stowed source and private YAML for the full settings. Flags and environment details live in `dot --help` and the code.

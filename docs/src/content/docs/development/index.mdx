@@ -1,21 +1,17 @@
 ---
 title: Development
-description: Run Home Assistant Core and the frontend with stable local addresses and a Herdr tab for each server.
+description: Run local development servers with stable HTTPS addresses and a Herdr tab for each command.
 search:
   keywords:
     - dev servers
     - pitchfork
-    - herdr
-    - home assistant
+    - Herdr
+    - Home Assistant
     - localhost
 ---
 
-Day-to-day development runs through `dot`, [pitchfork](https://pitchfork.jdx.dev) and [Herdr](/server/herdr/): `dot` sets each repository up and starts its dev servers as pitchfork daemons, so each gets a stable HTTPS address through pitchfork's proxy and its own Herdr tab.
+For day-to-day development, `dot` sets up each repository and starts its dev servers as [pitchfork](https://pitchfork.jdx.dev) daemons. Each gets a stable HTTPS address through pitchfork's proxy and its own [Herdr](https://herdr.dev) tab.
 
-## Run Home Assistant locally
+## Work on Home Assistant Core and the frontend
 
 <PageCards paths={["/development/home-assistant", "/development/home-assistant/commands", "/development/home-assistant/worktrees"]} />
-
-## Configure the dev servers
-
-<PageCards paths={["/development/home-assistant/proxy", "/development/home-assistant/pitchfork", "/development/home-assistant/dot-config"]} />

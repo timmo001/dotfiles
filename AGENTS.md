@@ -34,7 +34,7 @@ Keep shared cross-project agent behaviour in the global `~/.config/opencode/AGEN
 - Main entrypoint: `scripts/.local/bin/dot` (compiled binary from `dot/src/`)
 - Source: `dot/` (Bun + Effect v4 CLI; excluded from stow)
 - TypeScript tests: `dot/tests/` (excluded from stow; mostly Tear tests in `dot/tests/tear/`)
-- Docs site: `docs/` (Blume, bun; excluded from stow; deploys to `dotfiles.timmo.dev`)
+- Docs site: `docs/` (Blume, bun; excluded from stow; deploys to `opencode-app.dotfiles.timmo.dev`)
 - Stow config: `.stowrc`
 - Readme: `README.md` (slim pointer; links to the docs site, which is the canonical human documentation)
 - OpenCode config source: `agents/.config/opencode/`
@@ -92,7 +92,7 @@ Keep shared cross-project agent behaviour in the global `~/.config/opencode/AGEN
 
 ## Documentation
 
-`docs/` is the Blume site at `dotfiles.timmo.dev`: a short reference for what each major part is and why. Default to no docs update; `dotfiles-docs` owns when a page changes, and `docs/AGENTS.md` owns generated catalogues. `README.md` stays a slim pointer.
+`docs/` is the Blume site at `opencode-app.dotfiles.timmo.dev`: a short reference for what each major part is and why. Default to no docs update; `dotfiles-docs` owns when a page changes, and `docs/AGENTS.md` owns generated catalogues. `README.md` stays a slim pointer.
 
 ## Script Configuration Policy
 

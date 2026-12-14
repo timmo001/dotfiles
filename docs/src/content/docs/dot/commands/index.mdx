@@ -27,7 +27,7 @@ Every `dot` command, generated from the same Effect command tree that powers par
 | [`dot setup`](/dot/commands/setup) | Set up Herdr machines |
 | [`dot secrets`](/dot/commands/secrets) | Write other machines' secret files from this desktop |
 | [`dot completions`](/dot/commands/completions) | Generate shell completions |
-| [`dot doctor`](/dot/commands/doctor) | Run parallel health checks for dependencies, repositories, stow integrity, services, apt packages, firewall rules, and OpenCode/Herdr integration. |
+| [`dot doctor`](/dot/commands/doctor) | Run parallel health checks for dependencies, repositories, stow integrity, the app's packages and tools, and OpenCode/Herdr integration. |
 | [`dot help`](/dot/commands/help) | Show this help menu |
 
 ## Repositories
@@ -55,13 +55,12 @@ Every `dot` command, generated from the same Effect command tree that powers par
 | --- | --- |
 | [`dot status`](/dot/commands/status) | Run work under a pinned terminal status header |
 | [`dot updates`](/dot/commands/updates) | Check everything dot up updates, for status readers and OpenCode |
-| [`dot services`](/dot/commands/services) | Monitor registered systemd user services and timers |
 | [`dot reload`](/dot/commands/reload) | Reload services, or selected parts |
+| [`dot services`](/dot/commands/services) | Monitor registered systemd user services and timers |
 | [`dot run`](/dot/commands/run) | Run a command with a deadline and process-group cleanup |
 | [`dot http`](/dot/commands/http) | Local HTTP helpers |
 | [`dot snapshot`](/dot/commands/snapshot) | Save a CPU and memory snapshot with process rankings |
 | [`dot backup`](/dot/commands/backup) | Back up with Kopia and test restores |
-| [`dot firewall`](/dot/commands/firewall) | Reconcile managed ufw firewall rules |
 | [`dot fans`](/dot/commands/fans) | Control chassis fans from a Home Assistant temperature |
 | [`dot tunnel`](/dot/commands/tunnel) | Run shared Cloudflare tunnels on one machine at a time |
 | [`dot work-time`](/dot/commands/work-time) | Print whether it's work time now, as JSON |
@@ -83,7 +82,6 @@ Every `dot` command, generated from the same Effect command tree that powers par
   "dot-doctor": "/dot/commands/doctor",
   "dot-fans": "/dot/commands/fans",
   "dot-fans-run": "/dot/commands/fans#dot-fans-run",
-  "dot-firewall": "/dot/commands/firewall",
   "dot-git": "/dot/commands/git",
   "dot-git-commit": "/dot/commands/git#dot-git-commit",
   "dot-git-diff": "/dot/commands/git#dot-git-diff",
@@ -189,18 +187,13 @@ Every `dot` command, generated from the same Effect command tree that powers par
   "dot-up": "/dot/commands/up",
   "dot-up-agents": "/dot/commands/up#dot-up-agents",
   "dot-up-clean": "/dot/commands/up#dot-up-clean",
-  "dot-up-containers": "/dot/commands/up#dot-up-containers",
   "dot-up-dotfiles": "/dot/commands/up#dot-up-dotfiles",
   "dot-up-gh": "/dot/commands/up#dot-up-gh",
   "dot-up-herdr": "/dot/commands/up#dot-up-herdr",
-  "dot-up-packages": "/dot/commands/up#dot-up-packages",
   "dot-up-plugins": "/dot/commands/up#dot-up-plugins",
   "dot-up-repos": "/dot/commands/up#dot-up-repos",
-  "dot-up-shell": "/dot/commands/up#dot-up-shell",
   "dot-up-skills": "/dot/commands/up#dot-up-skills",
   "dot-up-stow": "/dot/commands/up#dot-up-stow",
-  "dot-up-system": "/dot/commands/up#dot-up-system",
-  "dot-up-tools": "/dot/commands/up#dot-up-tools",
   "dot-updates": "/dot/commands/updates",
   "dot-updates-refresh": "/dot/commands/updates#dot-updates-refresh",
   "dot-updates-status": "/dot/commands/updates#dot-updates-status",

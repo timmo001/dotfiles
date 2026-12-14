@@ -1,0 +1,34 @@
+---
+title: OpenCode app
+description: Check what survives a restart, which settings the app owns and what runs in the container.
+search:
+  keywords:
+    - Home Assistant Green
+    - Debian
+    - container
+    - root
+    - Ubuntu server
+    - systemd
+---
+
+The `distro/opencode-app` branch is a cut-down copy of the [Ubuntu server](https://ubuntu-server.dotfiles.timmo.dev/) dotfiles for the [OpenCode](https://opencode.ai) app on the Home Assistant Green. The app is a Debian container that runs as root, with no systemd or sudo. It resets on every start. `dot` checks the machine and links config. The app installs the packages and tools.
+
+:::caution[Personal setup]
+This build is tuned for one machine and a private overlay that is not public. Borrow the pieces you want rather than installing it wholesale.
+:::
+
+## Keep files and tools across restarts
+
+<PageCards paths={["/app/storage", "/app/options"]} />
+
+## Compare the app with the other builds
+
+Some code and config inherited from the NAS still needs cutting down.
+
+<PageCards paths={["/app/limits", "/app/changes"]} />
+
+<MovedSections sections={{
+  "what-survives-a-restart": "/app/storage",
+  "who-owns-what": "/app/options",
+  "off-here": "/app/limits",
+}} />

@@ -11,7 +11,7 @@ import { distroById, distros } from '../distros.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(root, '..');
-const outFile = path.join(root, 'src/content/docs/server/changes.md');
+const outFile = path.join(root, 'src/content/docs/app/changes.md');
 const blobBase = 'https://github.com/timmo001/dotfiles/blob';
 
 const current = distroById(currentDistro);
@@ -91,7 +91,7 @@ for (const change of changes) {
 
 const code = (text: string) => `\`${text}\``;
 const baseLink = (file: string) => `[desktop](${blobBase}/${mergeBase}/${file})`;
-const headLink = (file: string) => `[server](${blobBase}/${current.branch}/${file})`;
+const headLink = (file: string) => `[app](${blobBase}/${current.branch}/${file})`;
 // GitHub anchors each file in a compare view by the SHA-256 of its path.
 const diffLink = (file: string) =>
   `[diff](https://github.com/timmo001/dotfiles/compare/${mergeBase}...${current.branch}#diff-${createHash('sha256').update(file).digest('hex')})`;
@@ -103,14 +103,14 @@ const push = (line = '') => out.push(line);
 
 push('---');
 push('title: Changes from the desktop');
-push(`description: Compare the ${current.label} branch with ${base.label} and open the diff for each changed file.`);
+push(`description: Compare the files the ${current.label} branch removes, changes and adds with ${base.branch}.`);
 push('search:');
 push('  keywords:');
 push(`    - ${current.branch}`);
 push(`    - ${base.branch}`);
-push('    - git diff');
-push('    - removed folders');
-push('    - added files');
+push('    - distro diff');
+push('    - merge base');
+push('    - removed packages');
 push('---');
 push();
 push('<!-- Generated from git by `mise run docs:gen:distro-diff`. Do not edit by hand. -->');

@@ -1,0 +1,25 @@
+---
+title: What survives a restart
+description: Find where to keep checkouts, settings and shared files so the app can use them after a restart.
+search:
+  keywords:
+    - persistent storage
+    - /data/home
+    - /config
+    - /share
+    - /homeassistant
+    - shell history
+---
+
+The app resets its Debian container every time it starts. Only these paths survive.
+
+## Choose where to keep files
+
+| Path | What it holds |
+| --- | --- |
+| `$HOME` (`/data/home`) | Checkouts, the private overlay, shell history and the stowed config |
+| `/config` | The app's own OpenCode config, which `~/.config/opencode` links into |
+| `/share` | Files shared between apps |
+| `/homeassistant` | Home Assistant's own configuration |
+
+Everything else, including installed Debian packages, comes back from the image and the [app's options](/app/options/) on the next start.
