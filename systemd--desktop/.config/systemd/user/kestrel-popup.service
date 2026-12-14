@@ -11,6 +11,8 @@ Type=simple
 # need, as dot-daemon gets them.
 ExecStart=/usr/bin/bash -lc 'exec %h/.local/bin/kestrel-popup'
 Restart=on-failure
+# The script exits 143 on SIGTERM, so a stop isn't reported as a failure
+SuccessExitStatus=143
 RestartSec=10
 
 [Install]
