@@ -1,6 +1,6 @@
 ---
 title: The dot command
-description: Set up, update and check each machine, and work across repositories, the desktop and agents, from one CLI.
+description: Set up and check Station, switch the TV between sessions and work across repositories and agents from one CLI.
 search:
   keywords:
     - cli
@@ -10,13 +10,17 @@ search:
     - setup
     - health checks
     - help
+    - dot screen
+    - HDR
 ---
 
-`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It owns setup, sync, stow, health checks, desktop helpers, and the git tooling used day to day. Related commands are grouped under a shared first word, such as `dot git commit` and `dot agent lint`, and `dot --help` or `dot help <command>` prints the same detail as these pages.
+`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It owns setup, sync, stow, health checks, Station's screen switching and the git tooling used day to day. Related commands are grouped under a shared first word, such as `dot git commit` and `dot agent lint`, and `dot --help` or `dot help <command>` prints the same detail as these pages.
 
 <PageCards paths={["/dot/commands", "/dot/agents"]} />
 
-## Set up and keep a machine current
+## Set up and update Station
+
+`dot up` checks for updates, lets you choose what to apply and runs Station's system settings and pacman upgrades headlessly.
 
 <PageCards paths={["/dot/commands/init", "/dot/commands/up", "/dot/commands/stow", "/dot/commands/doctor", "/dot/commands/setup"]} />
 
@@ -26,14 +30,23 @@ Managed-repo lists, browser choices, and notification rules live in the private 
 
 <PageCards paths={["/dot/commands/git", "/dot/commands/repo", "/dot/commands/pr", "/dot/commands/homeassistant"]} />
 
-## Run the desktop
+## Switch the TV and connect to Station
 
-<PageCards paths={["/dot/commands/workspace", "/dot/commands/omarchy", "/dot/commands/launch", "/dot/commands/overlay"]} />
+Choose gaming mode, Plasma, a Moonlight stream or the text console with [`dot screen`](/station/screens). `dot hdr` switches HDR on Plasma and `dot herdr` manages the shared terminal server and its workspaces.
+
+<PageCards paths={["/dot/commands/screen", "/dot/commands/hdr", "/dot/commands/herdr"]} />
 
 ## Wire up agents
 
-<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/herdr"]} />
+<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/notes"]} />
 
 ## Watch the machine
 
 <PageCards paths={["/dot/commands/updates", "/dot/commands/services", "/dot/commands/snapshot", "/dot/commands/backup"]} />
+
+<MovedSections sections={{
+  "setup-and-maintenance": "/dot#set-up-and-update-station",
+  "git-and-repos": "/dot#work-across-repositories",
+  station: "/dot#switch-the-tv-and-connect-to-station",
+  "agents-and-tooling": "/dot#wire-up-agents",
+}} />

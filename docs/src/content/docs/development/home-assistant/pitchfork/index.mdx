@@ -1,0 +1,44 @@
+---
+title: Pitchfork config
+description: Find the proxy settings and daemon definitions for Core, the frontend and its worktrees.
+search:
+  keywords:
+    - pitchfork
+    - config.toml
+    - ha-core
+    - ha-frontend
+    - frontend-worktree.toml
+    - pnpm dev
+    - hass
+    - HA_DEV_FRONTEND
+---
+
+`dot ha` uses [pitchfork](https://pitchfork.jdx.dev) to run Core and the frontend. These examples show how the shared proxy and the individual daemons fit together.
+
+## Choose a daemon config
+
+<PageCards paths={["/development/home-assistant/pitchfork/core", "/development/home-assistant/pitchfork/frontend", "/development/home-assistant/pitchfork/worktrees"]} />
+
+## Register the repositories and enable the proxy
+
+`~/.config/pitchfork/config.toml` enables the proxy and registers both repositories as namespaces:
+
+```toml
+[daemons]
+
+[settings.proxy]
+auto_start = false
+enable = true
+https = true
+port = 8443
+
+[namespaces.ha-core]
+dir = "/home/<user>/repos/home-assistant/core"
+config = ["/home/<user>/.config/dotfiles-private/pitchfork/.config/pitchfork/home-assistant/core.toml"]
+
+[namespaces.ha-frontend]
+dir = "/home/<user>/repos/home-assistant/frontend"
+config = ["/home/<user>/.config/dotfiles-private/pitchfork/.config/pitchfork/home-assistant/frontend.toml"]
+```
+
+See [Core behind the proxy](/development/home-assistant/proxy) for Core's network settings.

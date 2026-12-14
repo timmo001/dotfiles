@@ -4,6 +4,7 @@ description: Find out which app settings, package lists and repository details l
 search:
   keywords:
     - private overlay
+    - .dot-private.yml
     - dot-git.yml
     - mcp.yml
     - pacman
@@ -13,14 +14,18 @@ search:
 
 Behaviour prefers CLI flags. Environment variables cover process context and secrets. Machine-specific and private data stay in `~/.config/dotfiles-private`.
 
+## Choose where a setting belongs
+
 | Piece | Why |
 | --- | --- |
 | Private overlay | Host-only config, secrets, package lists, browser checks, `dot-git.yml` |
-| Public packages | Signed `timmo` repo plus AUR where needed |
+| Public packages | Official, CachyOS and signed `timmo` repositories plus the AUR where needed |
 | Private packages | Optional private pacman repo via the private publish flow |
-| Stow packages | App config in this repo; see [Stow packages](/stow/) and the Station / Agents pages |
+| Stow packages | App config in this repo; see [Stow packages](/stow/), [Station](/station/) and [Agents](/agents/) |
 | Private selection | `.dot-private.yml` lists the private stow packages and MCP servers Station takes; the rest stay on the desktop |
 | Env vars | `DOT_*` and `DOTFILES_*` influence `dot` and session tooling |
+
+## Find the private config
 
 | Private file (typical) | Role |
 | --- | --- |

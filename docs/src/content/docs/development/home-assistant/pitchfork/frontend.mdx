@@ -1,0 +1,32 @@
+---
+title: Frontend daemons
+description: Configure the watch build and give each frontend checkout its own serve port.
+search:
+  keywords:
+    - frontend.toml
+    - ha-frontend
+    - pnpm dev
+    - pnpm dev:serve
+    - serve.args
+---
+
+## Set up the build and serve targets
+
+`home-assistant/frontend.toml`:
+
+```toml
+[daemons.build]
+run = "exec env HA_DEV_BACKGROUND=0 pnpm dev --fetch-translations"
+ready_output = { pattern = "Build done", timeout = "10m" }
+
+[daemons.serve]
+run = """
+args="${XDG_STATE_HOME:-$HOME/.local/state}/dot/homeassistant/{{ namespace }}.serve.args"
+eval "set -- $(cat "$args" 2>/dev/null)"
+exec env HA_DEV_BACKGROUND=0 pnpm dev:serve --fetch-translations -p "$PORT" "$@"
+"""
+port = { expect = [8124], bump = 10 }
+ready_cmd = { run = 'curl -fsS -o /dev/null "http://127.0.0.1:$PORT/"', timeout = "10m" }
+```
+
+The main checkout keeps 8124 while it's free; a worktree's `serve` is bumped off it.

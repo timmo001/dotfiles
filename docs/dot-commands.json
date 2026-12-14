@@ -36,7 +36,8 @@
       "/dot/commands/overlay",
       "/dot/commands/hdr",
       "/dot/commands/game",
-      "/dot/commands/macropad"
+      "/dot/commands/macropad",
+      "/dot/commands/screen"
     ]
   },
   {

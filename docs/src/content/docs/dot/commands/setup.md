@@ -1,6 +1,6 @@
 ---
 title: dot setup
-description: "Set up package repositories and Herdr machines"
+description: "Set up package repositories, Herdr machines and Station's system"
 sidebar:
   label: setup
 search:
@@ -12,11 +12,12 @@ search:
     - setup public repo
     - setup herdr
     - setup herdr machines
+    - setup station
 ---
 
 <!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->
 
-Set up package repositories and Herdr machines
+Set up package repositories, Herdr machines and Station's system
 
 ```text
 dot setup <subcommand> [flags]
@@ -134,4 +135,26 @@ Sync SSH authorised keys, known hosts and saved `hc` machines from the private ~
 
 ```bash
 dot setup herdr machines
+```
+
+## `dot setup station`
+
+Apply Station's system setup
+
+```text
+dot setup station [flags]
+```
+
+Install Station's root-owned files when they differ: passwordless sudo for this user (checked with visudo first), the logind lid settings, the polkit rule for dot screen, Plasma Login Manager's autologin and the game, desk and headless commands in /usr/local/bin, with the Moonlight login session dot screen moonlight uses. Then set the boot target to multi-user.target, turn on lingering, move Kestrel's recordings into their own btrfs subvolume so snapper's root snapshots leave them out (stopping Kestrel while they move), and enable KRdp and Sunshine so they start with a screen session (their logins are set in System Settings › Remote Desktop and Sunshine's web UI), pick Plasma's on-screen keyboard as KWin's input method, make Chromium the default browser for xdg-settings and Plasma, and turn on KWin's game controller plugin, which moves the pointer with a controller while no app has it open. dot init runs it, and dot up runs it before the system upgrade.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot setup station
 ```

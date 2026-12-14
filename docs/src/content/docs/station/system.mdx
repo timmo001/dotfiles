@@ -1,0 +1,23 @@
+---
+title: System setup and services
+description: See which settings dot up applies so Station can run unattended and switch screens over SSH.
+search:
+  keywords:
+    - boot target
+    - lid
+    - sudo
+    - polkit
+    - lingering
+    - firewall
+    - ufw
+---
+
+## Apply system settings
+
+[`dot up`](/dot/commands/up) checks each setting before applying it, so a configured machine needs no elevation. It sets up passwordless sudo for unattended runs, the lid and boot target, lingering user services and a polkit rule so [`dot screen`](/station/screens) works over SSH.
+
+## Keep services running
+
+Station hosts the house's long-running services, including dependency updates, review tooling and containers moved from other machines. The [private overlay](/configuration) selects which ones to stow.
+
+[`dot firewall`](/dot/commands/firewall) maintains the ufw rules. A new service gets its port by joining that list rather than through a manual change.

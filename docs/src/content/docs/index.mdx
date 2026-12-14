@@ -1,10 +1,14 @@
 ---
 title: Dotfiles
-description: An agent-driven Omarchy setup for development, desktop, and automation.
+description: Explore how I run Station as an always-on Arch server and a TV games console with a shared OpenCode setup.
 search:
   keywords:
     - overview
-    - omarchy
+    - Station
+    - CachyOS
+    - Dell XPS 15
+    - Plasma
+    - Steam
     - arch
     - gnu stow
     - dot
@@ -12,7 +16,9 @@ search:
     - mcp
 ---
 
-My [Omarchy](https://omarchy.org) dotfiles (Arch-based). [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks each machine. It covers public config, desktop customisations, git tooling and a shared [OpenCode](https://opencode.ai) setup. Private machine details live in a separate overlay.
+Station is a Dell XPS 15 on [CachyOS](https://cachyos.org) that runs as an always-on server and the TV games console. It shares the [Omarchy desktop](https://dotfiles.timmo.dev/) setup without the Omarchy session. [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks the machine. Private machine details live in a separate overlay.
+
+<PageCards paths={["/getting-started", "/configuration", "/stow", "/distros"]} />
 
 ```bash
 # Check every update, pick what to apply, then run it
@@ -38,10 +44,6 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
     <figcaption><code>dot</code> sets up and maintains the machine</figcaption>
   </figure>
   <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-    <img src="/illustrations/desktop.svg" alt="" width="120" height="120" />
-    <figcaption>Hyprland and the Omarchy Shell make the desktop</figcaption>
-  </figure>
-  <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
     <img src="/illustrations/agents.svg" alt="" width="120" height="120" />
     <figcaption>Agents share skills and guidance</figcaption>
   </figure>
@@ -49,33 +51,31 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
 
 ## Everything here
 
-Each section has a tab in the header. Start with [Getting started](/getting-started/) on a fresh machine.
-
-<PageCards paths={["/getting-started", "/configuration", "/stow", "/distros"]} />
+Each section has a tab in the header.
 
 ### [dot](/dot/)
 
-The CLI that sets up, updates and checks each machine, and every command it has.
+Set up, update and check Station, or look up a command and its options.
 
 <PageCards paths={["/dot/commands", "/dot/agents", "/dot/commands/up", "/dot/commands/doctor"]} />
 
-### [Desktop](/desktop/)
+### [Station](/station/)
 
-Hyprland, its session, the bar and the terminal, layered on Omarchy.
+Switch the TV between sessions, keep services running and connect to a terminal.
 
-<PageCards paths={["/desktop/hyprland", "/desktop/uwsm", "/desktop/omarchy-shell", "/desktop/ghostty", "/desktop/herdr"]} />
+<PageCards paths={["/station/screens", "/station/system", "/station/herdr", "/station/herdr/mods", "/station/ghostty", "/station/changes"]} />
 
 ### [Agents](/agents/)
 
-The coding agents, the skills they share and the wiring that keeps them in step.
+See how OpenCode and Pi share skills and instructions.
 
-<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi", "/agents/cursor"]} />
+<PageCards paths={["/agents/skills", "/agents/pi", "/agents/opencode", "/agents/opencode/setup", "/agents/opencode/commands", "/agents/opencode/plugins"]} />
 
 ### [Development](/development/)
 
-The projects worked on most days, run as local dev servers.
+Run Home Assistant Core and the frontend together or in separate worktrees.
 
-<PageCards paths={["/development/home-assistant"]} />
+<PageCards paths={["/development/home-assistant", "/development/home-assistant/commands", "/development/home-assistant/behaviour", "/development/home-assistant/worktrees", "/development/home-assistant/proxy", "/development/home-assistant/pitchfork", "/development/home-assistant/dot-config"]} />
 
 ## Machine-readable docs
 
@@ -83,9 +83,11 @@ Build-time [llms.txt](https://llmstxt.org) bundles and a read-only docs MCP, gen
 
 | URL | Use |
 | --- | --- |
-| https://dotfiles.timmo.dev/llms.txt | Compact page index |
-| https://dotfiles.timmo.dev/llms-full.txt | Full docs bundle |
-| https://dotfiles.timmo.dev/mcp | Hosted MCP (search, page and navigation) |
+| [llms.txt](https://arch-station.dotfiles.timmo.dev/llms.txt) | Compact page index |
+| [llms-full.txt](https://arch-station.dotfiles.timmo.dev/llms-full.txt) | Full docs bundle |
+| [MCP](https://arch-station.dotfiles.timmo.dev/mcp) | Hosted MCP (search, page and navigation) |
 | `/{route}.md` | One page as Markdown |
 
 Ask AI on the site is off. For live repo state, use [context](https://context.timmo.dev) rather than these static bundles.
+
+<MovedSections sections={{ core: "/#everything-here" }} />

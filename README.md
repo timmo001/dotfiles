@@ -2,18 +2,18 @@
 
 ![Dotfiles](.github/social-preview.png)
 
-Personal [Omarchy](https://omarchy.org) dotfiles, managed with [GNU Stow](https://www.gnu.org/software/stow/) and the `dot` command.
+Personal dotfiles for Station, an always-on [CachyOS](https://cachyos.org) server and TV games console, managed with [GNU Stow](https://www.gnu.org/software/stow/) and the `dot` command.
 
-**Docs:** <https://dotfiles.timmo.dev>
+**Docs:** <https://arch-station.dotfiles.timmo.dev>
 
 > [!CAUTION]
-> This repository is for reference. The configs are tuned for Omarchy and my machines, with a private overlay that is not public, so installation is not recommended. Have your agents borrow the pieces you want instead.
+> This repository is for reference. The configs are tuned for Station and a private overlay that is not public, so installation is not recommended. Have your agents borrow the pieces you want instead.
 
 ## Quick start
 
 ```bash
 # Public source of truth; stow packages live under this checkout
-git clone git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
+git clone --branch distro/arch-station git@github.com:timmo001/dotfiles.git ~/.config/dotfiles
 
 # Private overlay clone during init needs an authenticated gh
 gh auth status || gh auth login
@@ -37,18 +37,19 @@ Ongoing: `dot doctor` (health checks), `dot up` (check and apply every update).
 
 Each section has a tab on the site; its landing page links the rest.
 
-- [Home](https://dotfiles.timmo.dev/) · [getting started](https://dotfiles.timmo.dev/getting-started/) · [configuration](https://dotfiles.timmo.dev/configuration/) · [stow packages](https://dotfiles.timmo.dev/stow/) · [distros](https://dotfiles.timmo.dev/distros/)
-- [`dot`](https://dotfiles.timmo.dev/dot/) · [commands](https://dotfiles.timmo.dev/dot/commands/) · [agent tools](https://dotfiles.timmo.dev/dot/agents/)
-- [Desktop](https://dotfiles.timmo.dev/desktop/): Hyprland, UWSM, Omarchy Shell, Ghostty, Herdr
-- [Agents](https://dotfiles.timmo.dev/agents/) · [OpenCode](https://dotfiles.timmo.dev/agents/opencode/) · [skills](https://dotfiles.timmo.dev/agents/skills/)
-- [Development](https://dotfiles.timmo.dev/development/) · [Home Assistant](https://dotfiles.timmo.dev/development/home-assistant/)
+- [Guide](https://arch-station.dotfiles.timmo.dev/) · [getting started](https://arch-station.dotfiles.timmo.dev/getting-started/) · [configuration](https://arch-station.dotfiles.timmo.dev/configuration/) · [stow packages](https://arch-station.dotfiles.timmo.dev/stow/) · [distros](https://arch-station.dotfiles.timmo.dev/distros/)
+- [`dot`](https://arch-station.dotfiles.timmo.dev/dot/) · [commands](https://arch-station.dotfiles.timmo.dev/dot/commands/) · [agent tools](https://arch-station.dotfiles.timmo.dev/dot/agents/)
+- [Station](https://arch-station.dotfiles.timmo.dev/station/) · [TV and screen modes](https://arch-station.dotfiles.timmo.dev/station/screens/) · [system setup and services](https://arch-station.dotfiles.timmo.dev/station/system/) · [Herdr](https://arch-station.dotfiles.timmo.dev/station/herdr/) · [Ghostty](https://arch-station.dotfiles.timmo.dev/station/ghostty/) · [changes from the desktop](https://arch-station.dotfiles.timmo.dev/station/changes/)
+- [Agents](https://arch-station.dotfiles.timmo.dev/agents/) · [skills](https://arch-station.dotfiles.timmo.dev/agents/skills/) · [Pi](https://arch-station.dotfiles.timmo.dev/agents/pi/) · [OpenCode](https://arch-station.dotfiles.timmo.dev/agents/opencode/)
+- [Development](https://arch-station.dotfiles.timmo.dev/development/) · [Home Assistant](https://arch-station.dotfiles.timmo.dev/development/home-assistant/)
 
 Detail lives in code and `--help`. The site stays a short what-and-why reference.
 
 ## Layout
 
-- `dot/` — `dot` CLI source
-- `docs/` — docs site
-- `agents/` — OpenCode config
-- `hypr/`, `uwsm/`, `ghostty/` — desktop packages
+- `dot/`: `dot` CLI source
+- `docs/`: docs site
+- `agents/`: OpenCode config
+- `station/`: system settings and screen commands
+- `plasma--station/`, `systemd--station/`: Plasma settings and user services
 - Stow packages for shell, editor, and related tools
