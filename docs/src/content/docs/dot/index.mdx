@@ -1,52 +1,50 @@
 ---
 title: The dot command
-description: Set up, update and check the server, manage repositories and run agents from one CLI.
+description: Check the app's setup, sync dotfiles, manage repositories and run agent tools from one CLI.
 search:
   keywords:
-    - cli
-    - dot command
-    - bun
-    - effect
+    - CLI
+    - Bun
+    - Effect
     - setup
     - health checks
     - help
+    - git
 ---
 
-`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It handles setup, sync, stow, health checks, server helpers and the git tooling used day to day. Related commands share a first word, such as `dot git commit` and `dot agent lint`. `dot --help` or `dot help <command>` prints the same detail as these pages.
-
-:::note[On the server]
-This branch leaves out the desktop commands. See the [server overview](/server/) for what changed.
-:::
+`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) and [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. Related commands share a first word, such as `dot git commit` and `dot agent lint`. Find flags and subcommands in `dot --help`, `dot help <command>` or the reference generated from `dot/src/cli/spec.ts`.
 
 <PageCards paths={["/dot/commands", "/dot/agents"]} />
 
-## Set up and update the server
+## Set up and maintain the app
 
-`dot up` checks the dotfiles, mise tools, gh extensions, apt and release packages, then runs the updates you choose.
+`dot init` prepares the first checkout. `dot up` lets me pick updates to the dotfiles, tracked repos, skills, plugins and GitHub CLI extensions. The [app's options](/app/options/) handle Debian packages and mise tools. `dot doctor` runs parallel checks and saves a report.
 
-<PageCards paths={["/dot/commands/init", "/dot/commands/up", "/dot/commands/stow", "/dot/commands/doctor", "/dot/commands/setup"]} />
+<PageCards paths={["/dot/commands/init", "/dot/commands/up", "/dot/commands/stow", "/dot/commands/doctor", "/dot/commands/clean", "/dot/commands/completions"]} />
 
 ## Work across repositories
 
-Managed-repo lists, browser choices, and notification rules live in the private `dot-git.yml` overlay. Branch and stack context for agents come from the separate [context](https://context.timmo.dev) tool.
+Use `dot git diff` for local changes and commits ahead or behind, `dot git log` for recent commits and `dot git commit` for guarded commits. `dot git notifications` reads the GitHub inbox and `dot git issues` tracks open issues. `dot pr` lists open pull requests, reviews and recent activity. `dot repo` lists, searches and previews new tracked repos.
+
+Managed repos, browser choices and notification rules live in the private `dot-git.yml`. Branch and stack context for agents comes from the separate [context](https://context.timmo.dev) tool.
 
 <PageCards paths={["/dot/commands/git", "/dot/commands/repo", "/dot/commands/pr", "/dot/commands/homeassistant"]} />
 
-## Run the server
+## Check the container and server tools
 
-<PageCards paths={["/dot/commands/herdr", "/dot/commands/tunnel", "/dot/commands/fans", "/dot/commands/firewall", "/dot/commands/reload"]} />
+Check available updates, take a CPU and memory snapshot with a filtered process tree or get the work-time status as JSON. The CLI still has server helpers for user services and timers, shared Cloudflare tunnels and fan control from a Home Assistant temperature. The container has no systemd. See [what's off in the app](/app/limits/) before using the inherited commands.
 
-## Wire up agents
+<PageCards paths={["/dot/commands/updates", "/dot/commands/snapshot", "/dot/commands/work-time", "/dot/commands/services", "/dot/commands/tunnel", "/dot/commands/fans"]} />
 
-<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/session"]} />
+## Set up agents and workspaces
 
-## Watch the machine
+Sync instructions, MCP settings, skills and the notes capture picker. `dot agent` also detects agent sessions and runs repository lint or advisory Oxlint on changed lines. `dot herdr` manages shared workspaces and attached context. `dot run` sets a deadline and cleans up the process group.
 
-<PageCards paths={["/dot/commands/updates", "/dot/commands/services", "/dot/commands/snapshot", "/dot/commands/backup"]} />
+<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/notes", "/dot/commands/herdr", "/dot/commands/run"]} />
 
 <MovedSections sections={{
-  "setup-and-maintenance": "/dot#set-up-and-update-the-server",
-  "git-and-repos": "/dot#work-across-repositories",
-  server: "/dot#run-the-server",
-  "agents-and-tooling": "/dot#wire-up-agents",
+  "setup-and-maintenance": "/dot/#set-up-and-maintain-the-app",
+  "git-and-repos": "/dot/#work-across-repositories",
+  "server": "/dot/#check-the-container-and-server-tools",
+  "agents-and-tooling": "/dot/#set-up-agents-and-workspaces",
 }} />

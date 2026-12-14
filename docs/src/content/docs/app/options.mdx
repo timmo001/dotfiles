@@ -1,0 +1,28 @@
+---
+title: App options and config
+description: Match Debian packages and mise tools to the right app options and see which files the app manages.
+search:
+  keywords:
+    - Supervisor
+    - system_packages
+    - tools
+    - .dot-public-packages
+    - .dot-public-tools
+    - opencode.jsonc
+    - AGENTS.md
+---
+
+The app installs the packages and tools. [`dot init`](/dot/commands/init/) and [`dot doctor`](/dot/commands/doctor/) read the options from the Supervisor and report what's missing.
+
+## Add a package or tool
+
+Add a new requirement to the matching list in the repository, then add it to the app option by hand and restart the app.
+
+| What to add | List | App option |
+| --- | --- | --- |
+| Debian packages to install on start | `.dot-public-packages` | `system_packages` |
+| [mise](https://mise.jdx.dev) tools to keep on the latest version | `.dot-public-tools` | `tools` |
+
+## Keep the app's settings in place
+
+The app owns `~/.config/mise/config.toml`. It also links `opencode.json`, `AGENTS.md` and `skills` in `~/.config/opencode` into `/config`. `dot stow` leaves those files and links alone. [`dot mcp sync`](/dot/commands/mcp/) adds the private config in a separate, untracked `~/.config/opencode/opencode.jsonc`.

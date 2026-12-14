@@ -30,9 +30,9 @@ const groupMap = {
   Machine: [
     'status',
     'updates',
+    'reload',
     'daemon',
     'services',
-    'reload',
     'run',
     'http',
     'snapshot',

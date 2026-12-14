@@ -1,6 +1,6 @@
 ---
 title: dot doctor
-description: "Run parallel health checks for dependencies, repositories, stow integrity, services, apt packages, firewall rules, and OpenCode/Herdr integration."
+description: "Run parallel health checks for dependencies, repositories, stow integrity, the app's packages and tools, and OpenCode/Herdr integration."
 sidebar:
   label: doctor
 search:
@@ -10,7 +10,7 @@ search:
 
 <!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->
 
-Run parallel health checks for dependencies, repositories, stow integrity, services, apt packages, firewall rules, and OpenCode/Herdr integration. A timestamped report is always written under ~/.local/state/dot/logs/.
+Run parallel health checks for dependencies, repositories, stow integrity, the app's packages and tools, and OpenCode/Herdr integration. A timestamped report is always written under ~/.local/state/dot/logs/.
 
 ```text
 dot doctor [flags]
@@ -29,8 +29,8 @@ Run health checks on the dotfiles system. All checks run in parallel and each se
 ```text
 Dependencies and configured gh extensions
 Repositories, origin HEAD, git config, and stow integrity
-OpenCode, Herdr, notifications, timers, and registered services
-Public/private apt packages, managed firewall rules, and Syncthing
+OpenCode, Herdr, notifications, and the session queue
+Public/private app packages and tools
 ```
 
 **Exit codes**

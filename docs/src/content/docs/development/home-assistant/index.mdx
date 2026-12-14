@@ -11,25 +11,19 @@ search:
     - Herdr
 ---
 
-I work on [Home Assistant Core](https://github.com/home-assistant/core) and the [frontend](https://github.com/home-assistant/frontend) most days. `dot homeassistant` (`dot ha`) sets up each repository, then runs its dev server as a [pitchfork](https://pitchfork.jdx.dev) daemon so it gets a stable HTTPS URL from pitchfork's proxy. Under [Herdr](/server/herdr/), each command opens its own tab in the `[HA] Core` or `[HA] Frontend` workspace.
+I work on [Home Assistant Core](https://github.com/home-assistant/core) and the [frontend](https://github.com/home-assistant/frontend) most days. `dot homeassistant` (`dot ha`) sets up each repository, then runs its dev server as a [pitchfork](https://pitchfork.jdx.dev) daemon so it gets a stable HTTPS URL from pitchfork's proxy. Under [Herdr](https://herdr.dev), each command opens its own tab in the `[HA] Core` or `[HA] Frontend` workspace.
 
-The short `hacdev`, `hafdev*` and `hadev*` functions in `.zshrc` just call `dot ha`. Repository paths, workspaces, daemon names, URLs and serve targets live in the private `~/.config/dot/homeassistant.yml`, and the pitchfork config lives in the private overlay too. See the [Pitchfork config](/development/home-assistant/pitchfork) and [dot config](/development/home-assistant/dot-config) with real URLs replaced.
+## Run the servers and suites
 
-## Run Core and the frontend
+The short `hacdev`, `hafdev*` and `hadev*` functions in `.zshrc` just call `dot ha`.
 
-<PageCards paths={[
-  "/development/home-assistant/commands",
-  "/development/home-assistant/behaviour",
-  "/development/home-assistant/worktrees",
-]} />
+<PageCards paths={["/development/home-assistant/commands", "/development/home-assistant/behaviour", "/development/home-assistant/worktrees"]} />
 
-## Configure the proxy and serve targets
+## Set up the proxy and serve targets
 
-<PageCards paths={[
-  "/development/home-assistant/proxy",
-  "/development/home-assistant/pitchfork",
-  "/development/home-assistant/dot-config",
-]} />
+Repository paths, workspaces, daemon names, URLs and serve targets live in the private `~/.config/dot/homeassistant.yml`. The pitchfork config lives in the private overlay too. The examples replace the real URLs.
+
+<PageCards paths={["/development/home-assistant/proxy", "/development/home-assistant/pitchfork", "/development/home-assistant/dot-config"]} />
 
 <MovedSections sections={{
   "commands": "/development/home-assistant/commands",

@@ -9,29 +9,31 @@ search:
     - dotfiles-skills
     - dot skills
     - dotfiles-docs
+    - .dot-skills.yml
 ---
 
-Reusable agent workflows live in [timmo001/skills](https://github.com/timmo001/skills). The generated catalogue is [SKILLS.md](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue) (name + description per skill). That repo is the source of truth; this docs site does not regenerate a full skills page.
+Reusable agent workflows live in [timmo001/skills](https://github.com/timmo001/skills). Its generated [SKILLS.md](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue) lists each skill and its description. This site links to the catalogue rather than generating a second copy.
 
-## Find and update a shared skill
+## Update shared skills
 
 | Piece | Why |
 | --- | --- |
-| `~/.local/share/dot/skills` | dot-managed checkout of the skills repo, detached at the latest `main` and linked into `~/.agents/skills/` |
+| `~/.local/share/dot/skills` | Checkout managed by `dot`, detached at the latest `main` and linked into `~/.agents/skills/` |
 | `.agents/skills/` | Repo-local skills for this checkout only |
 | `dotfiles-skills/` | Global skills tied to dotfiles paths or private overlays |
-| `dot skills` | Validate, import, and update skills from the standalone repo |
+| `.dot-skills.yml` | Skills to leave out of the app, such as desktop-only ones |
+| [`dot skills`](/dot/commands/skills/) | Validate, import and update skills from the standalone repo |
 
-Edit reusable skills in `~/repos/skills` and push to `main`; the next `dot update` picks them up. Do not edit the managed checkout or live `~/.agents/skills` directly.
+Edit reusable skills in `~/repos/skills` and push to `main`. The next `dot update` picks them up. Don't edit the managed checkout or live `~/.agents/skills` directly.
 
-## Look up a local skill
+## Find a local skill
 
-Repo-only skills under `.agents/skills/` (registered via `skills.paths` in `opencode.json`). Shared first-party skills stay in the skills repo catalogue above.
+`skills.paths` in `opencode.json` points at `.agents/skills/` for this repo.
 
 | Skill | Role |
 | --- | --- |
-| `dotfiles-docs` | Author and maintain the Blume docs site (`docs/`, ubuntu-server.dotfiles.timmo.dev) |
+| `dotfiles-docs` | Write and maintain the Blume docs site in `docs/` |
 
-Harness overview: [Agents](/agents/). OpenCode layers and catalogues: [OpenCode](/agents/opencode/).
+See [Agents](/agents/) for the shared setup and [OpenCode](/agents/opencode/) for the commands and plugins.
 
-<MovedSections sections={{ "local-skills": "/agents/skills#look-up-a-local-skill" }} />
+<MovedSections sections={{ "local-skills": "/agents/skills/#find-a-local-skill" }} />

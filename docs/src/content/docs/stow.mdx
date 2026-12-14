@@ -1,23 +1,36 @@
 ---
-title: Stow Packages
-description: Short blurbs for the other stowed packages in this repo.
+title: Stow packages
+description: Look up the shell, editor and agent settings that dot links into the app's home directory.
+search:
+  keywords:
+    - bash
+    - fish
+    - zsh
+    - Neovim
+    - Lazygit
+    - Starship
+    - tmux
+    - Yazi
+    - Herdr
 ---
 
-Everything below is applied with `dot stow`. Dedicated pages cover [Agents](/agents/overview/) and [OpenCode](/agents/opencode/overview/). The rest stay as one-line blurbs. The desktop-only packages live on the [desktop build](https://dotfiles.timmo.dev/stow/).
+[`dot stow`](/dot/commands/stow/) links the packages below. See [Agents](/agents/) and [OpenCode](/agents/opencode/) for the agent setup. Desktop-only packages live on the [desktop build](https://dotfiles.timmo.dev/stow/).
+
+## Find a package
 
 | Package | Why it exists |
 | --- | --- |
-| `agents/` | Shared OpenCode assets; see [OpenCode](/agents/opencode/overview/) |
-| `bash/`, `fish/`, `zsh/` | Shell config and `dot` completions |
-| `dotfiles-skills/` | Global skills tied to these paths or private overlays; see [Skills](/agents/skills/) |
+| `agents/` | Shared OpenCode assets. See [OpenCode](/agents/opencode/) |
+| `bash/`, `zsh/` | Shell config. `dot` generates completions for Bash, Fish and Zsh |
+| `dotfiles-skills/` | Global skills tied to these paths or private overlays. See [Skills](/agents/skills/) |
 | `editorconfig/` | Shared editor formatting baseline |
 | `fastfetch/` | System info display config |
 | `lazygit/` | [Lazygit](https://github.com/jesseduffield/lazygit) custom commands wired to `dot` git helpers |
-| `mise/` | Global [mise](https://mise.jdx.dev) config for this machine class |
 | `neovim/` | [Neovim](https://neovim.io) editor config |
 | `ripgrep/` | Default ripgrep flags |
-| `scripts/` | `~/.local/bin` helpers and local Herdr plugins (Herdr itself comes with the app) |
+| `scripts/` | `~/.local/bin` helpers and local [Herdr](https://herdr.dev) plugins. Herdr itself comes with the app |
 | `starship/` | [Starship](https://starship.rs) prompt config |
 | `tmux/` | Terminal multiplexer fallback config |
 | `yazi/` | [Yazi](https://yazi-rs.github.io) file manager plugins and config |
 
+The [app manages the global mise config](/app/options/) itself, so this branch doesn't stow `~/.config/mise/config.toml`.

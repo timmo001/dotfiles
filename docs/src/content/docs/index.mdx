@@ -1,22 +1,21 @@
 ---
 title: Dotfiles
-description: Set up and maintain a headless Ubuntu server and connect to its shared Herdr session.
+description: See how I set up and maintain the OpenCode app on Home Assistant with GNU Stow and dot.
 search:
   keywords:
     - overview
-    - Ubuntu Server
-    - remote Herdr
-    - SSH
-    - gnu stow
-    - dot
+    - Home Assistant Green
+    - Debian container
+    - OpenCode app
+    - GNU Stow
     - llms.txt
-    - mcp
+    - MCP
 ---
 
-The headless [Ubuntu Server](https://ubuntu.com/server) build of my dotfiles keeps the terminal and service tools from my [Omarchy desktop](https://dotfiles.timmo.dev/) and hosts a [Herdr](/server/herdr/) session for remote clients. [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks the machine. Private machine details live in a separate overlay.
+My dotfiles for the [OpenCode app](/app/) on Home Assistant are a cut-down copy of the [Ubuntu server](https://ubuntu-server.dotfiles.timmo.dev/) setup. The app runs as root in a Debian container with no systemd. The container resets on every start. [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI checks the machine and reports what the app still needs to install. Private machine details live in a separate overlay.
 
 :::note[Work in progress]
-This build is ahead of the real server. See [what's still open](/server/#still-open).
+This build still carries some NAS code. See [what's off in the app](/app/limits/).
 :::
 
 ```bash
@@ -40,7 +39,7 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
   </figure>
   <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
     <img src="/logo-dark.svg" alt="" width="120" height="120" />
-    <figcaption><code>dot</code> sets up and maintains the machine</figcaption>
+    <figcaption><code>dot</code> checks and maintains the setup</figcaption>
   </figure>
   <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
     <img src="/illustrations/agents.svg" alt="" width="120" height="120" />
@@ -50,33 +49,33 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
 
 ## Everything here
 
-Each section has a tab in the header. Start with [Getting started](/getting-started/) on a fresh machine.
+Each section has a tab in the header. Start with [Getting started](/getting-started/) in a fresh container.
 
 <PageCards paths={["/getting-started", "/configuration", "/stow", "/distros"]} />
 
 ### [dot](/dot/)
 
-The CLI that sets up, updates and checks each machine, and every command it has.
+Check and update the dotfiles, work across repositories and look up every command.
 
 <PageCards paths={["/dot/commands", "/dot/agents", "/dot/commands/up", "/dot/commands/doctor"]} />
 
-### [Server](/server/)
+### [OpenCode app](/app/)
 
-Connect to the shared terminal over SSH and compare the server build with the desktop.
+Find out what survives a restart, what the app manages and how this branch differs from the desktop.
 
-<PageCards paths={["/server/herdr", "/server/herdr/remote", "/server/herdr/configuration", "/server/changes"]} />
+<PageCards paths={["/app/storage", "/app/options", "/app/limits", "/app/changes"]} />
 
 ### [Agents](/agents/)
 
-The coding agents, the skills they share and the wiring that keeps them in step.
+Find the skills, slash commands and plugins I use in OpenCode.
 
-<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi"]} />
+<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/opencode/commands", "/agents/opencode/plugins"]} />
 
 ### [Development](/development/)
 
-The projects worked on most days, run as local dev servers.
+Run Home Assistant Core and the frontend as local development servers.
 
-<PageCards paths={["/development/home-assistant", "/development/home-assistant/commands", "/development/home-assistant/worktrees"]} />
+<PageCards paths={["/development/home-assistant"]} />
 
 ## Machine-readable docs
 
@@ -84,11 +83,11 @@ Build-time [llms.txt](https://llmstxt.org) bundles and a read-only docs MCP, gen
 
 | URL | Use |
 | --- | --- |
-| [llms.txt](https://ubuntu-server.dotfiles.timmo.dev/llms.txt) | Compact page index |
-| [llms-full.txt](https://ubuntu-server.dotfiles.timmo.dev/llms-full.txt) | Full docs bundle |
-| [MCP endpoint](https://ubuntu-server.dotfiles.timmo.dev/mcp) | Hosted MCP (search, page and navigation) |
+| [https://opencode-app.dotfiles.timmo.dev/llms.txt](https://opencode-app.dotfiles.timmo.dev/llms.txt) | Compact page index |
+| [https://opencode-app.dotfiles.timmo.dev/llms-full.txt](https://opencode-app.dotfiles.timmo.dev/llms-full.txt) | Full docs bundle |
+| [https://opencode-app.dotfiles.timmo.dev/mcp](https://opencode-app.dotfiles.timmo.dev/mcp) | Hosted MCP (search, page and navigation) |
 | `/{route}.md` | One page as Markdown |
 
 Ask AI on the site is off. For live repo state, use [context](https://context.timmo.dev) rather than these static bundles.
 
-<MovedSections sections={{ core: "/#everything-here" }} />
+<MovedSections sections={{ "core": "/#everything-here", "app": "/app" }} />

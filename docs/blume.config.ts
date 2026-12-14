@@ -9,7 +9,7 @@ const distro = distroById(currentDistro);
 export default defineConfig(
   docsConfig({
     title: 'Dotfiles',
-    description: 'A headless Ubuntu server build of my dotfiles, with a shared Herdr session.',
+    description: 'The OpenCode app container on Home Assistant, set up with my dotfiles.',
     site: distro.site,
     github: {
       owner: 'timmo001',
@@ -25,7 +25,7 @@ export default defineConfig(
         { href: '/getting-started', icon: 'rocket', label: 'Getting started' },
         { href: '/dot/commands', icon: 'terminal', label: 'Commands' },
         { href: '/dot/commands/up', icon: 'refresh-cw', label: 'dot up' },
-        { href: '/server/herdr', icon: 'terminal', label: 'Herdr' },
+        { href: '/app', icon: 'box', label: 'OpenCode app' },
         { href: '/agents/opencode', icon: 'bot', label: 'OpenCode' },
         { href: '/development/home-assistant', icon: 'house', label: 'Home Assistant' },
       ],
@@ -38,7 +38,7 @@ export default defineConfig(
       tabs: [
         { label: 'Guide', path: '/' },
         { label: 'dot', path: '/dot' },
-        { label: 'Server', path: '/server' },
+        { label: 'OpenCode app', path: '/app' },
         { label: 'Agents', path: '/agents' },
         { label: 'Development', path: '/development' },
       ],
@@ -59,23 +59,15 @@ export default defineConfig(
             items: ['/dot/commands', '/dot/agents', ...dotCommandGroups],
           },
           {
-            label: 'Server',
-            root: '/server',
-            items: [
-              {
-                label: 'Herdr',
-                root: '/server/herdr',
-                items: ['/server/herdr/remote', '/server/herdr/configuration'],
-              },
-              '/server/changes',
-            ],
+            label: 'OpenCode app',
+            root: '/app',
+            items: ['/app/storage', '/app/options', '/app/limits', '/app/changes'],
           },
           {
             label: 'Agents',
             root: '/agents',
             items: [
               '/agents/skills',
-              '/agents/pi',
               {
                 label: 'OpenCode',
                 root: '/agents/opencode',
@@ -107,7 +99,13 @@ export default defineConfig(
     redirects: [
       // Each section's overview became its landing page
       { from: '/dot/overview', to: '/dot', status: 301 },
-      { from: '/server/overview', to: '/server', status: 301 },
+      { from: '/app/overview', to: '/app', status: 301 },
+      { from: '/server/changes', to: '/app/changes', status: 301 },
+      { from: '/server', to: '/app', status: 301 },
+      { from: '/server/overview', to: '/app', status: 301 },
+      { from: '/server/herdr', to: '/app', status: 301 },
+      { from: '/herdr', to: '/app', status: 301 },
+      { from: '/desktop/herdr', to: '/app', status: 301 },
       { from: '/agents/overview', to: '/agents', status: 301 },
       { from: '/agents/opencode/overview', to: '/agents/opencode', status: 301 },
       { from: '/opencode', to: '/agents/opencode', status: 301 },
@@ -120,17 +118,15 @@ export default defineConfig(
       { from: '/reference/agents', to: '/agents/opencode', status: 301 },
       { from: '/reference/commands', to: '/agents/opencode/commands', status: 301 },
       { from: '/reference/plugins', to: '/agents/opencode/plugins', status: 301 },
-      { from: '/other-agents/pi', to: '/agents/pi', status: 301 },
+      { from: '/other-agents/pi', to: '/agents', status: 301 },
       { from: '/other-agents/cursor', to: '/distros', status: 301 },
       { from: '/other-agents/agents-llms', to: '/', status: 301 },
       { from: '/agents/agents-llms', to: '/', status: 301 },
-      { from: '/pi', to: '/agents/pi', status: 301 },
+      { from: '/pi', to: '/agents', status: 301 },
+      { from: '/agents/pi', to: '/agents', status: 301 },
       { from: '/cursor', to: '/distros', status: 301 },
       { from: '/agents/cursor', to: '/distros', status: 301 },
       { from: '/agents-llms', to: '/', status: 301 },
-      { from: '/herdr', to: '/server/herdr', status: 301 },
-      { from: '/desktop/herdr', to: '/server/herdr', status: 301 },
-      // The Distros page links to the desktop build for desktop-only tools.
       { from: '/hyprland', to: '/distros', status: 301 },
       { from: '/ghostty', to: '/distros', status: 301 },
       { from: '/uwsm', to: '/distros', status: 301 },

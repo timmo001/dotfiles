@@ -1,16 +1,25 @@
 ---
-title: Getting Started
-description: Set up the OpenCode app container and keep it in sync.
+title: Getting started
+description: Set up the OpenCode app container, check for missing packages and tools and keep the dotfiles in sync.
+search:
+  keywords:
+    - Home Assistant
+    - bootstrap
+    - system_packages
+    - mise trust
+    - dot init
+    - dot doctor
+    - dot up
 ---
 
-How I set up the [OpenCode app](/app/overview/) on Home Assistant. Personal setup; not a turnkey install for other people.
+This is how I set up the [OpenCode app](/app/) on Home Assistant. It's a personal setup for reference. Borrow the pieces you want rather than installing it wholesale.
 
-## Bootstrap
+## Set up the container
 
-Add the Debian packages in `.dot-public-packages` to the app's `system_packages` option and the entries in `.dot-public-tools` to its `tools` option, then restart the app. Then, in its terminal:
+Add the Debian packages in `.dot-public-packages` to the app's `system_packages` option and the entries in `.dot-public-tools` to its `tools` option. [Restart the app with those options](/app/options/), then run these commands in its terminal:
 
 ```bash
-# Public source of truth; keep it under $HOME so it survives restarts
+# Keep the public checkout under $HOME so it survives restarts
 git clone --branch distro/opencode-app https://github.com/timmo001/dotfiles.git ~/.config/dotfiles
 
 cd ~/.config/dotfiles
@@ -19,11 +28,11 @@ cd ~/.config/dotfiles
 mise trust
 mise run dot:build
 
-# First-use setup; reports missing packages and tools rather than installing them
+# First-use setup reports missing packages and tools rather than installing them
 ~/.config/dotfiles/scripts/.local/bin/dot init
 ```
 
-## Ongoing
+## Check the setup and apply updates
 
 ```bash
 # Health checks for the local setup
@@ -34,3 +43,8 @@ dot up
 ```
 
 Command detail is in `dot --help` and the [command reference](/dot/commands/).
+
+<MovedSections sections={{
+  "bootstrap": "/getting-started/#set-up-the-container",
+  "ongoing": "/getting-started/#check-the-setup-and-apply-updates",
+}} />

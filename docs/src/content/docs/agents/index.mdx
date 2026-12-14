@@ -1,33 +1,30 @@
 ---
 title: Agents
-description: See how OpenCode and Pi share skills and guidance on the server.
+description: Find the OpenCode setup and shared skills and see how dot keeps instructions and MCP settings in sync.
 search:
   keywords:
-    - opencode
-    - pi
+    - OpenCode
     - skills
-    - agents.md
-    - mcp
+    - AGENTS.md
+    - MCP
     - harness
 ---
 
-Coding agents in this setup share skills and AGENTS guidance. [OpenCode](https://opencode.ai) is the primary harness; Pi is a thinner companion. Shared skills live in a separate repo. `dot` keeps a checkout detached at the latest `main` and links it into `~/.agents/skills/`.
+[OpenCode](https://opencode.ai) is the main harness for day-to-day sessions, slash commands and plugins. Coding agents share skills and AGENTS guidance. The shared skills live in a separate repo. `dot` keeps a checkout detached at the latest `main` and links it into `~/.agents/skills/`.
 
-## Choose a coding agent
+## Find the OpenCode setup and skills
 
-<PageCards paths={["/agents/opencode", "/agents/pi"]} />
+<PageCards paths={["/agents/opencode", "/agents/skills"]} />
 
-## Keep skills and instructions in sync
-
-<PageCards paths={["/agents/skills", "/dot/agents"]} />
+## Keep the tools in sync
 
 | Mechanism | Role |
 | --- | --- |
-| [`dot agent sync`](/dot/commands/agent) | Mirror global AGENTS into other harness instruction files |
-| [`dot mcp sync`](/dot/commands/mcp) | Regenerate MCP configs from the private overlay; OpenCode repos opt in per checkout |
-| [`dot skills`](/dot/commands/skills) | Check and apply updates from the skills repo |
+| [`dot agent sync`](/dot/commands/agent/) | Mirror global AGENTS into other harness instruction files |
+| [`dot mcp sync`](/dot/commands/mcp/) | Regenerate MCP configs from the private overlay. OpenCode repos opt in per checkout |
+| [`dot skills`](/dot/commands/skills/) | Check and apply updates from the skills repo |
 | `~/.agents/skills/` | Shared skills linked from the latest skills repo `main` |
 
-OpenCode owns the full agent, command, and plugin stack. Pi reuses skills and AGENTS, not that stack. The [agent tools](/dot/agents) page covers how agents reach `dot` itself.
+<PageCards paths={["/dot/agents", "/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills"]} />
 
-<MovedSections sections={{ "shared-wiring": "/agents#keep-skills-and-instructions-in-sync" }} />
+<MovedSections sections={{ "shared-wiring": "/agents/#keep-the-tools-in-sync" }} />
