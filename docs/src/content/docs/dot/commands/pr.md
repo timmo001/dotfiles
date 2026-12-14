@@ -109,7 +109,6 @@ Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include draft
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
 | `--refresh` | Fetch now instead of using the five-minute cache |
-| `--open` | Open the tracked pull request page in the Git panel |
 | `--ignore` `<integer>` | Hide a PR locally from the panel and counters; requires --repo |
 | `--panel-json` | Return enabled repositories and their open pull requests as JSON |
 | `--help` `-h` | Show help information |
@@ -119,5 +118,4 @@ Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include draft
 ```bash
 dot pr list --panel-json
 dot pr list --refresh
-dot pr list --open
 ```

@@ -9,7 +9,6 @@ search:
     - git diff
     - git log
     - git log show
-    - git web
     - git commit
     - git shepherd
     - git notifications
@@ -17,8 +16,6 @@ search:
     - git notifications dismiss dependencies
     - git notifications dismiss remaining
     - git issues
-    - git watch
-    - git refresh
 ---
 
 <!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->
@@ -114,35 +111,6 @@ dot git log show [flags]
 | `--changes` `<choice>` | Preview uncommitted changes including untracked files, commits not pushed upstream, or fetched commits not pulled yet (choices: uncommitted, unpushed, incoming) |
 | `--help` `-h` | Show help information |
 
-## `dot git web`
-
-Open a Git web action using the repository's configured browser
-
-```text
-dot git web [flags]
-```
-
-Resolves repository browser settings from dot-git.yml, including linked worktrees. URL-only actions use the GitHub repository in the URL. Named browsers are argument lists under browsers; each repository can select one with browser, or work-time for links.work during work hours and links.personal otherwise. When links is set, links.sites rules come first and unselected links follow the same routing as dot link open. Without links or a selection, uses the desktop default, and --work-time selects the work browser during work hours outside calendar leave. --browser overrides the selection. The Git panel uses --work-time for web actions and --browser work for Alt+Enter and Alt+click.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--path` `<string>` | Repository directory; defaults to the current directory when no URL is supplied |
-| `--url` `<string>` | Web URL; defaults to the repository's GitHub page |
-| `--browser` `<string>` | Override the repository browser with a name from dot-git.yml |
-| `--work-time` | Use the work browser during work time, otherwise the desktop default |
-| `--actions` | Open the repository's GitHub Actions page |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot git web
-dot git web --browser work
-dot git web --url https://github.com/example/project/issues/1
-```
-
 ## `dot git commit`
 
 Commit staged changes through the guarded gateway. Subjects must be one line, have no trailing full stop, and stay within the hard length limit. Explicit --path scopes never imply git add -A; --amend keeps the existing message unless --message is supplied.
@@ -236,7 +204,7 @@ dot git shepherd
 
 ## `dot git notifications`
 
-Open the authenticated GitHub notification inbox. Without output, query or action flags, this opens the Omarchy shell panel. --all and --participating return filtered bar JSON.
+Read the authenticated GitHub notification inbox as JSON. --all and --participating filter it.
 
 ```text
 dot git notifications <subcommand> [flags]
@@ -344,7 +312,6 @@ Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requ
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
 | `--refresh` | Fetch now instead of using the five-minute cache |
-| `--open` | Open the tracked issue page in the Git panel |
 | `--panel-json` | Return enabled repositories and their open issues as JSON |
 | `--help` `-h` | Show help information |
 
@@ -353,51 +320,4 @@ Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requ
 ```bash
 dot git issues --panel-json
 dot git issues --refresh
-dot git issues --open
-```
-
-## `dot git watch`
-
-Print the Git panel's state from the dot daemon as JSON, then again after each part changes
-
-```text
-dot git watch [flags]
-```
-
-The daemon reads the Git panel's parts every minute: diff (as dot git diff --bar-json prints it), panel (dot git diff --panel-json), notifications (dot git notifications --bar-json), pullRequests (dot pr list --panel-json), issues (dot git issues --panel-json) and log (dot git log --panel-json). Each is { value } or { error }, and is missing until it has been read once. Each part is published as soon as it is read, and the daemon also keeps the whole snapshot in $XDG_RUNTIME_DIR/dot/status/git.json for the Git panel. Exits 1 when the daemon can't be reached or stops.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot git watch
-```
-
-## `dot git refresh`
-
-Ask the dot daemon to read the Git panel's state again
-
-```text
-dot git refresh [flags]
-```
-
-Returns once every part has been read; dot git watch prints the changes. Exits 1 when the daemon can't be reached.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--force` | Fetch pull requests and issues and re-read the commit log instead of using their caches |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot git refresh
-dot git refresh --force
 ```

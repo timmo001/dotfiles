@@ -1,6 +1,6 @@
 ---
 title: dot updates
-description: "Check everything dot up updates, for the status bar and OpenCode"
+description: "Check everything dot up updates, for status readers and OpenCode"
 sidebar:
   label: updates
 search:
@@ -8,18 +8,17 @@ search:
     - updates
     - updates status
     - updates refresh
-    - updates watch
 ---
 
 <!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->
 
-Check everything dot up updates, for the status bar and OpenCode
+Check everything dot up updates, for status readers and OpenCode
 
 ```text
 dot updates <subcommand> [flags]
 ```
 
-Refresh checks the dotfiles and dot-managed repositories, the managed skills checkout against timmo001/skills main, outdated and missing mise tools, every pending pacman and AUR update, packages from the public and private lists that aren't installed, Omarchy, and missing gh extensions and their upgrades. When dot daemon is running it keeps the status, refreshes it 15 minutes after the last full check, and answers status and refresh; watch needs it and exits 1 when it can't reach it or the daemon stops. Without the daemon, status reads the cache immediately and starts a background refresh once it is 15 minutes old, and refresh writes the cache atomically under a shared lock. Either way the cache is kept up to date. The bar's updates widget and the OpenCode skill-updates plugin read the daemon's status files ($XDG_RUNTIME_DIR/dot/status/updates-bar.json and updates.json) and run status or status --json while they are missing. status --json and watch --json print the status, its groups and the bar and footer output. Scheduled refreshes respect AUR HTTP-error backoff; manual refreshes retry immediately. Use --cache-dir and --timeout to override defaults; a custom --cache-dir always refreshes without the daemon.
+Read cached status immediately and refresh it in the background after 15 minutes. Refresh checks the dotfiles and dot-managed repositories, the managed skills checkout against timmo001/skills main, outdated and missing mise tools, pending apt upgrades, packages from the public and private lists that aren't installed, GitHub release packages and missing gh extensions. It writes the cache atomically under a shared lock. status --json prints the cached status, its groups and the bar and footer output for other readers such as the OpenCode skill-updates plugin. Use --cache-dir and --timeout to override defaults.
 
 **Options**
 
@@ -32,7 +31,6 @@ Refresh checks the dotfiles and dot-managed repositories, the managed skills che
 ```bash
 dot updates status
 dot updates refresh
-dot updates watch
 ```
 
 ## `dot updates status`
@@ -59,7 +57,7 @@ dot updates status --json
 
 ## `dot updates refresh`
 
-Refresh the update status and notify the shell
+Refresh the update status
 
 ```text
 dot updates refresh [flags]
@@ -71,8 +69,7 @@ dot updates refresh [flags]
 | --- | --- |
 | `--cache-dir` `<path>` | Status cache directory (default: XDG status-bar cache) |
 | `--timeout` `<integer>` | Maximum seconds for each external check |
-| `--scheduled` | Respect the AUR request backoff |
-| `--quick` | Skip the package and Omarchy checks, keeping their cached status |
+| `--quick` | Skip the apt and release package checks, keeping their cached status |
 | `--help` `-h` | Show help information |
 
 **Examples**
@@ -80,26 +77,4 @@ dot updates refresh [flags]
 ```bash
 dot updates refresh
 dot updates refresh --quick
-```
-
-## `dot updates watch`
-
-Print status-bar JSON from the dot daemon, then again after each change
-
-```text
-dot updates watch [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--json` | Print the status, its groups, and the bar and footer output, as JSON |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot updates watch
-dot updates watch --json
 ```
