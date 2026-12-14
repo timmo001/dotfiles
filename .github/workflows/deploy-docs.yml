@@ -33,7 +33,7 @@ jobs:
     # Only the distro branches have a stage; any other ref deploys nothing
     if: >-
       contains(fromJSON('["distro/arch-omarchy-quattro", "distro/arch-station", "distro/cloud", "distro/opencode-app", "distro/ubuntu-server"]'), github.ref_name)
-    uses: timmo001/workflows/.github/workflows/deploy-alchemy.yml@a510c560e40be4a2d03cccb602aabaf15dbd3fef # 20261211.2
+    uses: timmo001/workflows/.github/workflows/deploy-alchemy.yml@deb696ee7ba2edec222c4451b030865364c02376 # 20261213.0
     with:
       task: docs:deploy
       stage: >-
