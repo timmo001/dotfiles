@@ -9,13 +9,14 @@
 import { readFile, readdir, writeFile, mkdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { currentDistro } from '../current-distro.ts';
+import { distroById } from '../distros.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(root, '..');
 const outDir = path.join(root, 'src/content/docs/agents/opencode');
 
-const BRANCH = 'distro/arch-omarchy-quattro';
-const BLOB = `https://github.com/timmo001/dotfiles/blob/${BRANCH}`;
+const BLOB = `https://github.com/timmo001/dotfiles/blob/${distroById(currentDistro).branch}`;
 
 const OPENCODE_PREFIX = 'agents/.config/opencode';
 

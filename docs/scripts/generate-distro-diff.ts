@@ -103,7 +103,14 @@ const push = (line = '') => out.push(line);
 
 push('---');
 push('title: Changes from the desktop');
-push(`description: What the ${current.label} branch removed, changed and added compared with ${base.branch}.`);
+push(`description: Compare the files ${current.label} adds, changes and removes with the ${base.label} branch.`);
+push('search:');
+push('  keywords:');
+push(`    - ${current.branch}`);
+push(`    - ${base.branch}`);
+push('    - git diff');
+push('    - merge base');
+push('    - stow packages');
 push('---');
 push();
 push('<!-- Generated from git by `mise run docs:gen:distro-diff`. Do not edit by hand. -->');

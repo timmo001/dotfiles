@@ -24,7 +24,7 @@ Every `dot` command, generated from the same Effect command tree that powers par
 | [`dot up`](/dot/commands/up) | Check everything, pick what to update, then run it. |
 | [`dot stow`](/dot/commands/stow) | Re-stow public/private dotfiles |
 | [`dot clean`](/dot/commands/clean) | Unstow managed dotfiles |
-| [`dot setup`](/dot/commands/setup) | Set up package repositories and Herdr machines |
+| [`dot setup`](/dot/commands/setup) | Set up package repositories, Herdr machines and Station's system |
 | [`dot secrets`](/dot/commands/secrets) | Write other machines' secret files from this desktop |
 | [`dot completions`](/dot/commands/completions) | Generate shell completions |
 | [`dot doctor`](/dot/commands/doctor) | Run parallel health checks for dependencies, repositories, stow integrity, services, packages, browser configuration, hardware video, firewall rules, and OpenCode/Herdr integration. |
@@ -53,6 +53,7 @@ Every `dot` command, generated from the same Effect command tree that powers par
 | [`dot hdr`](/dot/commands/hdr) | Switch the primary monitor between HDR and SDR |
 | [`dot game`](/dot/commands/game) | Pause heavy background services and turn on HDR while gaming |
 | [`dot macropad`](/dot/commands/macropad) | Program and draw the 12-key, 4-knob macro pad |
+| [`dot screen`](/dot/commands/screen) | Switch Station's TV between gaming mode, the desktop, a Moonlight stream and nothing |
 
 ## Agents
 
@@ -85,6 +86,12 @@ Every `dot` command, generated from the same Effect command tree that powers par
 
 <MovedSections sections={{
   "dot-agent": "/dot/commands/agent",
+  "dot-agent-browser": "/dot/commands/agent#dot-agent-browser",
+  "dot-agent-browser-off": "/dot/commands/agent#dot-agent-browser-off",
+  "dot-agent-browser-on": "/dot/commands/agent#dot-agent-browser-on",
+  "dot-agent-browser-record": "/dot/commands/agent#dot-agent-browser-record",
+  "dot-agent-browser-shot": "/dot/commands/agent#dot-agent-browser-shot",
+  "dot-agent-browser-status": "/dot/commands/agent#dot-agent-browser-status",
   "dot-agent-detect": "/dot/commands/agent#dot-agent-detect",
   "dot-agent-lint": "/dot/commands/agent#dot-agent-lint",
   "dot-agent-oxlint": "/dot/commands/agent#dot-agent-oxlint",
@@ -236,6 +243,19 @@ Every `dot` command, generated from the same Effect command tree that powers par
   "dot-repo-list": "/dot/commands/repo#dot-repo-list",
   "dot-repo-search": "/dot/commands/repo#dot-repo-search",
   "dot-run": "/dot/commands/run",
+  "dot-screen": "/dot/commands/screen",
+  "dot-screen-desktop": "/dot/commands/screen#dot-screen-desktop",
+  "dot-screen-game": "/dot/commands/screen#dot-screen-game",
+  "dot-screen-keyboard": "/dot/commands/screen#dot-screen-keyboard",
+  "dot-screen-last": "/dot/commands/screen#dot-screen-last",
+  "dot-screen-moonlight": "/dot/commands/screen#dot-screen-moonlight",
+  "dot-screen-moonlight-session": "/dot/commands/screen#dot-screen-moonlight-session",
+  "dot-screen-off": "/dot/commands/screen#dot-screen-off",
+  "dot-screen-setup": "/dot/commands/screen#dot-screen-setup",
+  "dot-screen-status": "/dot/commands/screen#dot-screen-status",
+  "dot-screen-steam-beta": "/dot/commands/screen#dot-screen-steam-beta",
+  "dot-screen-steam-beta-desktop": "/dot/commands/screen#dot-screen-steam-beta-desktop",
+  "dot-screen-steam-beta-game": "/dot/commands/screen#dot-screen-steam-beta-game",
   "dot-secrets": "/dot/commands/secrets",
   "dot-secrets-push": "/dot/commands/secrets#dot-secrets-push",
   "dot-services": "/dot/commands/services",
@@ -272,6 +292,7 @@ Every `dot` command, generated from the same Effect command tree that powers par
   "dot-setup-private-repo": "/dot/commands/setup#dot-setup-private-repo",
   "dot-setup-public": "/dot/commands/setup#dot-setup-public",
   "dot-setup-public-repo": "/dot/commands/setup#dot-setup-public-repo",
+  "dot-setup-station": "/dot/commands/setup#dot-setup-station",
   "dot-skills": "/dot/commands/skills",
   "dot-skills-check": "/dot/commands/skills#dot-skills-check",
   "dot-skills-consumers": "/dot/commands/skills#dot-skills-consumers",
@@ -303,15 +324,19 @@ Every `dot` command, generated from the same Effect command tree that powers par
   "dot-tunnel-run": "/dot/commands/tunnel#dot-tunnel-run",
   "dot-up": "/dot/commands/up",
   "dot-up-agents": "/dot/commands/up#dot-up-agents",
+  "dot-up-clean": "/dot/commands/up#dot-up-clean",
   "dot-up-containers": "/dot/commands/up#dot-up-containers",
   "dot-up-dotfiles": "/dot/commands/up#dot-up-dotfiles",
   "dot-up-first-party": "/dot/commands/up#dot-up-first-party",
+  "dot-up-gh": "/dot/commands/up#dot-up-gh",
   "dot-up-herdr": "/dot/commands/up#dot-up-herdr",
+  "dot-up-packages": "/dot/commands/up#dot-up-packages",
   "dot-up-plugins": "/dot/commands/up#dot-up-plugins",
   "dot-up-repos": "/dot/commands/up#dot-up-repos",
   "dot-up-shell": "/dot/commands/up#dot-up-shell",
   "dot-up-skills": "/dot/commands/up#dot-up-skills",
   "dot-up-stow": "/dot/commands/up#dot-up-stow",
+  "dot-up-system": "/dot/commands/up#dot-up-system",
   "dot-up-tools": "/dot/commands/up#dot-up-tools",
   "dot-updates": "/dot/commands/updates",
   "dot-updates-refresh": "/dot/commands/updates#dot-updates-refresh",

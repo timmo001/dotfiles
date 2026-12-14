@@ -1,0 +1,33 @@
+---
+title: Core daemons
+description: Start the development instance after the frontend build and forward requests to a remote Core.
+search:
+  keywords:
+    - core.toml
+    - ha-core
+    - hass
+    - dot http forward
+    - CORS
+---
+
+## Set up the dev and prod targets
+
+`home-assistant/core.toml`:
+
+```toml
+[daemons.dev]
+run = "exec .venv/bin/hass -c config"
+depends = ["ha-frontend/build"]
+port = 8123
+ready_port = { port = 8123, timeout = "5m" }
+retry = true
+stop_signal = { signal = "SIGTERM", timeout = "60s" }
+
+[daemons.prod]
+run = "exec dot http forward --port 8126 --target http://homeassistant.local:8123 --cors-origin https://serve.ha-frontend.localhost --cors-suffix .ha-frontend.localhost"
+port = 8126
+ready_port = 8126
+retry = true
+```
+
+`--cors-origin` and `--cors-suffix` present a worktree's `https://serve.<worktree>.ha-frontend.localhost` origin to prod as the main serve origin, which prod already allows, and hand the browser back its own origin in the response.

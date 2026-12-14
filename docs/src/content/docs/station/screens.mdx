@@ -1,0 +1,32 @@
+---
+title: TV and screen modes
+description: Switch between Steam, Plasma and a Moonlight stream, or return to the text console.
+search:
+  keywords:
+    - dot screen
+    - gamescope
+    - game
+    - desk
+    - headless
+    - HDR
+    - Plasma Login Manager
+---
+
+Station boots to a text console and closing the lid never suspends it, so it runs services with nobody logged in. A screen session only exists while the TV needs one.
+
+## Choose a session
+
+[`dot screen`](/dot/commands/screen) switches what's on the TV. [`dot up`](/dot/commands/up) installs short commands for the common cases:
+
+| Command | Screen |
+| --- | --- |
+| `game` | [Steam](https://store.steampowered.com/)'s gaming mode ([gamescope](https://github.com/ValveSoftware/gamescope)) |
+| `desk` | The [Plasma](https://kde.org/plasma-desktop/) desktop |
+| `dot screen moonlight <host>` | A [Moonlight](https://moonlight-stream.org) stream from another machine |
+| `headless` | Nothing: back to the text console |
+
+Plasma Login Manager logs in to the chosen session, using CachyOS's own session helper so Steam's "Switch to Desktop" stays in step.
+
+## Switch HDR on Plasma
+
+[`dot hdr`](/dot/commands/hdr) switches HDR on or off in the Plasma session. `dot screen status` reports its state.
