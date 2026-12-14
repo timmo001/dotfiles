@@ -204,6 +204,7 @@ import { configureFirewallRules } from "../lib/firewallSetup.js";
 import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
 import { diffBarJson, diffPanelJson, diffRaw } from "../git/commands/Diff.js";
 import { gitCommitRaw } from "../git/commands/Commit.js";
+import { addToShepherd } from "../git/shepherdHandoff.js";
 import { gitWeb } from "../git/commands/Web.js";
 import { gitLog, gitLogShow } from "../git/commands/Log.js";
 import {
@@ -2039,12 +2040,12 @@ const gitCommitCommand = describe(
         "skip-agent-oxlint",
         "Commit despite agent Oxlint errors on changed lines",
       ),
-      noShepherd: bool(
-        "no-shepherd",
-        "Push without handing the pull request to Upkeep's Shepherd",
+      shepherd: bool(
+        "shepherd",
+        "After the push, hand the pull request to Upkeep's Shepherd",
       ),
     },
-    ({ amend, dryRun, message, noShepherd, paths, push, skipAgentOxlint }) =>
+    ({ amend, dryRun, message, paths, push, shepherd, skipAgentOxlint }) =>
       gitCommitRaw({
         message: optional(message),
         paths,
@@ -2052,7 +2053,7 @@ const gitCommitCommand = describe(
         push,
         dryRun,
         skipAgentOxlint,
-        shepherd: !noShepherd,
+        shepherd,
       }),
   ),
   "Commit staged changes through the guarded gateway. Subjects must be one line, have no trailing full stop, and stay within the hard length limit. Explicit --path scopes never imply git add -A; --amend keeps the existing message unless --message is supplied.",
@@ -2060,14 +2061,14 @@ const gitCommitCommand = describe(
     'dot git commit -m "Add commit gateway"',
     'dot git commit -m "Scope to one file" --path src/git/commands/Status.ts',
     'dot git commit -m "Commit and push" --push',
-    'dot git commit -m "Push without Shepherd" --push --no-shepherd',
+    'dot git commit -m "Push and hand to Shepherd" --push --shepherd',
     "dot git commit --amend",
     'dot git commit --amend -m "Reword the previous commit"',
     'dot git commit -m "Preview only" --dry-run',
   ],
   {
     description:
-      "Create a commit through dot's guarded gateway instead of raw git commit. The subject is validated as a single line with no trailing full stop and a length limit, then the staged set (or an explicit --path scope) is committed. It never runs git add -A.\n\nPass --amend to rewrite the previous commit instead of creating a new one; it keeps the existing message unless you pass --message. With --push, an amend force-pushes with --force-with-lease, never a plain force.\n\nAfter a push to a branch other than the default, and with upkeep installed, the pull request gh finds for the branch, or else the branch until its pull request opens, is handed to Upkeep's Shepherd, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine. Someone else's pull request goes with --theirs. Pass --no-shepherd to skip it; it never fails the commit or push. Every push from a session also lets go of the stacks it held from Shepherd while it worked on them (upkeep shepherd hold), so Shepherd carries on with them.\n\nIn repositories opted into agent Oxlint, the files being committed are linted and only findings on added or modified lines are reported. Warnings print and the commit continues; errors refuse the commit until they are fixed or --skip-agent-oxlint is passed. Agents are routed here by the dot-git-commit skill and blocked from raw git commit in the OpenCode permission config.",
+      "Create a commit through dot's guarded gateway instead of raw git commit. The subject is validated as a single line with no trailing full stop and a length limit, then the staged set (or an explicit --path scope) is committed. It never runs git add -A.\n\nPass --amend to rewrite the previous commit instead of creating a new one; it keeps the existing message unless you pass --message. With --push, an amend force-pushes with --force-with-lease, never a plain force.\n\nUpkeep's Shepherd is opt in. With --push --shepherd on a branch other than the default, and with upkeep installed, the pull request gh finds for the branch, or else the branch until its pull request opens, is handed to Shepherd, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine; dot git shepherd does the same after a push. Without --shepherd, a push sends Shepherd only a pull request it already looks after, so its fixes start from the latest session, and says so when it isn't looking after one. Someone else's pull request goes with --theirs. It never fails the commit or push. Every push from a session also lets go of the stacks it held from Shepherd while it worked on them (upkeep shepherd hold), so Shepherd carries on with them.\n\nIn repositories opted into agent Oxlint, the files being committed are linted and only findings on added or modified lines are reported. Warnings print and the commit continues; errors refuse the commit until they are fixed or --skip-agent-oxlint is passed. Agents are routed here by the dot-git-commit skill and blocked from raw git commit in the OpenCode permission config.",
     modes: [
       "(default)  Commit the staged set",
       "--path     Commit only named files",
@@ -2212,6 +2213,15 @@ const gitCommand = describe(
       gitLogCommand,
       gitWebCommand,
       gitCommitCommand,
+      describe(
+        Command.make("shepherd", {}, () => addToShepherd()),
+        "Hand the current branch's pull request to Upkeep's Shepherd, with this session",
+        ["dot git shepherd"],
+        {
+          description:
+            "Shepherd is opt in: run this after a push only when the user asks for it, or says yes when an agent asks. It hands Shepherd the pull request gh finds for the current branch, or else the branch until its pull request opens, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine, as dot git commit --push --shepherd does. Someone else's pull request goes with --theirs. While Shepherd is paused it hands over nothing.",
+        },
+      ),
       gitNotificationsCommand,
       gitIssuesCommand,
       describe(

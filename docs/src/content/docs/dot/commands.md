@@ -4130,7 +4130,7 @@ Create a commit through dot's guarded gateway instead of raw git commit. The sub
 
 Pass --amend to rewrite the previous commit instead of creating a new one; it keeps the existing message unless you pass --message. With --push, an amend force-pushes with --force-with-lease, never a plain force.
 
-After a push to a branch other than the default, and with upkeep installed, the pull request gh finds for the branch, or else the branch until its pull request opens, is handed to Upkeep's Shepherd, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine. Someone else's pull request goes with --theirs. Pass --no-shepherd to skip it; it never fails the commit or push. Every push from a session also lets go of the stacks it held from Shepherd while it worked on them (upkeep shepherd hold), so Shepherd carries on with them.
+Upkeep's Shepherd is opt in. With --push --shepherd on a branch other than the default, and with upkeep installed, the pull request gh finds for the branch, or else the branch until its pull request opens, is handed to Shepherd, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine; dot git shepherd does the same after a push. Without --shepherd, a push sends Shepherd only a pull request it already looks after, so its fixes start from the latest session, and says so when it isn't looking after one. Someone else's pull request goes with --theirs. It never fails the commit or push. Every push from a session also lets go of the stacks it held from Shepherd while it worked on them (upkeep shepherd hold), so Shepherd carries on with them.
 
 In repositories opted into agent Oxlint, the files being committed are linted and only findings on added or modified lines are reported. Warnings print and the commit continues; errors refuse the commit until they are fixed or --skip-agent-oxlint is passed. Agents are routed here by the dot-git-commit skill and blocked from raw git commit in the OpenCode permission config.
 
@@ -4153,7 +4153,7 @@ In repositories opted into agent Oxlint, the files being committed are linted an
 | `--push` | Push after committing |
 | `--dry-run` | Preview without changing anything |
 | `--skip-agent-oxlint` | Commit despite agent Oxlint errors on changed lines |
-| `--no-shepherd` | Push without handing the pull request to Upkeep's Shepherd |
+| `--shepherd` | After the push, hand the pull request to Upkeep's Shepherd |
 | `--help` `-h` | Show help information |
 
 **Message guards**
@@ -4181,10 +4181,32 @@ The exception requires owned origin fetch and push targets; global settings are 
 dot git commit -m "Add commit gateway"
 dot git commit -m "Scope to one file" --path src/git/commands/Status.ts
 dot git commit -m "Commit and push" --push
-dot git commit -m "Push without Shepherd" --push --no-shepherd
+dot git commit -m "Push and hand to Shepherd" --push --shepherd
 dot git commit --amend
 dot git commit --amend -m "Reword the previous commit"
 dot git commit -m "Preview only" --dry-run
+```
+
+### `dot git shepherd`
+
+Hand the current branch's pull request to Upkeep's Shepherd, with this session
+
+```text
+dot git shepherd [flags]
+```
+
+Shepherd is opt in: run this after a push only when the user asks for it, or says yes when an agent asks. It hands Shepherd the pull request gh finds for the current branch, or else the branch until its pull request opens, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine, as dot git commit --push --shepherd does. Someone else's pull request goes with --theirs. While Shepherd is paused it hands over nothing.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot git shepherd
 ```
 
 ### `dot git notifications`

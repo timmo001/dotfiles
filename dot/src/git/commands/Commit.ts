@@ -264,7 +264,7 @@ export interface GitCommitOptions {
   readonly amend: boolean;
   /** Commit even when agent Oxlint reports errors on changed lines. */
   readonly skipAgentOxlint: boolean;
-  /** After a push, hand the pull request to Upkeep's Shepherd; on unless `--no-shepherd`. */
+  /** After a push, hand the pull request to Upkeep's Shepherd (`--shepherd`); off by default, as Shepherd is opt in. */
   readonly shepherd: boolean;
 }
 
@@ -633,7 +633,7 @@ export function gitCommitRaw(
 
       yield* writeText(`${pushed.message}\n`);
 
-      if (options.shepherd) yield* handToShepherd();
+      yield* handToShepherd(options.shepherd);
     }
   }).pipe(Effect.withSpan("gitCommit.raw"), handleCommitError);
 }

@@ -72,6 +72,7 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `services_logs` | `dot services logs` | Read | Read-only |
 | `services_investigate` | `dot services investigate --print` | Read | Read-only |
 | `git_commit` | `dot git commit` | Write | Tool |
+| `git_shepherd` | `dot git shepherd` | Write | Tool |
 | `agent_oxlint` | `dot agent oxlint` | Read | Read-only |
 | `herdr_repo_open` | `dot herdr repo open` | Write | Tool |
 | `omarchy_plugin_add` | `dot omarchy plugin add` | Write | Tool |
