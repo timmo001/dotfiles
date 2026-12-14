@@ -34,7 +34,7 @@ dot herdr <subcommand> [flags]
 
 ## `dot herdr start`
 
-Start the herdr-core (hc) server
+Start the default Herdr server through herdr.service
 
 ```text
 dot herdr start [flags]
@@ -48,7 +48,7 @@ dot herdr start [flags]
 
 ## `dot herdr stop`
 
-Stop the herdr-core (hc) server, or check its status with --check.
+Stop the default Herdr server only when its panes are idle shells. Run outside Herdr; --check also works inside it. Lists active agents, commands, and background jobs, then exits if blocked.
 
 ```text
 dot herdr stop [flags]
@@ -58,7 +58,7 @@ dot herdr stop [flags]
 
 | Option | Description |
 | --- | --- |
-| `--check` | Report hc server status without stopping |
+| `--check` | Report blockers without stopping |
 | `--help` `-h` | Show help information |
 
 **Examples**
@@ -70,7 +70,7 @@ dot herdr stop
 
 ## `dot herdr restart`
 
-Restart the herdr-core (hc) server, or check its status with --check.
+Restart the default Herdr server only when its panes are idle shells. Run outside Herdr; --check also works inside it. Lists active agents, commands, and background jobs, then exits if blocked.
 
 ```text
 dot herdr restart [flags]
@@ -80,7 +80,7 @@ dot herdr restart [flags]
 
 | Option | Description |
 | --- | --- |
-| `--check` | Report hc server status without restarting |
+| `--check` | Report blockers without restarting |
 | `--help` `-h` | Show help information |
 
 **Examples**
@@ -229,7 +229,7 @@ Show context for a locally attached Herdr terminal
 dot herdr context [flags]
 ```
 
-Shows the selected space, tab, terminal, directory and Git repository from the open `herdr-app` window and `hc`. Desktop window focus is not required. JSON uses attached: false and null context fields when `herdr-app` is not open. --watch emits changed context as newline-delimited JSON, following `hc events` with a 5-second fallback. Send refresh followed by a newline on stdin to collect and emit context even when unchanged.
+Shows the selected workspace, tab, pane, directory and Git repository while a local foreground terminal client is connected to the selected Herdr session. Desktop window focus is not required. JSON uses attached: false and null context fields when no terminal is attached. Without --session, uses the SDK's HERDR_SOCKET_PATH, HERDR_SESSION and default socket selection. Local Linux process and socket checks do not detect remote clients. Probe failures exit non-zero with an error on stderr. --watch emits changed context as newline-delimited JSON, following workspace, tab and pane events with a 30-second fallback. Send refresh followed by a newline on stdin to collect and emit context even when unchanged. Watch failures emit null and an error on stderr; dropped connections reconnect automatically.
 
 **Options**
 

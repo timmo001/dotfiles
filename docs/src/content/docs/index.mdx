@@ -1,18 +1,23 @@
 ---
 title: Dotfiles
-description: An agent-driven Omarchy setup for development, desktop, and automation.
+description: Set up and maintain a headless Ubuntu server and connect to its shared Herdr session.
 search:
   keywords:
     - overview
-    - omarchy
-    - arch
+    - Ubuntu Server
+    - remote Herdr
+    - SSH
     - gnu stow
     - dot
     - llms.txt
     - mcp
 ---
 
-My [Omarchy](https://omarchy.org) dotfiles (Arch-based). [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks each machine. It covers public config, desktop customisations, git tooling and a shared [OpenCode](https://opencode.ai) setup. Private machine details live in a separate overlay.
+The headless [Ubuntu Server](https://ubuntu.com/server) build of my dotfiles keeps the terminal and service tools from my [Omarchy desktop](https://dotfiles.timmo.dev/) and hosts a [Herdr](/server/herdr/) session for remote clients. [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks the machine. Private machine details live in a separate overlay.
+
+:::note[Work in progress]
+This build is ahead of the real server. See [what's still open](/server/#still-open).
+:::
 
 ```bash
 # Check every update, pick what to apply, then run it
@@ -38,10 +43,6 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
     <figcaption><code>dot</code> sets up and maintains the machine</figcaption>
   </figure>
   <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-    <img src="/illustrations/desktop.svg" alt="" width="120" height="120" />
-    <figcaption>Hyprland and the Omarchy Shell make the desktop</figcaption>
-  </figure>
-  <figure style={{ margin: 0, width: "9rem", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
     <img src="/illustrations/agents.svg" alt="" width="120" height="120" />
     <figcaption>Agents share skills and guidance</figcaption>
   </figure>
@@ -59,23 +60,23 @@ The CLI that sets up, updates and checks each machine, and every command it has.
 
 <PageCards paths={["/dot/commands", "/dot/agents", "/dot/commands/up", "/dot/commands/doctor"]} />
 
-### [Desktop](/desktop/)
+### [Server](/server/)
 
-Hyprland, its session, the bar and the terminal, layered on Omarchy.
+Connect to the shared terminal over SSH and compare the server build with the desktop.
 
-<PageCards paths={["/desktop/hyprland", "/desktop/uwsm", "/desktop/omarchy-shell", "/desktop/ghostty", "/desktop/herdr"]} />
+<PageCards paths={["/server/herdr", "/server/herdr/remote", "/server/herdr/configuration", "/server/changes"]} />
 
 ### [Agents](/agents/)
 
 The coding agents, the skills they share and the wiring that keeps them in step.
 
-<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi", "/agents/cursor"]} />
+<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi"]} />
 
 ### [Development](/development/)
 
 The projects worked on most days, run as local dev servers.
 
-<PageCards paths={["/development/home-assistant"]} />
+<PageCards paths={["/development/home-assistant", "/development/home-assistant/commands", "/development/home-assistant/worktrees"]} />
 
 ## Machine-readable docs
 
@@ -83,9 +84,11 @@ Build-time [llms.txt](https://llmstxt.org) bundles and a read-only docs MCP, gen
 
 | URL | Use |
 | --- | --- |
-| https://dotfiles.timmo.dev/llms.txt | Compact page index |
-| https://dotfiles.timmo.dev/llms-full.txt | Full docs bundle |
-| https://dotfiles.timmo.dev/mcp | Hosted MCP (search, page and navigation) |
+| [llms.txt](https://ubuntu-server.dotfiles.timmo.dev/llms.txt) | Compact page index |
+| [llms-full.txt](https://ubuntu-server.dotfiles.timmo.dev/llms-full.txt) | Full docs bundle |
+| [MCP endpoint](https://ubuntu-server.dotfiles.timmo.dev/mcp) | Hosted MCP (search, page and navigation) |
 | `/{route}.md` | One page as Markdown |
 
 Ask AI on the site is off. For live repo state, use [context](https://context.timmo.dev) rather than these static bundles.
+
+<MovedSections sections={{ core: "/#everything-here" }} />

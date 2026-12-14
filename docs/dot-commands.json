@@ -20,22 +20,7 @@
       "/dot/commands/git",
       "/dot/commands/repo",
       "/dot/commands/pr",
-      "/dot/commands/private",
       "/dot/commands/homeassistant"
-    ]
-  },
-  {
-    "label": "Desktop",
-    "items": [
-      "/dot/commands/omarchy",
-      "/dot/commands/reload",
-      "/dot/commands/workspace",
-      "/dot/commands/launch",
-      "/dot/commands/link",
-      "/dot/commands/overlay",
-      "/dot/commands/hdr",
-      "/dot/commands/game",
-      "/dot/commands/macropad"
     ]
   },
   {
@@ -45,7 +30,6 @@
       "/dot/commands/mcp",
       "/dot/commands/skills",
       "/dot/commands/session",
-      "/dot/commands/plannotator",
       "/dot/commands/herdr"
     ]
   },
@@ -54,8 +38,8 @@
     "items": [
       "/dot/commands/status",
       "/dot/commands/updates",
-      "/dot/commands/daemon",
       "/dot/commands/services",
+      "/dot/commands/reload",
       "/dot/commands/run",
       "/dot/commands/http",
       "/dot/commands/snapshot",
@@ -63,7 +47,6 @@
       "/dot/commands/firewall",
       "/dot/commands/fans",
       "/dot/commands/tunnel",
-      "/dot/commands/station",
       "/dot/commands/work-time"
     ]
   }
