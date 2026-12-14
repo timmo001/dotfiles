@@ -1,0 +1,39 @@
+---
+title: The dot command
+description: Set up, update and check each machine, and work across repositories, the desktop and agents, from one CLI.
+search:
+  keywords:
+    - cli
+    - dot command
+    - bun
+    - effect
+    - setup
+    - health checks
+    - help
+---
+
+`dot` is the compiled CLI for these dotfiles ([Bun](https://bun.sh) + [Effect](https://effect.website) v4), stowed to `~/.local/bin/dot`. It owns setup, sync, stow, health checks, desktop helpers, and the git tooling used day to day. Related commands are grouped under a shared first word, such as `dot git commit` and `dot agent lint`, and `dot --help` or `dot help <command>` prints the same detail as these pages.
+
+<PageCards paths={["/dot/commands", "/dot/agents"]} />
+
+## Set up and keep a machine current
+
+<PageCards paths={["/dot/commands/init", "/dot/commands/up", "/dot/commands/stow", "/dot/commands/doctor", "/dot/commands/setup"]} />
+
+## Work across repositories
+
+Managed-repo lists, browser choices, and notification rules live in the private `dot-git.yml` overlay. Branch and stack context for agents come from the separate [context](https://context.timmo.dev) tool.
+
+<PageCards paths={["/dot/commands/git", "/dot/commands/repo", "/dot/commands/pr", "/dot/commands/homeassistant"]} />
+
+## Run the desktop
+
+<PageCards paths={["/dot/commands/workspace", "/dot/commands/omarchy", "/dot/commands/launch", "/dot/commands/overlay"]} />
+
+## Wire up agents
+
+<PageCards paths={["/dot/commands/agent", "/dot/commands/mcp", "/dot/commands/skills", "/dot/commands/herdr"]} />
+
+## Watch the machine
+
+<PageCards paths={["/dot/commands/updates", "/dot/commands/services", "/dot/commands/snapshot", "/dot/commands/backup"]} />

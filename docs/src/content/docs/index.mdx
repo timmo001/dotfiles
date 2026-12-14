@@ -1,6 +1,15 @@
 ---
-title: Overview
+title: Dotfiles
 description: An agent-driven Omarchy setup for development, desktop, and automation.
+search:
+  keywords:
+    - overview
+    - omarchy
+    - arch
+    - gnu stow
+    - dot
+    - llms.txt
+    - mcp
 ---
 
 My [Omarchy](https://omarchy.org) dotfiles (Arch-based). [GNU Stow](https://www.gnu.org/software/stow/) links each package into place, and a compiled `dot` CLI sets up, updates and checks each machine. It covers public config, desktop customisations, git tooling and a shared [OpenCode](https://opencode.ai) setup. Private machine details live in a separate overlay.
@@ -38,35 +47,35 @@ These docs and the public dotfiles are for reference. They are tuned for my mach
   </figure>
 </div>
 
-## Core
+## Everything here
 
-| Page | Why |
-| --- | --- |
-| [Getting started](/getting-started/) | Bootstrap a fresh Omarchy machine |
-| [Configuration](/configuration/) | Private overlay, packages, and tracked app config |
-| [Distros](/distros/) | The other machine builds and their own docs sites |
-| [`dot` CLI](/dot/overview/) | Setup, sync, stow, doctor, and git helpers ([command reference](/dot/commands/)) |
-| [Stow packages](/stow/) | One-line blurbs for everything else that is stowed |
+Each section has a tab in the header. Start with [Getting started](/getting-started/) on a fresh machine.
 
-## Desktop
+<PageCards paths={["/getting-started", "/configuration", "/stow", "/distros"]} />
 
-| Page | Why |
-| --- | --- |
-| [Hyprland](/desktop/hyprland/) | Window manager config and per-host overrides |
-| [Ghostty](/desktop/ghostty/) | Terminal config with host overrides |
-| [Herdr](/desktop/herdr/) | Shared agent terminal multiplexer |
-| [UWSM](/desktop/uwsm/) | User environment for the graphical session |
-| [Omarchy Shell](/desktop/omarchy-shell/) | Quickshell bar, panels, and `timmo.*` plugins |
+### [dot](/dot/)
 
-## Agents
+The CLI that sets up, updates and checks each machine, and every command it has.
 
-| Page | Why |
-| --- | --- |
-| [Overview](/agents/overview/) | How OpenCode, skills, and companions fit together |
-| [Skills](/agents/skills/) | Shared catalogue and repo-local skills |
-| [OpenCode](/agents/opencode/overview/) | Primary coding-agent harness |
-| [Pi](/agents/pi/) | Lightweight companion agent |
-| [Cursor](/agents/cursor/) | IDE-embedded agent and launchers |
+<PageCards paths={["/dot/commands", "/dot/agents", "/dot/commands/up", "/dot/commands/doctor"]} />
+
+### [Desktop](/desktop/)
+
+Hyprland, its session, the bar and the terminal, layered on Omarchy.
+
+<PageCards paths={["/desktop/hyprland", "/desktop/uwsm", "/desktop/omarchy-shell", "/desktop/ghostty", "/desktop/herdr"]} />
+
+### [Agents](/agents/)
+
+The coding agents, the skills they share and the wiring that keeps them in step.
+
+<PageCards paths={["/agents/opencode", "/agents/skills", "/agents/pi", "/agents/cursor"]} />
+
+### [Development](/development/)
+
+The projects worked on most days, run as local dev servers.
+
+<PageCards paths={["/development/home-assistant"]} />
 
 ## Machine-readable docs
 

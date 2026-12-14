@@ -1,6 +1,13 @@
 ---
 title: Commands
-description: OpenCode slash commands defined in this repo.
+description: Look up what each OpenCode slash command does and which agent runs it.
+search:
+  keywords:
+    - "OpenCode"
+    - "slash commands"
+    - "/commit-push"
+    - "/commit"
+    - "/plan"
 sidebar:
   order: 3
 ---

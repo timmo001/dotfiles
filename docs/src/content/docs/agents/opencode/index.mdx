@@ -1,8 +1,14 @@
 ---
 title: OpenCode
-description: Primary coding-agent harness and published config.
-sidebar:
-  label: Overview
+description: Find how the primary coding agent is set up here, from its commands and skills to the plugins that guard it.
+search:
+  keywords:
+    - opencode 2
+    - slash commands
+    - plugins
+    - agents.md
+    - mcp
+    - herdr
 ---
 
 [OpenCode](https://opencode.ai) is the main interactive agent UI: sessions, slash commands, plugins, and [Herdr](https://herdr.dev) panes. Most day-to-day agent work happens here. Config source lives under `agents/.config/opencode/`.
@@ -36,16 +42,12 @@ Commands do not own long workflows; skills and plugins do. AGENTS stays to cross
 
 ## Runtime
 
-Sessions often run inside Herdr panes (OpenCode integration checked by `dot doctor`). The public Zsh config aliases `opencode` to OpenCode 2 (`opencode2`). Companion harnesses [Pi](/agents/pi/) and [Cursor](/agents/cursor/) share skills and/or AGENTS guidance but not this full plugin and command stack. See [Agents](/agents/overview/) for how the harnesses fit together.
+Sessions often run inside Herdr panes (OpenCode integration checked by `dot doctor`). The public Zsh config aliases `opencode` to OpenCode 2 (`opencode2`). Companion harnesses [Pi](/agents/pi/) and [Cursor](/agents/cursor/) share skills and/or AGENTS guidance but not this full plugin and command stack. See [Agents](/agents/) for how the harnesses fit together.
 
 ## Reference
 
-OpenCode-only generated catalogues (do not hand-edit):
+OpenCode-only catalogues, generated from `agents/.config/opencode/` by `mise run docs:gen` (do not hand-edit):
 
-| Catalogue | Contents |
-| --- | --- |
-| [Commands](/agents/opencode/commands/) | Slash-command routers |
-| [Plugins](/agents/opencode/plugins/) | Context and enforcement hooks |
+<PageCards paths={["/agents/opencode/commands", "/agents/opencode/plugins"]} />
 
-Skills: [Skills](/agents/skills/) (catalogue in the skills repo, plus local skills). Regenerate OpenCode catalogues with `mise run docs:gen` after the sources change. The [`dot` command reference](/dot/commands/) is separate (CLI, not OpenCode).
-
+Skills are catalogued in the skills repo, plus local skills: see [Skills](/agents/skills/). The [`dot` commands](/dot/commands/) are separate (CLI, not OpenCode).

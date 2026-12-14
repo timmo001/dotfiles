@@ -1,6 +1,21 @@
 ---
 title: Plugins
-description: OpenCode lifecycle plugins defined in this repo.
+description: See what each local OpenCode plugin does and follow its link to the source code.
+search:
+  keywords:
+    - "cli-tools"
+    - "commit-context"
+    - "context-capture"
+    - "env-protection"
+    - "generated-artifact-guard"
+    - "mcp-repo-gate"
+    - "notes-guard"
+    - "pitchfork-dev-server-guard"
+    - "reload-continue"
+    - "review-handoff-guard"
+    - "skill-updates"
+    - "subagent-chrome-devtools-guard"
+    - "subagent-viewer"
 sidebar:
   order: 5
 ---

@@ -38,15 +38,26 @@ Short personal reference: what each major part of **these** dotfiles is, and why
 ## Generated catalogues
 
 - Stay generated; never hand-edit:
-  - `docs/src/content/docs/dot/commands.md` ← `dot/src/cli/spec.ts` (CLI reference; sidebar nest under **dot**, not OpenCode)
-  - `docs/src/content/docs/agents/opencode/{agents,commands,plugins}.md` ← OpenCode assets (paths under `/agents/opencode/`; sidebar nest under top-level **OpenCode** with `display: "group"`, Pi/Cursor as top-level siblings)
+  - `docs/src/content/docs/dot/commands/` (a page per top-level command and the `index.mdx` that groups them) and `docs/dot-commands.json` (their sidebar groups) ← `dot/src/cli/spec.ts`. A new top-level command needs a group in the map in `docs/scripts/generate-cli-reference.ts`, or the generator fails.
+  - `docs/src/content/docs/dot/agents.md` ← `dot/src/commands/AgentTools.ts`
+  - `docs/src/content/docs/agents/opencode/{commands,plugins}.md` ← OpenCode assets
 - Shared skills are catalogued in [timmo001/skills](https://github.com/timmo001/skills/blob/main/SKILLS.md#skills-catalogue) (`SKILLS.md`). Document them on `/agents/skills` (link the catalogue, then list repo-local `.agents/skills/` only). Do not ship or regenerate `reference/skills`.
 - After that link, optionally list **repo-local** skills under `.agents/skills/` only (name + short role from each `SKILL.md` description). Do not catalogue the shared skills or `dotfiles-skills/` there.
 - After OpenCode or `dot` sources change: `mise run docs:gen` and commit the result.
-- Keep `blume.config.ts`, site Overview, `agents/overview.mdx`, `agents/skills.mdx`, `agents/opencode/overview.mdx`, and README docs-map aligned: **paths** under `/agents/overview`, `/agents/skills`, `/agents/opencode/*`, `/agents/{pi,cursor}`; **sidebar** is **Agents** (flat Overview/Skills), **OpenCode** (`display: "group"`), then top-level **Pi** and **Cursor** (no Other agents wrapper). Machine-readable docs URLs live on the site Overview; `dot/commands` sits with `dot`. Sidebar labels: `/agents/overview` → **Overview**, `/agents/skills` → **Skills**, `/agents/opencode/overview` → **Overview**. Desktop pages live under `/desktop/*`.
 - Cursor has **no** generated command catalogue in this repo; do not invent one on Cursor pages.
 - `README.md` stays a slim pointer to the docs site.
 - Each `distro/*` branch publishes its own docs site. Follow `docs/AGENTS.md` (Distro Sites) when adding a distro or editing `distros.ts`, `current-distro.ts` or `alchemy.run.ts`.
+
+## Sections and pages
+
+The site follows [Groundwork's docs](https://groundwork.timmo.dev) layout. Keep `blume.config.ts`, the home page, each section's landing page and the README docs map aligned with it:
+
+- **A tab per section** in `navigation.tabs`: Guide (`/`: the home page, getting started, configuration, stow, distros), dot (`/dot`), Desktop (`/desktop`), Agents (`/agents`) and Development (`/development`). Distro branches swap Desktop for their own machine section. Under a tab the sidebar shows only that section's groups, so a section's name is never stacked over its groups' names.
+- **Each section is a sidebar group with a `root`** (its `index.mdx` landing page) that matches the tab's path. Groups inside it are flat, never `display: "group"`: folding groups put a link inside a `<summary>`, which axe fails.
+- **The home page is the hub**: a heading per section linking its landing page, each with `<PageCards paths={[...]} />` for its main pages. A landing page opens with a short intro and cards for its pages, grouped under task headings rather than one long list.
+- **A page per topic.** Split a page that grows several distinct topics into a folder with an `index.mdx` (it keeps the old route), and add `<MovedSections sections={{ anchor: "/new/page" }} />` to the index so old `#anchor` links still land. A page that moves to a new route gets a `redirects` entry in `blume.config.ts`.
+- **Every page has a one-line `description`** saying what the reader gets from it (cards show it), and `search.keywords` as a block list of terms not already in its title.
+- Desktop pages live under `/desktop/*`, OpenCode under `/agents/opencode/*` with Pi and Cursor beside it under `/agents/*`. Machine-readable docs URLs live on the home page.
 
 ## Voice and shape
 

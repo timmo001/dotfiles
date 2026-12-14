@@ -74,6 +74,7 @@ async function listMarkdown(dir: string, base = dir): Promise<string[]> {
 function pageHeader(
   title: string,
   description: string,
+  keywords: string[],
   order: number,
   sidebarLabel?: string,
 ): string[] {
@@ -81,6 +82,9 @@ function pageHeader(
     '---',
     `title: ${title}`,
     `description: ${description}`,
+    'search:',
+    '  keywords:',
+    ...keywords.map((keyword) => `    - ${JSON.stringify(keyword)}`),
     'sidebar:',
   ];
   if (sidebarLabel) {
@@ -99,9 +103,11 @@ function pageHeader(
 async function generateCommands(): Promise<void> {
   const dir = path.join(repoRoot, OPENCODE_PREFIX, 'commands');
   const files = await listMarkdown(dir);
+  const names = files.map((rel) => `/${rel.replace(/\.md$/, '')}`);
   const lines = pageHeader(
     'Commands',
-    'OpenCode slash commands defined in this repo.',
+    'Look up what each OpenCode slash command does and which agent runs it.',
+    ['OpenCode', 'slash commands', ...names],
     3,
   );
   lines.push(
@@ -163,7 +169,8 @@ async function generatePlugins(): Promise<void> {
   existing.sort((a, b) => a.name.localeCompare(b.name));
   const lines = pageHeader(
     'Plugins',
-    'OpenCode lifecycle plugins defined in this repo.',
+    'See what each local OpenCode plugin does and follow its link to the source code.',
+    existing.map(({ name }) => name),
     5,
   );
   lines.push(
