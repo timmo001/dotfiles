@@ -140,7 +140,10 @@
       "placement": { "section": "right", "after": "omarchy.monitor" },
       "settings": { "primaryOnly": true },
       "hosts": {
-        "desktop": { "primaryOutput": "HDMI-A-2" },
+        "desktop": {
+          "primaryOutput": "HDMI-A-2",
+          "overlayOutput": "HDMI-A-2"
+        },
         "laptop": { "primaryOutput": "eDP-1" }
       }
     },
