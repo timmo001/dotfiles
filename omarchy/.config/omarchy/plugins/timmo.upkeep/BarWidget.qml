@@ -105,6 +105,9 @@ BarWidget {
   function openDashboard() {
     if (root.monitor) root.monitor.openDashboard()
   }
+  function openCapture() {
+    if (root.monitor) root.monitor.openPath("capture")
+  }
   function injectPanel() {
     var panel = panelLoader.item
     if (!panel) return
@@ -174,6 +177,7 @@ BarWidget {
         target: "timmo.upkeep"
         function refresh(): void { if (root.monitor) root.monitor.refresh() }
         function dashboard(): void { root.openDashboard() }
+        function capture(): void { root.openCapture() }
         function open(): void { root.open() }
         function close(): void { root.close() }
         function show(): void { root.open() }

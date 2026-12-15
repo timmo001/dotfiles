@@ -185,7 +185,7 @@ o.bind("CTRL + ALT + SHIFT + G", "Other repositories", "omarchy-shell timmo.git 
 o.bind("CTRL + ALT + S", "System Bridge panel", "omarchy-shell shell toggle timmo.system-bridge")
 o.bind("CTRL + ALT + N", "Notes panel", "omarchy-shell shell toggle timmo.notes")
 o.bind("CTRL + ALT + SHIFT + S", "Services", "omarchy-shell timmo.system-bridge toggleView services")
-o.bind("CTRL + ALT + C", "Capture note", "omarchy-shell timmo.notes capture")
+o.bind("CTRL + ALT + C", "Capture", "omarchy-shell timmo.upkeep capture")
 o.bind("CTRL + ALT + M", "MOMENTUM 4 controls", "omarchy-shell shell toggle timmo.momentumctl")
 o.bind("CTRL + ALT + P", "Games panel", "omarchy-shell shell toggle timmo.games")
 o.bind("CTRL + ALT + T", "Up Next: Twitch", "omarchy-shell timmo.upnext twitch")
