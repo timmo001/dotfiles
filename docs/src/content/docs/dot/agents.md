@@ -119,7 +119,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `reload` | `dot reload` | Write | Tool |
 | `skills_consumers_add` | `dot skills consumers add` | Write | Tool |
 | `skills_consumers_remove` | `dot skills consumers remove` | Write, always asks | Destructive |
-| `notes_capture_sync` | `dot notes capture sync` | Write | Tool |
 | `omarchy_shell_config` | `dot omarchy shell config` | Write | Tool |
 | `git_notifications_dismiss_dependencies` | `dot git notifications dismiss dependencies` | Write | Tool |
 | `git_notifications_dismiss_remaining` | `dot git notifications dismiss remaining` | Write, always asks | Destructive |

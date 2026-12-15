@@ -38,7 +38,7 @@ const groupMap = {
     'macropad',
     'screen',
   ],
-  Agents: ['agent', 'mcp', 'skills', 'session', 'notes', 'plannotator', 'herdr'],
+  Agents: ['agent', 'mcp', 'skills', 'session', 'plannotator', 'herdr'],
   Machine: [
     'status',
     'updates',
