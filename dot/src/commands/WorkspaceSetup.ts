@@ -927,7 +927,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       true,
     );
 
-    // Herdr on the left of workspace 2 and Upkeep in the right third.
+    // Herdr on the left of workspace 2 and Upkeep in the right two fifths.
     const prepareWorkspace2 = Effect.fn("workspaceSetup.prepareWorkspace2")(
       function* () {
         yield* clearTag(TAGS.workspace2Cursor);
@@ -955,9 +955,9 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         yield* move(2, catchUp);
         yield* sleep(0.2);
         yield* logStep("Applying workspace 2 layout sizes");
-        // Two thirds of the 2400-wide main monitor, leaving Upkeep a third.
-        // Resizing Upkeep itself moves the wrong edge.
-        yield* resize(TAGS.workspace2Terminal, 1600, 1326);
+        // Three fifths of the 2400-wide main monitor, leaving Upkeep two
+        // fifths. Resizing Upkeep itself moves the wrong edge.
+        yield* resize(TAGS.workspace2Terminal, 1440, 1326);
       },
     );
 
