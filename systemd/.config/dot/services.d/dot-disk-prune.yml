@@ -1,0 +1,4 @@
+---
+unit: dot-disk-prune.timer
+label: Disk prune
+staleAfter: 2 days
