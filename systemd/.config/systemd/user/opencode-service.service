@@ -1,0 +1,13 @@
+[Unit]
+Description=Start OpenCode's background service at login, so Upkeep's server can reach it through this machine's worker
+OnFailure=dot-service-failed@%n.service
+
+# OpenCode runs its own service and restarts it on upgrades, so this only starts
+# it, rather than running it in the foreground and fighting over the process.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/.local/bin/opencode2 service start
+
+[Install]
+WantedBy=default.target
