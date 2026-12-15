@@ -28,6 +28,7 @@ opened_at=0
 detected=0
 clear_at=0
 watch_pid=""
+watch_fd=""
 
 usage() {
   cat <<'EOF'
@@ -263,15 +264,15 @@ watch_stream() {
     detected=0
     clear_at="$SECONDS"
 
-    coproc KESTREL_WATCH {
-      exec kestrel "${args[@]}"
-    }
-
-    watch_pid="${KESTREL_WATCH_PID:-}"
+    # Read from a dedicated FD instead of coproc: bash unsets a coproc array
+    # as soon as the child exits, which crashes under set -u before the
+    # reconnect loop can run.
+    exec {watch_fd}< <(exec kestrel "${args[@]}")
+    watch_pid="$!"
 
     while true; do
       status=0
-      IFS= read -r -t 1 line <&"${KESTREL_WATCH[0]}" || status=$?
+      IFS= read -r -t 1 line <&"$watch_fd" || status=$?
 
       if (( status == 0 )); then
         handle_line "$line"
@@ -282,8 +283,12 @@ watch_stream() {
       check_timers
     done
 
+    exec {watch_fd}<&-
+    watch_fd=""
+
     if [[ -n "$watch_pid" ]]; then
       wait "$watch_pid" 2>/dev/null || true
+      watch_pid=""
     fi
 
     log "the watch ended, starting it again"
@@ -294,6 +299,12 @@ watch_stream() {
 cleanup() {
   if [[ -n "$watch_pid" ]]; then
     kill "$watch_pid" 2>/dev/null || true
+    watch_pid=""
+  fi
+
+  if [[ -n "$watch_fd" ]]; then
+    exec {watch_fd}<&- 2>/dev/null || true
+    watch_fd=""
   fi
 
   # --open-only --no-auto-close is finished and meant to leave the window.
