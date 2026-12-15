@@ -34,9 +34,6 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   { unit: "dot-daemon.service" },
   // Sunshine streams this machine to Moonlight, starting with the desktop.
   { unit: "app-dev.lizardbyte.app.Sunshine.service" },
-  // Starts OpenCode's service at login, which Upkeep's worker on this machine
-  // carries to the server.
-  { unit: "opencode-service.service" },
   // Empties /tmp/opencode of scratch older than 2 days, per the stowed
   // user-tmpfiles.d rule.
   { unit: "systemd-tmpfiles-clean.timer" },
