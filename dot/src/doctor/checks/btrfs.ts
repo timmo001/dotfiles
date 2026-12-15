@@ -1,8 +1,9 @@
 /**
  * @file Doctor check for btrfs on /: enough space should stay unallocated for
- * metadata to grow, and the monthly light balance that keeps it that way
+ * metadata to grow, and the weekly light balance that keeps it that way
  * should be installed, current and enabled. Machines whose root isn't btrfs
- * pass.
+ * pass. The warning matches station-disk-prune's, which reaches triage on
+ * machines where doctor's own notification has no screen to land on.
  */
 import { Effect, Option } from "effect";
 import {
@@ -15,8 +16,11 @@ import type { CheckResult } from "../types.js";
 /** One GiB in bytes. */
 const GIB = 1024 ** 3;
 
-/** Below this much unallocated space, warn. */
-const WARN_BELOW = 10 * GIB;
+/**
+ * Below this much unallocated space, warn: with node_modules churn using tens
+ * of GiB a day, that leaves time to act before metadata runs out.
+ */
+const WARN_BELOW = 20 * GIB;
 
 /** Below this much, writes are about to fail, so it's an error. */
 const ERROR_BELOW = GIB;
@@ -39,12 +43,12 @@ const unallocatedResult = (bytes: Option.Option<number>): CheckResult =>
         severity: value < ERROR_BELOW ? "error" : "warn",
         message: `Only ${gib} GiB of / is unallocated: once metadata can't grow, writes fail while df still shows free space`,
         detail:
-          "Run sudo btrfs balance start -dusage=10 /, and clear caches or old snapshots if it can't free enough",
+          "Run sudo btrfs balance start -dusage=30 /, and clear caches or old snapshots if it can't free enough",
       };
     },
   });
 
-/** Check unallocated space on / and the monthly balance timer. */
+/** Check unallocated space on / and the weekly balance timer. */
 export const checkBtrfs = Effect.gen(function* () {
   if (!(yield* rootIsBtrfs()))
     return [
@@ -59,11 +63,11 @@ export const checkBtrfs = Effect.gen(function* () {
   return [
     unallocatedResult(unallocated),
     current
-      ? { severity: "ok", message: "Monthly btrfs balance timer is current" }
+      ? { severity: "ok", message: "Weekly btrfs balance timer is current" }
       : {
           severity: "warn",
           message:
-            "Monthly btrfs balance timer is missing, out of date or disabled",
+            "Weekly btrfs balance timer is missing, out of date or disabled",
           detail: "Run dot up and tick System, or rerun dot init",
         },
   ] satisfies CheckResult[];
