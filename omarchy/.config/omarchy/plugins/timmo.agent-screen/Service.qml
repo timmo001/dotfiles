@@ -198,8 +198,32 @@ Item {
   // The bar widget showing the panel, so `toggle` can reach it
   property var panelHost: null
 
-  // The monitor the user is on, never a hidden screen
+  // Optional output name from the bar entry's overlayOutput setting, pinning
+  // the agent and media views to one monitor instead of following focus
+  readonly property string pinnedOutput: {
+    const layout = root.shell && root.shell.barConfig ? root.shell.barConfig.layout : null
+    if (!layout) return ""
+    for (const section in layout) {
+      const entries = layout[section]
+      if (!Array.isArray(entries)) continue
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]
+        if (entry && String(entry.id || "") === "timmo.agent-screen") {
+          return String(entry.overlayOutput || "").trim()
+        }
+      }
+    }
+    return ""
+  }
+
+  readonly property var pinnedScreen: root.pinnedOutput && !root.isHiddenName(root.pinnedOutput)
+    ? root.screenNamed(root.pinnedOutput)
+    : null
+
+  // The monitor the views show on: the pinned output when it's connected,
+  // else the monitor the user is on, never a hidden screen
   readonly property var targetScreen: {
+    if (root.pinnedScreen) return root.pinnedScreen
     var screens = Quickshell.screens
     var monitor = Hyprland.focusedMonitor
     var name = monitor ? String(monitor.name || "") : ""
@@ -220,8 +244,8 @@ Item {
 
   readonly property var takenScreen: root.takenName ? root.screenNamed(root.takenName) : null
   // The pointer is on the hidden screen now, so the focused monitor can't
-  // say where to show it
-  readonly property var hostScreen: root.screenNamed(root.takenHost) || root.targetScreen
+  // say where to show it; a pinned output still wins when connected
+  readonly property var hostScreen: root.pinnedScreen || root.screenNamed(root.takenHost) || root.targetScreen
   // Height over width of each kind's screens. The agent screens share one
   // mode in hypr/monitors.lua; dot overlay aspect reshapes the media screen.
   readonly property real defaultAspect: 9 / 16
@@ -785,6 +809,7 @@ Item {
         mode: root.mode,
         taken: root.mode === "takeover" ? root.takenName : "",
         flagged: root.flagged,
+        output: root.pinnedOutput,
         media: { on: root.mediaScreen !== null, view: root.mediaView, busy: root.mediaBusy },
         places: root.places,
         sizes: root.sizes,

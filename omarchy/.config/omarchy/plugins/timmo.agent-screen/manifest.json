@@ -24,7 +24,8 @@
     "defaultSection": "right",
     "defaults": {
       "primaryOnly": false,
-      "primaryOutput": ""
+      "primaryOutput": "",
+      "overlayOutput": ""
     },
     "schema": [
       {
@@ -39,6 +40,13 @@
         "label": "Primary output",
         "defaultValue": "",
         "description": "Optional output name used when primary output only is enabled."
+      },
+      {
+        "key": "overlayOutput",
+        "type": "string",
+        "label": "Overlay output",
+        "defaultValue": "",
+        "description": "Optional output name to pin the agent and media screen views to instead of the focused monitor."
       }
     ]
   }

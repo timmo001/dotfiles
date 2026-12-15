@@ -500,9 +500,27 @@ const VIEW_MESSAGES: Record<ViewMode, string> = {
     "Hiding the agent screens. They show in the corner again next time they're turned on.",
 };
 
-const ShellState = Schema.Struct({ on: Schema.Boolean, mode: Schema.String });
+const ShellState = Schema.Struct({
+  on: Schema.Boolean,
+  mode: Schema.String,
+  flagged: Schema.optionalKey(Schema.Array(Schema.String)),
+  output: Schema.optionalKey(Schema.String),
+});
+
+type ShellStateValue = typeof ShellState.Type;
 
 const decodeShellState = Schema.decodeEffect(Schema.fromJsonString(ShellState));
+
+/** Current state reported by the timmo.agent-screen shell plugin. */
+const readShellState = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  return yield* executor.run("omarchy-shell", [SHELL_TARGET, "state"]).pipe(
+    Effect.flatMap(decodeShellState),
+    Effect.asSome,
+    Effect.orElseSucceed(() => Option.none<ShellStateValue>()),
+  );
+}).pipe(Effect.withSpan("AgentScreen.readShellState"));
 
 const isViewMode = (value: string): value is ViewMode =>
   VIEW_MODES.some((mode) => mode === value);
@@ -564,18 +582,11 @@ const stopMirror = Effect.fn("AgentScreen.stopMirror")(function* (
 
 /** How the agent screens show now: mirror windows, or the shell's view. */
 const currentMode = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
-
   if ((yield* runningMirrors).length > 0) return "tile" as const;
 
-  const mode = yield* executor
-    .run("omarchy-shell", [SHELL_TARGET, "state"])
-    .pipe(
-      Effect.flatMap(decodeShellState),
-      Effect.map((state) => state.mode),
-      // Without the plugin, treat it as hidden, so the keybind starts at overlay
-      Effect.orElseSucceed(() => "hidden"),
-    );
+  const state = yield* readShellState;
+  // Without the plugin, treat it as hidden, so the keybind starts at overlay
+  const mode = Option.isSome(state) ? state.value.mode : "hidden";
 
   return isViewMode(mode) ? mode : "hidden";
 }).pipe(Effect.withSpan("AgentScreen.currentMode"));
@@ -982,23 +993,6 @@ export const agentScreenUnflag = Effect.fn("AgentScreen.unflag")(function* (
   yield* say(`${desk} isn't flagged.`);
 });
 
-const FlagState = Schema.Struct({
-  flagged: Schema.optionalKey(Schema.Array(Schema.String)),
-});
-
-const decodeFlagState = Schema.decodeEffect(Schema.fromJsonString(FlagState));
-
-/** The agent screens flagged as needing the user, as the shell has them. */
-const flaggedScreens = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
-
-  return yield* executor.run("omarchy-shell", [SHELL_TARGET, "state"]).pipe(
-    Effect.flatMap(decodeFlagState),
-    Effect.map((state) => state.flagged ?? []),
-    Effect.orElseSucceed((): readonly string[] => []),
-  );
-}).pipe(Effect.withSpan("AgentScreen.flaggedScreens"));
-
 /** What a takeover puts back when the user gives the desk back. */
 const TakeoverSchema = Schema.Struct({
   desk: Schema.String,
@@ -1134,6 +1128,10 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
       ? Option.some(saved.value)
       : Option.none<Takeover>();
 
+  const shellState = Option.isNone(current)
+    ? yield* readShellState
+    : Option.none<ShellStateValue>();
+
   let target: Monitor | undefined;
 
   if (requested) {
@@ -1150,7 +1148,9 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
     if (!target) return yield* agentScreenGive;
   } else {
     // A screen whose agent asked for you comes first
-    const flagged = yield* flaggedScreens;
+    const flagged = Option.isSome(shellState)
+      ? (shellState.value.flagged ?? [])
+      : [];
 
     target = busy.find((output) => flagged.includes(output.name)) ?? busy[0];
   }
@@ -1179,10 +1179,18 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
       JSON.stringify({ ...current.value, desk: target.name }, null, 2),
     );
   } else {
-    host =
-      focused && !isHiddenOutput(focused.name)
-        ? focused.name
-        : (all.find((monitor) => !isHiddenOutput(monitor.name))?.name ?? "");
+    const pinned = Option.isSome(shellState)
+      ? shellState.value.output
+      : undefined;
+
+    const hostMonitor =
+      (pinned && !isHiddenOutput(pinned)
+        ? all.find((monitor) => monitor.name === pinned)
+        : undefined) ??
+      (focused && !isHiddenOutput(focused.name) ? focused : undefined) ??
+      all.find((monitor) => !isHiddenOutput(monitor.name));
+
+    host = hostMonitor?.name ?? "";
 
     const cursor = yield* executor
       .run("hyprctl", ["-j", "cursorpos"])
