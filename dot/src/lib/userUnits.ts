@@ -38,6 +38,9 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   { unit: "system-bridge.service" },
   // Starts Station's OpenCode server at boot, for Home Assistant's Assist.
   { unit: "opencode-service.service" },
+  // Prunes what Station's churn piles up on / daily, and warns when btrfs
+  // unallocated space runs low.
+  { unit: "dot-disk-prune.timer" },
 ];
 
 /**
