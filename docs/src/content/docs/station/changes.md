@@ -20,7 +20,7 @@ None.
 
 ## Removed files
 
-40 files removed from folders that stay.
+41 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
@@ -64,10 +64,11 @@ None.
 | `scripts/.local/share/herdr-plugins/plannotator/herdr-plugin.toml` | [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/scripts/.local/share/herdr-plugins/plannotator/herdr-plugin.toml) |
 | `scripts/.local/share/herdr-plugins/plannotator/runner.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/scripts/.local/share/herdr-plugins/plannotator/runner.ts) |
 | `systemd/.config/dot/services.d/upnext.yml` | [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/systemd/.config/dot/services.d/upnext.yml) |
+| `systemd/.config/systemd/user/opencode-service.service` | [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/systemd/.config/systemd/user/opencode-service.service) |
 
 ## Changed files
 
-84 files in both branches with different contents.
+85 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -154,11 +155,12 @@ None.
 | `README.md` | [diff](https://github.com/timmo001/dotfiles/compare/9acdaa0be13f8c4ddcaf1756a72dfdc250792803...distro/arch-station#diff-b335630551682c19a781afebcf4d07bf978fb1f8ac04c6bf87428ed5106870f5), [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/README.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/README.md) |
 | `scripts/.local/bin/dot-doctor-notify` | [diff](https://github.com/timmo001/dotfiles/compare/9acdaa0be13f8c4ddcaf1756a72dfdc250792803...distro/arch-station#diff-30757366b96e515e4e6fb0d306b1886e27f4289aa7eac3644a3a1b461133fb6f), [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/scripts/.local/bin/dot-doctor-notify), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/dot-doctor-notify) |
 | `scripts/.local/bin/wait-online-login` | [diff](https://github.com/timmo001/dotfiles/compare/9acdaa0be13f8c4ddcaf1756a72dfdc250792803...distro/arch-station#diff-696f0b2845dc3e87578c0ef94f29258861cc533a6642bf80822dd0e92457251a), [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/scripts/.local/bin/wait-online-login), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/wait-online-login) |
+| `systemd--station/.config/dot/services.d/opencode-service.yml` (was `systemd/.config/dot/services.d/opencode-service.yml`) | [diff](https://github.com/timmo001/dotfiles/compare/9acdaa0be13f8c4ddcaf1756a72dfdc250792803...distro/arch-station#diff-697592a52488c167b3055262a35abb3eeeee23c38142f0f092b8f427e3ee2412), [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/systemd/.config/dot/services.d/opencode-service.yml), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/opencode-service.yml) |
 | `zsh/.zshrc` | [diff](https://github.com/timmo001/dotfiles/compare/9acdaa0be13f8c4ddcaf1756a72dfdc250792803...distro/arch-station#diff-aa540a91ec15311e6a566dd406c5999db0b6db04ad157b39e7f6babe2d727740), [desktop](https://github.com/timmo001/dotfiles/blob/9acdaa0be13f8c4ddcaf1756a72dfdc250792803/zsh/.zshrc), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/zsh/.zshrc) |
 
 ## Added files
 
-61 files only on this branch.
+60 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -211,7 +213,6 @@ None.
 - [`station/logind.conf.d/50-station-lid.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/logind.conf.d/50-station-lid.conf)
 - [`station/polkit/50-dot-screen.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-screen.rules)
 - [`systemd--station/.config/dot/services.d/ollaya.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/ollaya.yml)
-- [`systemd--station/.config/dot/services.d/opencode-service.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/opencode-service.yml)
 - [`systemd--station/.config/systemd/user/ollaya.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/ollaya.service)
 - [`systemd--station/.config/systemd/user/opencode-service.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/opencode-service.service)
 - [`systemd/.config/dot/services.d/dot-disk-prune.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/services.d/dot-disk-prune.yml)
