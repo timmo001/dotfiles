@@ -90,7 +90,7 @@ jobs:
       skill-roots: .agents/skills dotfiles-skills/.agents/skills
 
   actionlint:
-    uses: timmo001/workflows/.github/workflows/lint-actionlint.yml@deb696ee7ba2edec222c4451b030865364c02376 # 20261213.0
+    uses: timmo001/workflows/.github/workflows/lint-actionlint.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
 
   markdownlint:
     uses: timmo001/workflows/.github/workflows/lint-markdownlint.yml@deb696ee7ba2edec222c4451b030865364c02376 # 20261213.0

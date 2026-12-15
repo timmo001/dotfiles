@@ -93,7 +93,9 @@ const checkRepositoryFiles = Effect.gen(function* () {
     Match.when("actions", () =>
       Effect.succeed([
         [
-          "actionlint",
+          "jactionlint",
+          "--profile",
+          "correctness",
           ...files.filter((file) =>
             /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file),
           ),

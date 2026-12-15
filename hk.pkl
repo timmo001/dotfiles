@@ -2,7 +2,7 @@
 // running this repository's own tasks so the scopes match CI, plus the dot
 // type check and format check. There is no pre-commit hook: `dot git commit`
 // owns commit-time checks. Run them by hand with `hk check`.
-amends "package://github.com/timmo001/workflows/releases/download/20261114.0/hk-base@20261114.0.0#/base.pkl"
+amends "package://github.com/timmo001/workflows/releases/download/20261215.0/hk-base@20261215.0.0#/base.pkl"
 
 local repoSteps = new Mapping<String, Step> {
   ["oxlint"] {
@@ -17,7 +17,7 @@ local repoSteps = new Mapping<String, Step> {
     glob = List("**/*.{yml,yaml}")
     check = "mise run lint:yaml"
   }
-  ["actionlint"] {
+  ["jactionlint"] {
     glob = List(".github/workflows/*.{yml,yaml}")
     check = "mise run lint:actions"
   }
