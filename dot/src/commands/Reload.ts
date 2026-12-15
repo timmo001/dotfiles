@@ -1,10 +1,12 @@
 import { resolveSocketPath, UpnextClient } from "@timmo001/effect-upnext";
 import { Effect, FileSystem, Option } from "effect";
-import { basename } from "path";
 import { reloadAgents } from "../lib/agentRuntime.js";
 import { acquireFileLock } from "../lib/fileLock.js";
 import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
-import { WORKSPACE_MUTATION_LOCK_PATH } from "../lib/workspaceMutationLock.js";
+import {
+  WORKSPACE_MUTATION_LOCK_PATH,
+  isWorkspaceMutationHolder,
+} from "../lib/workspaceMutationLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { Config } from "../services/Config.js";
 import { OutputLog } from "../services/OutputLog.js";
@@ -133,9 +135,7 @@ const clearWorkspaceMutationLock = Effect.gen(function* () {
     );
   }
 
-  const [command = "", subcommand = ""] = args;
-
-  if (basename(command) !== "dot" || !subcommand.startsWith("workspace-")) {
+  if (!isWorkspaceMutationHolder(args)) {
     return yield* log.warn(
       `Workspace mutation lock held by ${pid} (${args.join(" ")}), left in place`,
     );

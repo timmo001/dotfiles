@@ -1,5 +1,5 @@
 import { Effect, FileSystem } from "effect";
-import { join } from "path";
+import { basename, join } from "path";
 import { acquireFileLock } from "./fileLock.js";
 import { STATE_DIR } from "./paths.js";
 
@@ -9,6 +9,24 @@ export const WORKSPACE_MUTATION_LOCK_PATH = join(
   "dot",
   "workspace-mutation.lock",
 );
+
+/**
+ * Whether `args` is a `dot workspace` command, from `/proc/<pid>/cmdline`.
+ *
+ * Setup and relayout are `dot workspace setup` and `dot workspace relayout`.
+ * The subcommand is the word `workspace`, followed by the action. A
+ * `workspace-` prefix never appears in the command line, so matching that
+ * leaves a menu stuck on a restarted shell holding the lock.
+ */
+export function isWorkspaceMutationHolder(args: readonly string[]): boolean {
+  const [command = "", ...rest] = args;
+
+  if (basename(command) !== "dot") return false;
+
+  const words = rest.filter((arg) => !arg.startsWith("-"));
+
+  return words[0] === "workspace" && words[1] !== undefined;
+}
 
 /**
  * Hold the shared lock for commands that mutate Hyprland workspaces until the
