@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily disk prune and btrfs space check
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=Prune the Nix store, old OpenCode plugin installs and the pacman cache, and check btrfs unallocated space
+OnFailure=dot-service-failed@%n.service
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=%h/.local/bin/station-disk-prune

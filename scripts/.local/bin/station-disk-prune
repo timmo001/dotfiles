@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Prune what Station's always-on churn piles up on /, then warn when btrfs
+# unallocated space runs low. Run daily by dot-disk-prune.timer.
+#
+# - nix-portable's store: System Bridge's Nix hash updates leave a full copy of
+#   the web client's node_modules per build, and nothing else collects it.
+# - OpenCode's git plugin installs: each update lands in a new timestamped
+#   folder, and OpenCode keeps a week of them. Keep the newest two per plugin,
+#   plus every one from the folder that was current when the oldest running
+#   OpenCode process started, and any a process still has open.
+# - The pacman cache, down to the last two versions of each package.
+#
+# Under 20 GiB unallocated, logs an error, which triage raises as an issue.
+set -euo pipefail
+
+GIB=$((1024 ** 3))
+WARN_BELOW=$((20 * GIB))
+
+# systemd reads a <3> prefix as error priority, which triage collects.
+error() { echo "<3>$*"; }
+
+prune_nix() {
+  local np
+  np="${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/github-dav-hau-nix-portable/latest/nix-portable"
+
+  if [[ ! -d $HOME/.nix-portable/nix/store || ! -x $np ]]; then
+    echo "No nix-portable store to collect"
+    return
+  fi
+
+  "$np" nix-collect-garbage 2>&1 | grep -v "^deleting '" || true
+}
+
+# The start time of the oldest running OpenCode process, in milliseconds.
+oldest_opencode_start() {
+  local hz boot pid start oldest=""
+  hz=$(getconf CLK_TCK)
+  boot=$(awk '/^btime/ {print $2}' /proc/stat)
+
+  for pid in $(pgrep -x 'opencode(\.exe)?' || true); do
+    start=$(awk -v hz="$hz" -v boot="$boot" '{print (boot + int($22 / hz)) * 1000}' "/proc/$pid/stat" 2>/dev/null) || continue
+    if [[ -z $oldest || $start -lt $oldest ]]; then oldest=$start; fi
+  done
+
+  echo "$oldest"
+}
+
+prune_opencode_plugins() {
+  local root="${XDG_CACHE_HOME:-$HOME/.cache}/opencode/npm"
+  local oldest in_use dir floor g i n removed=0
+  local -a gens
+
+  oldest=$(oldest_opencode_start)
+  # Generation folders a process maps, holds open or runs in.
+  in_use=$(for p in /proc/[0-9]*; do
+    cat "$p/maps" 2>/dev/null || true
+    ls -l "$p/fd" 2>/dev/null || true
+    readlink "$p/cwd" 2>/dev/null || true
+  done | grep -o "$root/[^/]*/[0-9]*" | sort -u || true)
+
+  for dir in "$root"/git-*/; do
+    [[ -d $dir ]] || continue
+    dir=${dir%/}
+    mapfile -t gens < <(find "$dir" -mindepth 1 -maxdepth 1 -type d -regex '.*/[0-9]+' -printf '%f\n' | sort -n)
+    n=${#gens[@]}
+
+    # The folder each running process would have loaded: the newest one from
+    # before the oldest process started. Later ones may have been reloaded.
+    floor=""
+    if [[ -n $oldest ]]; then
+      for g in "${gens[@]}"; do
+        if [[ $g -le $oldest ]]; then floor=$g; fi
+      done
+    fi
+
+    for i in "${!gens[@]}"; do
+      g=${gens[$i]}
+      if [[ $((n - i)) -le 2 ]]; then continue; fi
+      if [[ -n $oldest && (-z $floor || $g -ge $floor) ]]; then continue; fi
+      if grep -qxF "$dir/$g" <<<"$in_use"; then continue; fi
+      rm -rf -- "${dir:?}/$g" "$dir/$g.rejected"
+      removed=$((removed + 1))
+    done
+  done
+
+  echo "Removed $removed old OpenCode plugin installs"
+}
+
+prune_pacman() {
+  if ! command -v paccache >/dev/null; then
+    echo "No paccache to prune the pacman cache"
+    return
+  fi
+
+  sudo -n paccache -rk2 || error "Couldn't prune the pacman cache"
+}
+
+check_unallocated() {
+  local bytes
+  bytes=$(btrfs filesystem usage -b / 2>/dev/null | awk '/Device unallocated:/ {print $3}' || true)
+
+  if [[ -z $bytes ]]; then
+    echo "Root isn't btrfs, or its unallocated space couldn't be read"
+    return
+  fi
+
+  local gib
+  gib=$(awk -v b="$bytes" -v g="$GIB" 'BEGIN {printf "%.1f", b / g}')
+
+  if [[ $bytes -lt $WARN_BELOW ]]; then
+    error "Only $gib GiB of / is unallocated: once btrfs metadata can't grow, writes fail while df still shows free space. Run sudo btrfs balance start -dusage=30 / and find what grew"
+  else
+    echo "$gib GiB of / is unallocated"
+  fi
+}
+
+prune_nix || error "Couldn't collect the nix-portable store"
+prune_opencode_plugins || error "Couldn't prune old OpenCode plugin installs"
+prune_pacman
+check_unallocated
