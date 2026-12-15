@@ -67,7 +67,7 @@ None.
 
 ## Changed files
 
-77 files in both branches with different contents.
+78 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -132,6 +132,7 @@ None.
 | `dot/src/lib/omarchyPatches.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-e0decfffe4a28076d1911b8b46991691e4bbb8a427c849900e8cb1b50d27501f), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/omarchyPatches.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/omarchyPatches.ts) |
 | `dot/src/lib/packageSetup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-31509aea0bf8c8cb56a5a77925b2f047d7eec4280c5010ae9a1c7273dade3ab7), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/packageSetup.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/packageSetup.ts) |
 | `dot/src/lib/pendingUpdates.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-d7514648f6dd7f81e79d91af13f1b81fe051f94af467217b4b406cd6a4e554ad), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/pendingUpdates.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/pendingUpdates.ts) |
+| `dot/src/lib/stowConflicts.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-35460722e4cb97231646b60b523f60a64e3497c4a383d3a6bc5445aea8119de7), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/stowConflicts.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stowConflicts.ts) |
 | `dot/src/lib/stowFolders.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-a2a0425b33e3c0dc596b9366930bd8718e76f21b7209a4fca488ea326fb74e7c), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/stowFolders.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stowFolders.ts) |
 | `dot/src/lib/stowPackages.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-5440aa31f9a930d867fdbb8433f82b5f6a3bd99585e6fc2c9cacdb9d50a9f523), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/stowPackages.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stowPackages.ts) |
 | `dot/src/lib/syncthing.ts` | [diff](https://github.com/timmo001/dotfiles/compare/abdcb10c32cd0dce1c08403b7935b0aba9740f20...distro/arch-station#diff-1809fb177beae6b220f1397df0a907533af33d24a66dd5e7beb6ffb6a8bea370), [desktop](https://github.com/timmo001/dotfiles/blob/abdcb10c32cd0dce1c08403b7935b0aba9740f20/dot/src/lib/syncthing.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/syncthing.ts) |
@@ -151,7 +152,7 @@ None.
 
 ## Added files
 
-58 files only on this branch.
+57 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -204,7 +205,6 @@ None.
 - [`station/polkit/50-dot-screen.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-screen.rules)
 - [`systemd--station/.config/dot/services.d/ollaya.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/ollaya.yml)
 - [`systemd--station/.config/dot/services.d/opencode-service.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/opencode-service.yml)
-- [`systemd--station/.config/systemd/user/notes-capture-daemon.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/notes-capture-daemon.service)
 - [`systemd--station/.config/systemd/user/ollaya.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/ollaya.service)
 - [`systemd--station/.config/systemd/user/opencode-service.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/opencode-service.service)
 - [`systemd/.config/dot/services.d/system-bridge.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/services.d/system-bridge.yml)
