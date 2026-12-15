@@ -64,7 +64,12 @@ import { HOME_DIR, DOT_BIN, displayPath } from "../lib/paths.js";
 import { detectLegacyHyprRepo } from "../lib/omarchyHost.js";
 import { ENV, envFlag } from "../lib/env.js";
 import { loadDotGitConfig, managedGitRepos } from "../services/GitConfig.js";
-import { syncHcMachines, syncHerdrMachines } from "./SetupHerdrMachines.js";
+import {
+  syncHcMachines,
+  syncHerdrKnownHosts,
+  syncHerdrMachines,
+} from "./SetupHerdrMachines.js";
+import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { setupPrivateRepo } from "./SetupPrivateRepo.js";
 import type { ConfigService } from "../services/Config.js";
 import type { GitManagedRepo } from "../services/GitConfig.js";
@@ -1921,7 +1926,9 @@ export const update = (updateOpts?: UpdateOptions) =>
           }),
         ),
       );
+      completedActions.push(yield* syncSshAuthorizedKeys);
       completedActions.push(yield* syncHerdrMachines);
+      completedActions.push(yield* syncHerdrKnownHosts);
       completedActions.push(yield* syncHcMachines);
     } else {
       completedActions.push(skip("Herdr plugins skipped (scoped update)"));

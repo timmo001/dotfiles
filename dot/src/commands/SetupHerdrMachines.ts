@@ -6,6 +6,7 @@ import { OutputLog } from "../services/OutputLog.js";
 import { writeFileAtomic } from "../lib/atomicWrite.js";
 import { CONFIG_DIR, STATE_DIR, displayPath } from "../lib/paths.js";
 import { plural } from "../lib/runSummary.js";
+import { SSH_DIR, syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { notable, skip, warn } from "../lib/updateSummary.js";
 import type { RecapEntry } from "../lib/updateSummary.js";
 
@@ -32,7 +33,7 @@ const ConfiguredMachine = Schema.Struct({
   label: Schema.String,
   target: Schema.String,
   session: Schema.optionalKey(Schema.String),
-  /** Only for a device that doesn't have the machine yet; later toggles are kept. */
+  /** `true` enables the machine everywhere; otherwise later toggles are kept. */
   enabled: Schema.optionalKey(Schema.Boolean),
   /** The machine's own hostname, where it isn't saved so a device never lists itself. */
   host: Schema.optionalKey(Schema.String),
@@ -165,10 +166,11 @@ const applyHerdrMachines = Effect.gen(function* () {
       target: machine.target,
       session: machine.session,
       enabled:
-        saved.find((entry) => entry.id === machine.id)?.enabled ??
-        saved.find(sameMachine(machine))?.enabled ??
-        machine.enabled ??
-        true,
+        machine.enabled === true ||
+        (saved.find((entry) => entry.id === machine.id)?.enabled ??
+          saved.find(sameMachine(machine))?.enabled ??
+          machine.enabled ??
+          true),
     })),
     // This device's own entry is dropped too, should it have been saved before.
     ...saved.filter(
@@ -399,6 +401,99 @@ const reportHcMachines = (outcome: HcOutcome, quiet: boolean) =>
     });
   });
 
+/** `host` and `port` from a saved target: `user@host` or `ssh://user@host:port`. */
+export const targetHostPort = (
+  target: string,
+): { readonly host: string; readonly port: number } | null => {
+  const url = /^ssh:\/\/(?:[^@/]+@)?([^:/]+)(?::(\d+))?\/?$/.exec(target);
+
+  if (url?.[1] !== undefined)
+    return { host: url[1], port: url[2] === undefined ? 22 : Number(url[2]) };
+
+  const plain = /^(?:[^@/\s]+@)?([^:/\s]+)$/.exec(target);
+
+  return plain?.[1] === undefined ? null : { host: plain[1], port: 22 };
+};
+
+/**
+ * Add the host keys of the listed machines to `~/.ssh/known_hosts` when
+ * missing, so the first connection needs no prompt. A machine that can't be
+ * reached now, such as a sleeping laptop, is skipped quietly and tried again
+ * next time.
+ */
+export const syncHerdrKnownHosts = Effect.gen(function* () {
+  const config = yield* readMachineList;
+
+  if (config === null) return skip("Host keys skipped (no list)");
+
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+  const knownHostsPath = join(SSH_DIR, "known_hosts");
+  const localHost = hostname();
+
+  const endpoints = config.machines
+    .filter((machine) => machine.host !== localHost)
+    .flatMap((machine) => targetHostPort(machine.target) ?? []);
+
+  const scanned = yield* Effect.forEach(
+    endpoints.filter(
+      ({ host, port }, index) =>
+        endpoints.findIndex(
+          (other) => other.host === host && other.port === port,
+        ) === index,
+    ),
+    ({ host, port }) =>
+      Effect.gen(function* () {
+        const known =
+          (yield* executor.exitCode("ssh-keygen", [
+            "-F",
+            port === 22 ? host : `[${host}]:${port}`,
+          ])) === 0;
+
+        if (known) return [];
+
+        const output = yield* executor
+          .run("ssh-keyscan", [
+            "-T",
+            "3",
+            ...(port === 22 ? [] : ["-p", String(port)]),
+            host,
+          ])
+          .pipe(Effect.orElseSucceed(() => ""));
+
+        return output
+          .split("\n")
+          .filter((line) => line.trim() !== "" && !line.startsWith("#"));
+      }),
+  );
+
+  const lines = scanned.flat();
+
+  if (lines.length === 0) return skip("Host keys already up to date");
+
+  const existing = (yield* fs.exists(knownHostsPath))
+    ? yield* fs.readFileString(knownHostsPath)
+    : "";
+
+  const separator = existing === "" || existing.endsWith("\n") ? "" : "\n";
+
+  yield* fs.makeDirectory(SSH_DIR, { recursive: true, mode: 0o700 });
+  yield* Effect.try(() =>
+    writeFileAtomic(
+      knownHostsPath,
+      `${existing}${separator}${lines.join("\n")}\n`,
+      { mode: 0o600 },
+    ),
+  );
+
+  return notable(`Added ${plural(lines.length, "host key")} to known_hosts`);
+}).pipe(
+  Effect.catch((error) =>
+    Effect.succeed<RecapEntry>(warn(`Host keys not synced: ${error.message}`)),
+  ),
+  Effect.withSpan("SetupHerdrMachines.syncKnownHosts"),
+);
+
 /** `dot setup herdr machines`, which fails when this device has no machine list. */
 export const setupHerdrMachines = Effect.gen(function* () {
   const log = yield* OutputLog;
@@ -421,6 +516,14 @@ export const setupHerdrMachines = Effect.gen(function* () {
         .success(savedMessage(counts))
         .pipe(Effect.andThen(log.info(RECONNECT_HINT))),
   });
+
+  yield* log.section("SSH Access");
+
+  for (const recap of [
+    yield* syncSshAuthorizedKeys,
+    yield* syncHerdrKnownHosts,
+  ])
+    yield* log.info(recap.message);
 
   yield* log.section("hc Machines");
   yield* reportHcMachines(yield* applyHcMachines, false);

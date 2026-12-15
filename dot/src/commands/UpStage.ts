@@ -61,7 +61,12 @@ import type {
 } from "../lib/updateSummary.js";
 import type { DiffRepo } from "../types.js";
 import { agentsSync } from "./AgentsSync.js";
-import { syncHcMachines, syncHerdrMachines } from "./SetupHerdrMachines.js";
+import {
+  syncHcMachines,
+  syncHerdrKnownHosts,
+  syncHerdrMachines,
+} from "./SetupHerdrMachines.js";
+import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { stow as runStow } from "./Stow.js";
 import {
   haltOnLegacyHyprRepo,
@@ -360,7 +365,11 @@ const stowStage = Effect.gen(function* () {
   yield* syncNotesRemotes;
   const result = yield* runStow();
 
-  const actions = [done("Synced MCP config"), ...result.actions];
+  const actions = [
+    done("Synced MCP config"),
+    ...result.actions,
+    yield* syncSshAuthorizedKeys,
+  ];
 
   if (result.shellChanged)
     actions.push(notable("Omarchy shell applied its changes live"));
@@ -465,7 +474,9 @@ const herdrStage = Effect.gen(function* () {
   return {
     actions: [
       yield* restoreHerdrPlugins,
+      yield* syncSshAuthorizedKeys,
       yield* syncHerdrMachines,
+      yield* syncHerdrKnownHosts,
       yield* syncHcMachines,
     ],
   } satisfies StageOutcome;
