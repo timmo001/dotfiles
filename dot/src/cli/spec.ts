@@ -79,7 +79,6 @@ import { linkGit } from "../commands/LinkGit.js";
 import { linkNativeHost } from "../commands/LinkNativeHost.js";
 import { linkOpen } from "../commands/LinkOpen.js";
 import { plannotatorInbox } from "../commands/PlannotatorInbox.js";
-import { notesCaptureSync } from "../commands/NotesCaptureSync.js";
 import {
   omarchyPlugin,
   OmarchyPluginInput,
@@ -2565,30 +2564,6 @@ const agentSyncCommand = describe(
   },
 );
 
-const notesCommand = describe(
-  Command.make("notes").pipe(
-    Command.withSubcommands([
-      describe(
-        Command.make("capture").pipe(
-          Command.withSubcommands([
-            describe(
-              Command.make("sync", {}, () => notesCaptureSync),
-              "Sync watched repositories to the notes capture picker",
-              ["dot notes capture sync"],
-              {
-                description:
-                  "Regenerate the notes capture repository picker from repositories with GitHub notifications enabled in the private dot-git.yml configuration. Updates only CAPTURE_REPOSITORIES in the ignored capture/.env.prod file the capture Alchemy stack reads. When the picker changes, deploys the notes-github stack, which copies it into the repository secret CI deploys with, then the capture stack, and restores the old picker if either deploy fails.",
-              },
-            ),
-          ]),
-        ),
-        "Manage the notes capture Worker",
-      ),
-    ]),
-  ),
-  "Integrate with the notes tool",
-);
-
 const secretsCommand = describe(
   Command.make("secrets").pipe(
     Command.withSubcommands([
@@ -4863,7 +4838,6 @@ export const dotCommand = describe(
       ...simpleCommands,
       agentCommand,
       overlayCommand,
-      notesCommand,
       setupCommand,
       secretsCommand,
       gitCommand,

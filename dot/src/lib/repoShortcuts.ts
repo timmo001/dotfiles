@@ -1,7 +1,6 @@
 import { join } from "path";
 import { writeFileAtomic } from "./atomicWrite.js";
 import type { GitRepoShortcut } from "../services/GitConfig.js";
-import type { CaptureRepositoryOption } from "../commands/NotesCaptureSync.js";
 
 function quoteZsh(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -102,20 +101,6 @@ export function writeRepoPicker(
     )}\n`,
     { createDirectory: true },
   );
-
-  return target;
-}
-
-/** Write repository options consumed by the local Notes capture panel. */
-export function writeCaptureRepositoryOptions(
-  cacheDir: string,
-  repositories: readonly CaptureRepositoryOption[],
-): string {
-  const target = join(cacheDir, "notes-capture-repositories.json");
-
-  writeFileAtomic(target, `${JSON.stringify(repositories, null, 2)}\n`, {
-    createDirectory: true,
-  });
 
   return target;
 }

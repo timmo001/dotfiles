@@ -24,7 +24,6 @@ import {
   checkDoctorNotify,
   checkDailyVolumeReset,
   checkLocalBinPath,
-  checkNotesCaptureDaemon,
   checkRegisteredServices,
 } from "./checks/systemd.js";
 import { checkOmarchy } from "./checks/omarchy.js";
@@ -96,7 +95,6 @@ const sections: readonly SectionDef[] = [
   { name: "Git commit signing", check: checkGitSigning },
   { name: "Git notification checks", check: checkGitNotifications },
   { name: "Doctor notification", check: checkDoctorNotify },
-  { name: "Notes capture daemon", check: checkNotesCaptureDaemon },
   { name: "Registered services", check: checkRegisteredServices },
   { name: "uwsm session PATH", check: checkLocalBinPath },
   { name: "Daily volume reset", check: checkDailyVolumeReset },

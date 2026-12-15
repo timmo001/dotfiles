@@ -191,7 +191,6 @@ const AGENT_TOOLS = {
   reload: { access: "write" },
   "skills consumers add": { access: "write" },
   "skills consumers remove": { access: "write", alwaysAsk: true },
-  "notes capture sync": { access: "write", timeout: "5 minutes" },
   "omarchy shell config": { access: "write" },
   "git notifications dismiss dependencies": { access: "write" },
   "git notifications dismiss remaining": { access: "write", alwaysAsk: true },

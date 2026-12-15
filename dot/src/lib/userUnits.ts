@@ -36,7 +36,7 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
 /**
  * Units no longer shipped by the shared systemd package. Each one is stopped
  * and disabled before stow removes its retired link, unless a host package
- * ships it, as Station's does for the notes capture daemon.
+ * ships it.
  */
 const RETIRED_UNITS: readonly string[] = ["notes-capture-daemon.service"];
 

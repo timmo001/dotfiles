@@ -5,12 +5,7 @@ import { displayPath } from "../lib/paths.js";
 import { ensureNvimThemeLink } from "../lib/omarchyNvim.js";
 import { disableOmarchyCrashCapture } from "../lib/omarchyCrashCapture.js";
 import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
-import {
-  writeCaptureRepositoryOptions,
-  writeRepoPicker,
-  writeRepoShortcuts,
-} from "../lib/repoShortcuts.js";
-import { captureRepositoryOptions } from "./NotesCaptureSync.js";
+import { writeRepoPicker, writeRepoShortcuts } from "../lib/repoShortcuts.js";
 import { writeAllCompletions } from "./Completions.js";
 import {
   ensureGlobalOpencodePlugins,
@@ -83,23 +78,13 @@ export const stow = (opts?: {
         ]),
       );
 
-      const captureRepositoriesPath = yield* Effect.sync(() =>
-        writeCaptureRepositoryOptions(
-          config.cacheDir,
-          captureRepositoryOptions(config.gitConfig.repositories),
-        ),
-      );
-
       yield* log.success(
         `Generated repository shortcuts ${style.dim(displayPath(shortcutsPath))}`,
       );
       yield* log.success(
         `Generated Herdr repository picker ${style.dim(displayPath(pickerPath))}`,
       );
-      yield* log.success(
-        `Generated Notes capture repositories ${style.dim(displayPath(captureRepositoriesPath))}`,
-      );
-      actions.push(done("Generated repository shortcuts and pickers"));
+      actions.push(done("Generated repository shortcuts and picker"));
     } else if (runPrivate && config.canUsePrivate) {
       yield* log.warn(
         "Keeping repository shortcuts because dot-git.yml is invalid",

@@ -217,7 +217,6 @@ const NATIVE_COMMAND_TIMEOUT_SECONDS = {
   skills: 2 * 60 * 60,
   "agent sync": 2 * 60,
   "mcp sync": 2 * 60,
-  "notes capture sync": 2 * 60,
   "agent oxlint": 10 * 60,
   completions: 2 * 60,
 } satisfies Partial<Record<string, number>>;
