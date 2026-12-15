@@ -970,13 +970,13 @@ export function init(
       ),
     );
     yield* step(
-      "Install Monthly btrfs Balance",
+      "Install Weekly btrfs Balance",
       INIT_STEP_TIMEOUT_SECONDS.hooks,
       syncRootBtrfsBalance().pipe(
         Effect.flatMap((synced) =>
           synced === null
             ? OutputLog.use((log) =>
-                log.warn("Could not install the monthly btrfs balance timer"),
+                log.warn("Could not install the weekly btrfs balance timer"),
               )
             : Effect.void,
         ),

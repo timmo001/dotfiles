@@ -947,10 +947,10 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
 
       actions.push(
         btrfsBalance === null
-          ? warn("Could not install the monthly btrfs balance timer")
+          ? warn("Could not install the weekly btrfs balance timer")
           : btrfsBalance
-            ? done("Installed the monthly btrfs balance timer")
-            : skip("Monthly btrfs balance timer already current or not needed"),
+            ? done("Installed the weekly btrfs balance timer")
+            : skip("Weekly btrfs balance timer already current or not needed"),
       );
 
       const lidSuspend = yield* syncRootLidSuspend();

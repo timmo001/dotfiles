@@ -1,5 +1,5 @@
 /**
- * @file The monthly light btrfs balance: a root-owned timer that compacts
+ * @file The weekly light btrfs balance: a root-owned timer that compacts
  * mostly empty data chunks on /, so their space returns to the unallocated
  * pool. Without it, deletes leave free space scattered inside data chunks,
  * unallocated runs out, metadata can't grow, and writes fail with "no space
@@ -16,7 +16,7 @@ import { Config } from "../services/Config.js";
 /** The service that runs the balance. */
 const SERVICE = "dot-btrfs-balance.service";
 
-/** The timer that starts it monthly. */
+/** The timer that starts it weekly. */
 const TIMER = "dot-btrfs-balance.timer";
 
 /** Where the service is installed. */

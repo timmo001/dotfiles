@@ -630,7 +630,7 @@ const systemStage = Effect.gen(function* () {
     rootSyncEntry(yield* syncRootLanDirect(), "the LAN-direct routing unit"),
     rootSyncEntry(
       yield* syncRootBtrfsBalance(),
-      "the monthly btrfs balance timer",
+      "the weekly btrfs balance timer",
     ),
   );
 
