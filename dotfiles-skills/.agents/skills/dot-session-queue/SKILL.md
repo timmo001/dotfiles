@@ -1,61 +1,54 @@
 ---
 name: dot-session-queue
-description: Park an OpenCode 2 session on the Home Assistant box to pick up on another machine, with dot session send, queue and remove. Use when the user asks to send, park, queue or move this session (or another one) to another machine, the laptop or the desktop, asks what sessions are waiting to be picked up, or wants a queued one removed.
+description: Move an OpenCode 2 session to another machine through Upkeep's Move, with dot session send, queue and cancel. Use when the user asks to send, park, queue or move this session (or another one) to another machine, the laptop, the desktop or Station, asks what moves are waiting for a machine, or wants a waiting move cancelled.
 license: Apache-2.0
-compatibility: Requires the dot CLI, the host's configured OpenCode 2 launcher and a private ~/.config/dot/session-queue.yml with SSH access to the queue folder.
+compatibility: Requires the dot CLI and the upkeep CLI with $UPKEEP_SERVER and $UPKEEP_ADMIN_TOKEN.
 ---
 
-# Session Queue
+# Session Moves
+
+`dot session` runs Upkeep's Move, the same as **Move to another machine** in
+Upkeep's dashboard. A move takes the session and everything under it on its
+machine (its workers there and every subagent), stops a running turn, carries
+the checkouts' uncommitted changes and unpushed commits into fresh worktrees at
+the same commit, and sends the copy a handoff so it carries on by itself. The
+original is archived once the copy has landed. Nobody picks it up by hand.
 
 ## Send A Session
 
-1. Run `dot session send --json` (the `dot` Code Mode `session_send` tool takes
-   `sessionId` and `attach` for the flags below). To send this session, leave the ID out: it uses
-   `$OPENCODE_SESSION_ID`, which OpenCode sets for its shell and Code Mode
-   tools, then the session Herdr reports for your own pane
-   (`dot session current` prints the one it would pick). Afterwards, check
-   `result.sessionId` is your `Current conversation session ID`; if it isn't,
-   remove the entry (below) and send again with that ID. Never ask the user for
-   the ID and never guess it from the directory or the latest session.
-   To send another session, pass the ID the user gives or the one Herdr
-   reports for that pane (`agent_session.value` from the `herdr` Code Mode
-   namespace's agent get, or `herdr agent get <pane-id>`).
-2. Sending exports the session and its
-   subagent sessions, adds a patch of uncommitted changes (untracked files
-   included) and uploads them to the queue over SSH.
-   Attach this task's scratch folders by default: pass
-   `--attach <folder>` for each of `/tmp/opencode/<task>/` and
-   `~/.cache/agent-scratch/<task>/` that exists, plus any other file the work
-   depends on that Git ignores or that lives outside the repository. Don't
-   attach files already in the patch. `dot session take` puts attachments back
-   at the same path, relative to the repository or home directory, and never
-   overwrites an existing file.
-3. Tell the user, briefly:
-   - the entry ID (`result.id`), how many changed files went in the patch and
-     what was attached (`result.attachments`);
-   - that the turn doing the sending is cut off in the export, because the
-     export is taken while you are still working;
-   - any warning in `notes`, especially when HEAD isn't pushed, since the other
-     machine may not have that commit;
-   - that the original session is left as it is.
-4. Stop after sending. Anything you do afterwards won't be in the copy.
+1. Only send when the user asks. Pick the machine they name and run
+   `dot session send --to <machine> --json` (the `dot` Code Mode `session_send`
+   tool takes `sessionId` and `to`). `dot session queue --json` lists the
+   machines in `targets`.
+2. To send this session, leave the ID out: it uses `$OPENCODE_SESSION_ID`,
+   which OpenCode sets for its shell and Code Mode tools, then the session
+   Herdr reports for your own pane (`dot session current` prints the one it
+   would pick). Never ask the user for the ID and never guess it from the
+   directory or the latest session. To send another session, pass the ID the
+   user gives or the one Herdr reports for that pane (`agent_session.value`
+   from the `herdr` Code Mode namespace's agent get, or
+   `herdr agent get <pane-id>`).
+3. Moving your own session stops your turn as it starts, so say what is
+   happening in the Inbox first, then send it last. Nothing after it runs.
+   The copy on the other machine gets a handoff and carries on from there.
+4. A subagent can't move on its own: send its parent.
 
-## List, Remove And Take
+## List And Cancel
 
 - The `dot` Code Mode namespace's `session_queue` tool, or
-  `dot session queue --json`, lists what's waiting, newest first.
-- `session_remove` (`dot session remove <entry-id>...`) takes entries out of
-  the queue without importing them, such as one sent by mistake. It moves them
-  to `removed/` on the queue, so they can still be recovered by hand. Remove
-  only entries the user asked about or that you queued by mistake.
-- Never run `dot session take` or its Code Mode tool. Picking a session up claims it, imports it,
-  may apply a patch and opens a Herdr pane, so it belongs to the user on the
-  machine that should continue the work. Tell them to run `dot session take`
-  there.
+  `dot session queue --json`, lists the moves going on (`moving`, `waiting`
+  for a machine that's off, or `landed` with only archiving the original
+  left) and the machines to move to.
+- `session_cancel` (`dot session cancel <move-id>...`) drops a move that's
+  waiting for its machine, leaving the originals where they are. Cancel only
+  moves the user asked about or that you started by mistake. One that has
+  started landing finishes.
 
 ## When It Fails
 
-- "No session queue": the private config is missing on this machine.
-- SSH errors: run the doctor check (the `dot` namespace's `doctor` tool, or
-  `dot doctor`) and report the Session queue row rather than
-  retrying in a loop.
+- The error is Upkeep's reason, such as "It's already on Station" or
+  "Desktop is offline, so its sessions can't move until it's back". Report it
+  rather than retrying in a loop.
+- "upkeep isn't installed" or a missing `$UPKEEP_SERVER` or
+  `$UPKEEP_ADMIN_TOKEN`: this machine can't reach Upkeep, so the user moves
+  it from the dashboard instead.

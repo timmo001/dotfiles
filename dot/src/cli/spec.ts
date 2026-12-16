@@ -178,11 +178,10 @@ import {
   sessionStatusOrCurrent,
 } from "../commands/CurrentSession.js";
 import {
-  sessionQueueList,
-  sessionRemove,
+  sessionCancel,
+  sessionQueue,
   sessionSend,
-  sessionTake,
-} from "../commands/SessionQueue.js";
+} from "../commands/SessionMove.js";
 import { sessionWatch } from "../commands/SessionWatch.js";
 import { repos, searchRepos } from "../commands/Repos.js";
 import { up, upCheck } from "../commands/Up.js";
@@ -2341,86 +2340,64 @@ const sessionCommand = describe(
               ),
               Argument.optional,
             ),
-            attach: Flag.Path("attach").pipe(
-              Flag.withAlias("a"),
-              Flag.atLeast(0),
+            to: Flag.String("to").pipe(
+              Flag.optional,
               Flag.withDescription(
-                "Send this file or folder too, such as screenshots or a scratch folder; repeatable",
+                "The machine to move it to, from dot session queue; without it, a person picks one",
               ),
             ),
-            json: bool("json", "Print the queued entry's metadata as JSON"),
+            json: bool("json", "Print the move as JSON"),
           },
-          ({ sessionId, attach, json }) =>
+          ({ sessionId, to, json }) =>
             sessionSend({
               sessionId: Option.getOrUndefined(sessionId),
-              attach,
+              to: Option.getOrUndefined(to),
               json,
             }),
         ),
-        "Queue a session on the HA box to pick up on another machine",
+        "Move a session to another machine through Upkeep's Move",
         [
           "dot session send",
-          "dot session send ses_example --json",
-          "dot session send -a /tmp/opencode/my-task -a screenshot.png",
+          "dot session send ses_example --to laptop",
+          "dot session send --to station --json",
         ],
         {
           description:
-            "Exports the session and its subagent sessions with opencode2 session export, adds a patch of uncommitted changes (untracked files included) and uploads them over SSH to the queue folder set in ~/.config/dot/session-queue.yml. Attachments are kept relative to the session's directory, then the home directory, so take restores them to the same place on the other machine without overwriting anything. The original session is left as it is.",
+            "Runs upkeep moves start, the Move in Upkeep's dashboard: the session goes to the machine you pick with its workers there and every subagent. A running turn is stopped, the checkouts' uncommitted changes and unpushed commits land in fresh worktrees at the same commit, the copy gets a handoff and carries on, and the original is archived. To a machine that's off, the move waits on the Upkeep server and lands when that machine is back; dot session cancel drops it until then. A person sees each step until it lands or waits; an agent or --json gets the move as it starts. Moving an agent's own session stops its turn. Needs upkeep with $UPKEEP_SERVER and $UPKEEP_ADMIN_TOKEN.",
         },
       ),
       describe(
         Command.make(
           "queue",
-          { json: bool("json", "Print pending entries as JSON") },
-          sessionQueueList,
+          { json: bool("json", "Print the moves and machines as JSON") },
+          sessionQueue,
         ),
-        "List sessions waiting in the queue",
+        "List the moves going on and the machines to move to",
         ["dot session queue", "dot session queue --json"],
-      ),
-      describe(
-        Command.make(
-          "take",
-          {
-            entryId: Argument.String("entry-id").pipe(
-              Argument.withDescription(
-                "Entry ID from dot session queue; without it, pick one",
-              ),
-              Argument.optional,
-            ),
-            json: bool("json", "Print the outcome as JSON"),
-          },
-          ({ entryId, json }) =>
-            sessionTake({ entryId: Option.getOrUndefined(entryId), json }),
-        ),
-        "Pick up a queued session on this machine",
-        ["dot session take"],
         {
           description:
-            "Claims the entry so no other machine can take it, imports the sessions into this machine's checkout of the same repository, offers to apply the patch when HEAD matches and the tree is clean, then opens the session in its Herdr workspace with a draft prompt pasted in but not sent.",
+            "Runs upkeep moves list: each move still moving, waiting for its machine to come back, or landed with only archiving the original left, newest first, and the machines a session can move to.",
         },
       ),
       describe(
         Command.make(
-          "remove",
+          "cancel",
           {
-            entryIds: Argument.String("entry-id").pipe(
+            moveIds: Argument.String("move-id").pipe(
               Argument.atLeast(0),
               Argument.withDescription(
-                "Entry IDs from dot session queue; without them, pick one",
+                "Move IDs from dot session queue; without them, a person picks one that waits",
               ),
             ),
-            json: bool("json", "Print the removed entry IDs as JSON"),
+            json: bool("json", "Print the cancelled moves as JSON"),
           },
-          sessionRemove,
+          sessionCancel,
         ),
-        "Take sessions out of the queue without picking them up",
-        [
-          "dot session remove",
-          "dot session remove 20261029T165219-laptop-ses_example",
-        ],
+        "Cancel a move that waits for its machine",
+        ["dot session cancel", "dot session cancel mv_example"],
         {
           description:
-            "Moves pending entries to removed/ in the queue folder, so no machine can take them but they can still be recovered by hand. The original sessions are left as they are.",
+            "Runs upkeep moves cancel, leaving the originals where they are. Only a move waiting for its machine can be cancelled; one that has started landing finishes.",
         },
       ),
       describe(

@@ -10,8 +10,7 @@ search:
     - session watch
     - session send
     - session queue
-    - session take
-    - session remove
+    - session cancel
     - session current
 ---
 
@@ -93,20 +92,20 @@ dot session watch ses_example --close-after 1
 
 ## `dot session send`
 
-Queue a session on the HA box to pick up on another machine
+Move a session to another machine through Upkeep's Move
 
 ```text
 dot session send [flags] [<session-id>]
 ```
 
-Exports the session and its subagent sessions with opencode2 session export, adds a patch of uncommitted changes (untracked files included) and uploads them over SSH to the queue folder set in ~/.config/dot/session-queue.yml. Attachments are kept relative to the session's directory, then the home directory, so take restores them to the same place on the other machine without overwriting anything. The original session is left as it is.
+Runs upkeep moves start, the Move in Upkeep's dashboard: the session goes to the machine you pick with its workers there and every subagent. A running turn is stopped, the checkouts' uncommitted changes and unpushed commits land in fresh worktrees at the same commit, the copy gets a handoff and carries on, and the original is archived. To a machine that's off, the move waits on the Upkeep server and lands when that machine is back; dot session cancel drops it until then. A person sees each step until it lands or waits; an agent or --json gets the move as it starts. Moving an agent's own session stops its turn. Needs upkeep with $UPKEEP_SERVER and $UPKEEP_ADMIN_TOKEN.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
-| `--attach` `-a` `<path>` | Send this file or folder too, such as screenshots or a scratch folder; repeatable |
-| `--json` | Print the queued entry's metadata as JSON |
+| `--to` `<string>` | The machine to move it to, from dot session queue; without it, a person picks one |
+| `--json` | Print the move as JSON |
 | `--help` `-h` | Show help information |
 
 **Arguments**
@@ -119,23 +118,25 @@ Exports the session and its subagent sessions with opencode2 session export, add
 
 ```bash
 dot session send
-dot session send ses_example --json
-dot session send -a /tmp/opencode/my-task -a screenshot.png
+dot session send ses_example --to laptop
+dot session send --to station --json
 ```
 
 ## `dot session queue`
 
-List sessions waiting in the queue
+List the moves going on and the machines to move to
 
 ```text
 dot session queue [flags]
 ```
 
+Runs upkeep moves list: each move still moving, waiting for its machine to come back, or landed with only archiving the original left, newest first, and the machines a session can move to.
+
 **Options**
 
 | Option | Description |
 | --- | --- |
-| `--json` | Print pending entries as JSON |
+| `--json` | Print the moves and machines as JSON |
 | `--help` `-h` | Show help information |
 
 **Examples**
@@ -145,63 +146,34 @@ dot session queue
 dot session queue --json
 ```
 
-## `dot session take`
+## `dot session cancel`
 
-Pick up a queued session on this machine
+Cancel a move that waits for its machine
 
 ```text
-dot session take [flags] [<entry-id>]
+dot session cancel [flags] [<move-id...>]
 ```
 
-Claims the entry so no other machine can take it, imports the sessions into this machine's checkout of the same repository, offers to apply the patch when HEAD matches and the tree is clean, then opens the session in its Herdr workspace with a draft prompt pasted in but not sent.
+Runs upkeep moves cancel, leaving the originals where they are. Only a move waiting for its machine can be cancelled; one that has started landing finishes.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
-| `--json` | Print the outcome as JSON |
+| `--json` | Print the cancelled moves as JSON |
 | `--help` `-h` | Show help information |
 
 **Arguments**
 
 | Argument | Description |
 | --- | --- |
-| `<entry-id>` | Entry ID from dot session queue; without it, pick one |
+| `<move-id>` | Move IDs from dot session queue; without them, a person picks one that waits |
 
 **Examples**
 
 ```bash
-dot session take
-```
-
-## `dot session remove`
-
-Take sessions out of the queue without picking them up
-
-```text
-dot session remove [flags] [<entry-id...>]
-```
-
-Moves pending entries to removed/ in the queue folder, so no machine can take them but they can still be recovered by hand. The original sessions are left as they are.
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--json` | Print the removed entry IDs as JSON |
-| `--help` `-h` | Show help information |
-
-**Arguments**
-
-| Argument | Description |
-| --- | --- |
-| `<entry-id>` | Entry IDs from dot session queue; without them, pick one |
-
-**Examples**
-
-```bash
-dot session remove
-dot session remove 20261029T165219-laptop-ses_example
+dot session cancel
+dot session cancel mv_example
 ```
 
 ## `dot session current`

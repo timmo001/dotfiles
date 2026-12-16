@@ -11,7 +11,6 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { plainStyler } from "../../src/lib/ansi.js";
 import { writeRepoPicker } from "../../src/lib/repoShortcuts.js";
-import { attachmentFor, attachmentTarget } from "../../src/lib/sessionQueue.js";
 import { renderTable, truncate } from "../../src/lib/table.js";
 import type { GitRepoShortcut } from "../../src/services/GitConfig.js";
 import { formatDuration } from "../../src/services/OutputLog.js";
@@ -92,29 +91,6 @@ propTest(
   property(tableInput, (input) => {
     expect(renderTable(input)[0]?.endsWith("╮")).toBe(true);
   }),
-);
-
-const absolutePath = gen
-  .array(gen.constantFrom("a", "b", "..a", "a.."), { maxLength: 4 })
-  .map((parts) => `/${parts.join("/")}`);
-
-propTest(
-  "attachmentTarget(attachmentFor(path)) gives the path back",
-  property(
-    absolutePath,
-    absolutePath,
-    absolutePath,
-    (path, directory, home) => {
-      const target = attachmentTarget(
-        attachmentFor(path, directory, home),
-        directory,
-        home,
-      );
-
-      // Only "/" itself has no place under any base.
-      expect(target).toBe(path === "/" ? null : path);
-    },
-  ),
 );
 
 const NAMES = ["a", "b", "c", "[T] d", "[T] e", "[U] f"] as const;

@@ -96,8 +96,7 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `services_start` | `dot services start` | Write | Tool |
 | `services_stop` | `dot services stop` | Write | Tool |
 | `session_send` | `dot session send` | Write | Tool |
-| `session_take` | `dot session take` | Write | Tool |
-| `session_remove` | `dot session remove` | Write, always asks | Destructive |
+| `session_cancel` | `dot session cancel` | Write | Tool |
 | `herdr_model` | `dot herdr model` | Write | Tool |
 | `herdr_pane_move` | `dot herdr pane move` | Write | Tool |
 | `mcp_sync` | `dot mcp sync` | Write | Tool |

@@ -84,8 +84,6 @@ export interface HerdrRepoOpenOptions {
   readonly agentName?: string;
   /** Existing OpenCode 2 session to open; excludes model. */
   readonly sessionId?: string;
-  /** Text pasted into the ready agent's input without submitting it; excludes prompt. */
-  readonly draft?: string;
   /** Place a new workspace after the last one whose label starts with this prefix; defaults to a leading [tag] or an existing whole-word label prefix. */
   readonly afterPrefix?: string;
   /** Leave the current view focused and do not open a terminal client. */
@@ -299,17 +297,12 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   )
     return fail(`Invalid OpenCode session ID ${options.sessionId}`, 2);
 
-  if (options.draft !== undefined && prompt !== undefined)
-    return fail("Use a prompt or a draft, not both", 2);
-
   let command = launcher?.executable ?? options.command;
   const agentKind = launcher?.kind ?? options.agentKind;
   const tabLabel = options.tabLabel ?? launcher?.label ?? "Shell";
 
   if (
-    (prompt !== undefined ||
-      options.draft !== undefined ||
-      options.agentName !== undefined) &&
+    (prompt !== undefined || options.agentName !== undefined) &&
     (!command || !agentKind)
   )
     return fail(
@@ -649,7 +642,6 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   }
 
   let agent: Agent | undefined;
-  let draftPasted = false;
 
   if (agentKind && paneId) {
     const targetPane = paneId;
@@ -684,31 +676,6 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
         { paneId: targetPane },
         { text: prompt },
       );
-
-    if (options.draft !== undefined) {
-      const text = options.draft;
-
-      // Paste needs an active client surface; an inactive one drops input.
-      draftPasted = yield* herdr.clientShell
-        .withConnection(
-          {
-            surface: { columns: 80, rows: 24 },
-            cellPixels: { width: 8, height: 16 },
-            initialSurface: "active",
-          },
-          (connection) =>
-            connection.surface
-              .awaitReady()
-              .pipe(
-                Effect.andThen(connection.input.paste(targetPane, { text })),
-              ),
-        )
-        .pipe(
-          Effect.as(true),
-          Effect.timeout("10 seconds"),
-          Effect.orElseSucceed(() => false),
-        );
-    }
   }
 
   return {
@@ -726,7 +693,6 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
         }
       : null,
     promptSent: prompt !== undefined && agent !== undefined,
-    draftPasted,
     model: selected?.model ?? null,
     sessionId: sessionId ?? null,
   };
