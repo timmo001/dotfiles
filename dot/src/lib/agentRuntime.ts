@@ -371,8 +371,11 @@ export const updatePiExtensions = Effect.gen(function* () {
   Effect.withSpan("agentRuntime.updatePiExtensions"),
 );
 
-/** A GitHub plugin spec's repository, branch and package folder. */
-const GITHUB_PLUGIN_SPEC = /^github:([^/#]+\/[^/#]+)#([^:]+)::path:(.+)$/;
+/**
+ * A GitHub plugin spec's repository, branch and package folder. A spec
+ * without a branch (`#path:` alone) follows the default one.
+ */
+const GITHUB_PLUGIN_SPEC = /^github:([^/#]+\/[^/#]+)#(?:([^:#]+)::)?path:(.+)$/;
 
 /** GitHub lists at most this many files in a comparison. */
 const COMPARE_FILE_LIMIT = 300;
@@ -391,9 +394,10 @@ const ComparedFiles = Schema.Struct({
  */
 const pluginFolderChanged = Effect.fn("agentRuntime.pluginFolderChanged")(
   function* (spec: string, revision: string) {
-    const [, repo, branch, folder] = GITHUB_PLUGIN_SPEC.exec(spec) ?? [];
+    const [, repo, branch = "HEAD", folder] =
+      GITHUB_PLUGIN_SPEC.exec(spec) ?? [];
 
-    if (!repo || !branch || !folder || !revision) return true;
+    if (!repo || !folder || !revision) return true;
 
     const { files = [] } = yield* Api.json(
       {
@@ -435,8 +439,8 @@ const dueGlobalPlugins = Effect.forEach(
 
 /**
  * Move the global OpenCode plugins to their branch heads when their package
- * folder changed. OpenCode keeps a Git plugin on the commit it first
- * installed until asked to update it.
+ * folder changed. OpenCode keeps a Git plugin that names no branch on the
+ * commit it first installed until asked to update it.
  */
 export const updateGlobalOpencodePlugins = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
