@@ -295,8 +295,11 @@ export const clientTools =
     readonly available?: Effect.Effect<boolean>;
     /** Asks on every call, never saving an "always" answer. */
     readonly alwaysAsk?: boolean;
-    /** A pattern narrowing the permission resource below the tool id. */
-    readonly resource?: (input: S["Type"]) => string;
+    /**
+     * A pattern narrowing the permission resource below the tool id, worked out before the
+     * permission check, such as from the repository a call acts on.
+     */
+    readonly resource?: (input: S["Type"], context: ClientContext) => string | Effect.Effect<string, Tool.Error>;
     /** The call as the permission prompt shows it; the tool name and input when unset. */
     readonly summary?: (input: S["Type"]) => string;
     /** Another namespace's tool that covers this call better, when `run` runs its operation instead. */
@@ -319,9 +322,17 @@ export const clientTools =
         Effect.mapError(
           (error) => new Tool.Error({ message: `Invalid input for ${tool.name}: ${error.message}` }),
         ),
-        Effect.map((decoded) => ({
+        Effect.flatMap((decoded) => {
+          const resource = tool.resource?.(decoded, context);
+
+          return Effect.map(
+            Effect.isEffect(resource) ? resource : Effect.succeed(resource),
+            (resource) => ({ decoded, resource }),
+          );
+        }),
+        Effect.map(({ decoded, resource }) => ({
           summary: tool.summary?.(decoded) ?? `${tool.name} ${JSON.stringify(input)}`,
-          resource: tool.resource?.(decoded),
+          resource,
           redirect: tool.redirect?.(decoded),
           run: tool.run(decoded, context).pipe(
             Effect.map((output) => (output === undefined ? { ok: true } : plain(output))),
