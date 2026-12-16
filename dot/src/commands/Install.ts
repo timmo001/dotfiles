@@ -68,6 +68,12 @@ export const install = Effect.gen(function* () {
     );
   }
 
+  for (const spec of globalPlugins.moved) {
+    yield* log.success(
+      `Moved to ${style.accent(spec)} ${style.dim(displayPath(globalPlugins.path))}`,
+    );
+  }
+
   yield* log.section("Backup");
   yield* removeRetiredStowState(counts);
 

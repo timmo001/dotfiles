@@ -119,6 +119,12 @@ export const stow = (opts?: {
         );
       }
 
+      for (const spec of globalPlugins.moved) {
+        yield* log.success(
+          `Moved to ${style.accent(spec)} ${style.dim(displayPath(globalPlugins.path))}`,
+        );
+      }
+
       actions.push(...(yield* disableRetiredUnits));
 
       yield* log.section("Stow Public Dotfiles");
