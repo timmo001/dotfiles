@@ -20,7 +20,6 @@
       "/dot/commands/git",
       "/dot/commands/repo",
       "/dot/commands/pr",
-      "/dot/commands/report",
       "/dot/commands/private",
       "/dot/commands/homeassistant"
     ]

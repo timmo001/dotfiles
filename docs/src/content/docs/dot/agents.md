@@ -68,7 +68,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `git_issues` | `dot git issues` | Read | Read-only |
 | `git_diff` | `dot git diff` | Read | Read-only |
 | `git_log_show` | `dot git log show` | Read | Read-only |
-| `report_list` | `dot report list` | Read | Read-only |
 | `skills_validate` | `dot skills validate` | Read | Read-only |
 | `skills_check` | `dot skills check` | Read | Read-only |
 | `services_run_logs` | `dot services run logs` | Read | Read-only |
@@ -92,7 +91,6 @@ Write tools ask before they run unless a permission rule allows them. Tools that
 | `homeassistant_stop` | `dot homeassistant stop` | Write, always asks | Destructive |
 | `snapshot` | `dot snapshot` | Read | Read-only |
 | `doctor` | `dot doctor` | Read | Read-only |
-| `report_run` | `dot report run` | Job only | Left out |
 | `services_start` | `dot services start` | Write | Tool |
 | `services_stop` | `dot services stop` | Write | Tool |
 | `session_send` | `dot session send` | Write | Tool |

@@ -343,7 +343,7 @@ Runs that ended before now stop counting towards the job's failure streak, and s
 **Examples**
 
 ```bash
-dot services dismiss hass-removal-report.timer
+dot services dismiss dot-doctor.timer
 ```
 
 ## `dot services logs`

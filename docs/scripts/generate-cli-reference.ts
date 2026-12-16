@@ -25,7 +25,7 @@ const groupMap = {
     'doctor',
     'help',
   ],
-  Repositories: ['git', 'repo', 'pr', 'report', 'private', 'homeassistant'],
+  Repositories: ['git', 'repo', 'pr', 'private', 'homeassistant'],
   Desktop: [
     'omarchy',
     'reload',
