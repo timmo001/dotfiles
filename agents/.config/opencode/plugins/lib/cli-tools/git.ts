@@ -929,7 +929,7 @@ export const gitNamespace: ClientNamespace = {
     tool({
       name: "push_with_lease",
       description:
-        "Point remote branches at existing commits, such as a rebuilt stack, all at once or none: each overwrites its branch only while the remote still has the SHA you expect, so nobody else's push is lost. Asks on every call. Commit and push new work with dot.git_commit instead.",
+        "Point remote branches at existing commits, such as a rebuilt stack, all at once or none: each overwrites its branch only while the remote still has the SHA you expect, so nobody else's push is lost. Asks on every call unless a permission rule allows the repository. Commit and push new work with dot.git_commit instead.",
       access: "write",
       alwaysAsk: true,
       timeout: "5 minutes",
@@ -947,7 +947,16 @@ export const gitNamespace: ClientNamespace = {
           }),
         ),
       }),
-      resource: (input) => [input.remote ?? "origin", ...input.refs.map((ref) => ref.branch)].join(" "),
+      // The remote's OWNER/REPO when it's on GitHub, so rules can allow pushes per repository.
+      resource: (input, context) => {
+        const remote = input.remote ?? "origin";
+
+        return git(["remote", "get-url", remote], cwd(input, context)).pipe(
+          Effect.map((url) => githubRepository(url.trim()) ?? remote),
+          Effect.orElseSucceed(() => remote),
+          Effect.map((target) => [target, ...input.refs.map((ref) => ref.branch)].join(" ")),
+        );
+      },
       summary: (input) => ["git", ...pushWithLeaseArgs(input)].join(" "),
       run: (input, context) => gitChange(pushWithLeaseArgs(input), cwd(input, context), "5 minutes"),
     }),
