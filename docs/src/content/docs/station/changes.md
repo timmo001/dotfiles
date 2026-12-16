@@ -68,7 +68,7 @@ None.
 
 ## Changed files
 
-83 files in both branches with different contents.
+84 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -76,6 +76,7 @@ None.
 | `.dot-public-packages` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-8941c748d0c207bc289849fdae5a1451fa1f5f4a34f1600a2e5ed38d164a6f32), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/.dot-public-packages), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-public-packages) |
 | `.stowrc` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-c683a06385785fe8ccba263b2d8c397072d5a7713f0ca9d152c7b115b9753e02), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/.stowrc), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.stowrc) |
 | `AGENTS.md` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-a54ff182c7e8acf56acfd6e4b9c3ff41e2c41a31c9b211b2deb9df75d9a478f9), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/AGENTS.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/AGENTS.md) |
+| `agents/.config/opencode/plugins/cli-tools.ts` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-11fc461e58a5399f99eb9bc8e49fbbb20a17e79cf85eb5635f2fb4db084f2666), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/agents/.config/opencode/plugins/cli-tools.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/cli-tools.ts) |
 | `btrfs-balance/dot-btrfs-balance.service` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-e1b4715f43ec01538231fd0ca1151baf4ae916738469b392dc46d844ab4f0397), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/btrfs-balance/dot-btrfs-balance.service), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/btrfs-balance/dot-btrfs-balance.service) |
 | `btrfs-balance/dot-btrfs-balance.timer` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-b20fb0326e8a56ceb3d07de3689fb3c14a66ad39e1f71a9ba581b6912597cbbf), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/btrfs-balance/dot-btrfs-balance.timer), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/btrfs-balance/dot-btrfs-balance.timer) |
 | `docs/AGENTS.md` | [diff](https://github.com/timmo001/dotfiles/compare/4c901ef27e51dc11ab553434e1f9270b8540e140...distro/arch-station#diff-d00743dc4e878f258330deadcd4008e361276d760b58b672150c54bb1ac9758a), [desktop](https://github.com/timmo001/dotfiles/blob/4c901ef27e51dc11ab553434e1f9270b8540e140/docs/AGENTS.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/AGENTS.md) |
@@ -158,12 +159,13 @@ None.
 
 ## Added files
 
-60 files only on this branch.
+61 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
 - [`.github/workflows/distro-diff.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.github/workflows/distro-diff.yml)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/instructions/server.md)
+- [`agents/.config/opencode/plugins/lib/cli-tools/shell-steer.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/shell-steer.ts)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/scripts/generate-distro-diff.ts)
 - [`docs/src/content/docs/agents/opencode/setup.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/agents/opencode/setup.mdx)
