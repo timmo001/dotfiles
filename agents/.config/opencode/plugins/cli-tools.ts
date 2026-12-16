@@ -26,6 +26,7 @@ import {
 import { pacmanNamespace } from "./lib/cli-tools/pacman";
 import { pitchforkNamespace } from "./lib/cli-tools/pitchfork";
 import { type CodeModeCatalogue, shellNudge } from "./lib/cli-tools/shell-nudge";
+import { shellSteer } from "./lib/cli-tools/shell-steer";
 import { systemdNamespace } from "./lib/cli-tools/systemd";
 import {
   CliInput,
@@ -329,6 +330,21 @@ export default Plugin.define({
           ]),
         );
       }, new Map<string, ReadonlyMap<string, boolean>>(externalTools));
+
+      // A command that would only ask, with a proper route, is denied with that route: the agent
+      // retries instead of waiting on a prompt. A rule that allows the command still wins.
+      yield* context.permission.hook("evaluate", (event) =>
+        Effect.sync(() => {
+          if (event.effect !== "ask") return;
+
+          const message = shellSteer(event.action, event.resources);
+
+          if (message === undefined) return;
+
+          event.effect = "deny";
+          event.message = message;
+        }),
+      );
 
       // Background shells are how long runs stay out of the foreground, so they keep the shell.
       yield* context.tool.hook("execute.after", (event) =>
