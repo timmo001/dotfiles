@@ -17,8 +17,20 @@ if [[ -z $real_mise ]]; then
   exit 127
 fi
 
+# A shim links here under the tool's name. Since mise 2026.12.10
+# (jdx/mise#16928), mise takes the tool from the name of the file it was
+# started from rather than argv[0], so `exec -a` ran mise itself. Start it
+# through a symlink named after the tool instead, swapped in atomically.
 if [[ ${invoked_as##*/} != mise ]]; then
-  exec -a "$invoked_as" "$real_mise" "$@"
+  tool=${invoked_as##*/}
+  link_dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/mise-tool-links"
+  link="$link_dir/$tool"
+  if [[ $(readlink "$link" 2>/dev/null) != "$real_mise" ]]; then
+    mkdir -p "$link_dir"
+    ln -sfn "$real_mise" "$link.$$"
+    mv -Tf "$link.$$" "$link"
+  fi
+  exec "$link" "$@"
 fi
 
 # Aqua's Claude Code package only supports the legacy npm archive. Use
