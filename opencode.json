@@ -14,7 +14,7 @@
     },
     "opencode": {
       "repository": "anomalyco/opencode",
-      "branch": "v2.5.1",
+      "branch": "v2.6.0",
       "description": "Use for OpenCode config, agents, commands, skills, and plugin behaviour"
     },
     "quickshell": {
