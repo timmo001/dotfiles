@@ -6,7 +6,7 @@
       "name": "dot-cli",
       "dependencies": {
         "@effect/platform-node": "4.2.1",
-        "@opencode/client": "2.6.1",
+        "@opencode/client": "2.6.2",
         "@timmo001/effect-gh": "1.0.1",
         "@timmo001/effect-ha-bridge": "1.11.0",
         "@timmo001/effect-herdr": "0.9.500-timmo001.0",
@@ -65,11 +65,11 @@
 
     "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.78.0", "", { "os": "win32", "cpu": "x64" }, "sha512-DHK6Howbhu+x6y8S6NA6mPah7bKCoNwfSoYVazQfLH/qwE8XGB6P4Xyupax8gR3MYjitM1+lkrGwtCW7cqJEzw=="],
 
-    "@opencode/client": ["@opencode/client@2.6.1", "", { "dependencies": { "@opencode/protocol": "2.6.1", "@opencode/schema": "2.6.1" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-qCLwqgv7wtEEot9AAagLPiQwivx0I+De1ICOcPxMEOG1/QFoQ6j7R9aU3x1Dhy3A5d9PaH8/3mZgHTCL48uoBA=="],
+    "@opencode/client": ["@opencode/client@2.6.2", "", { "dependencies": { "@opencode/protocol": "2.6.2", "@opencode/schema": "2.6.2" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-e3jPCTLz0Fa5tfJruIe6W4lc/IuE21P3zW0fqBj8W1x78wmA+OEuXHhvzbAqNjWekQWh7YZgGgnGxom3DKpdMA=="],
 
-    "@opencode/protocol": ["@opencode/protocol@2.6.1", "", { "dependencies": { "@opencode/schema": "2.6.1", "effect": "4.1.0" } }, "sha512-rdmGuZu2TzGsG4tSxXgj2nZKMnwUm6ePjHlL9tLQIegUWa4NmhvhuKMf7AmEfRm26tUPoSgHZjLzM8u++LMckw=="],
+    "@opencode/protocol": ["@opencode/protocol@2.6.2", "", { "dependencies": { "@opencode/schema": "2.6.2", "effect": "4.1.0" } }, "sha512-IfKhEoYyiCOJZ+V4V21dFxY7zD923UCz2SCXqDvfVysngYauk+IXiHNgy7gv91akHal97fGh00ykImXzpAosaw=="],
 
-    "@opencode/schema": ["@opencode/schema@2.6.1", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-SWx0h7iJUaDL3OhL3/zsGKFxWq+bVBgMD6hJPpqTvX4ABCh4Dz4o2ANDbSrql2qe4WDxslZAp8iiCt1pNVMCZQ=="],
+    "@opencode/schema": ["@opencode/schema@2.6.2", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-fsn0yP9Z3xlb1WLOWod9Bj5eoTc65ci4yJ566JilGIIazh7js36CkUzYBqCEhVyvCcJieYN8kzvM3ntQddldUQ=="],
 
     "@redis/bloom": ["@redis/bloom@6.4.0", "", { "peerDependencies": { "@redis/client": "^6.4.0" } }, "sha512-haBv1OKeJoKxoAxwKEHPDKdoZaLIuWAKNr4VFRF2C3Rjjn7Ese5fijEW6295rMBIyddZfuIOcvH1aZ/yKzy8vQ=="],
 
