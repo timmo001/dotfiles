@@ -1,74 +1,72 @@
-import {
-  HerdrSdk,
-  herdrSdkLayerFromOptions,
-  type Agent,
-  type Workspace,
-} from "@timmo001/effect-herdr";
-import { Duration, Effect, FileSystem, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Schema } from "effect";
 import { basename, relative, resolve } from "node:path";
 import { isAgent } from "../lib/agent.js";
-import { ENV, envString } from "../lib/env.js";
+import {
+  hcList,
+  herdrAppList,
+  type HcTerminalSummary,
+  type HerdrAppSpace,
+} from "../lib/hc.js";
 import { Config } from "../services/Config.js";
 import type { GitRepoShortcut } from "../services/GitConfig.js";
 import { Search, type SearchKey } from "../services/Search.js";
-import { DEFAULT_SOCKET_PATH } from "./HerdrRepoOpen.js";
 
 /** Tracked repositories could not be read from private `dot-git.yml`. */
 class ReposError extends Schema.TaggedError<ReposError>()("ReposError", {
   message: Schema.String,
 }) {}
 
-/** A Herdr workspace opened for a tracked repository. */
+/** A Herdr space opened for a tracked repository. */
 export interface TrackedRepoWorkspace {
-  /** Herdr workspace ID, usable with Herdr workspace commands. */
+  /** Herdr space ID. */
   readonly id: string;
-  /** Workspace label. */
+  /** Space name. */
   readonly label: string;
-  /** Whether this is the focused workspace. */
+  /** Whether this is the focused space. */
   readonly focused: boolean;
-  /** Number of tabs in the workspace. */
+  /** Number of tabs in the space. */
   readonly tabCount: number;
-  /** Number of panes in the workspace. */
+  /** Number of panes in the space. */
   readonly paneCount: number;
-  /** Aggregate agent status Herdr reports for the workspace. */
-  readonly agentStatus: Workspace["agentStatus"];
-  /** Checkout the workspace is in, when Herdr detected a Git repository. */
+  /** Aggregate agent status reported for the space. */
+  readonly agentStatus: string;
+  /** Folder the space is in, when known. */
   readonly checkoutPath: string | null;
-  /** Whether that checkout is a linked worktree of the tracked repository. */
+  /** Whether that checkout is a linked worktree under `~/.herdr/worktrees`. */
   readonly linkedWorktree: boolean;
 }
 
-/** An agent running in a workspace opened for a tracked repository. */
+/** An agent running in a space opened for a tracked repository. */
 export interface TrackedRepoAgent {
-  /** Unique agent name, when assigned. */
+  /** Unique terminal name, when assigned. */
   readonly name: string | null;
   /** Detected agent kind, such as `opencode`. */
   readonly agent: string | null;
   /** Agent status snapshot; not proof that work has completed. */
-  readonly status: Agent["status"];
-  /** Workspace containing the agent. */
+  readonly status: string;
+  /** Space containing the agent. */
   readonly workspaceId: string;
-  /** Pane running the agent. */
+  /** Terminal address (`t7`). */
   readonly paneId: string;
-  /** Whether the agent's pane is focused. */
+  /** Whether the agent's space and tab are active. */
   readonly focused: boolean;
-  /** Foreground working directory, falling back to the pane directory. */
+  /** Working directory, when known. */
   readonly cwd: string | null;
 }
 
 /** Live Herdr state for a tracked repository. */
 export interface TrackedRepoHerdr {
-  /** Whether any Herdr workspace is open for the repository. */
+  /** Whether any Herdr space is open for the repository. */
   readonly open: boolean;
-  /** Workspaces labelled with the repository name or in its worktrees. */
+  /** Spaces named for the repository or in its checkout/worktrees. */
   readonly workspaces: readonly TrackedRepoWorkspace[];
-  /** Agents running in those workspaces. */
+  /** Agents running in those spaces. */
   readonly agents: readonly TrackedRepoAgent[];
 }
 
 /** One tracked repository or shortcut from private `dot-git.yml`. */
 export interface TrackedRepo {
-  /** Picker label, also used as the Herdr workspace label. */
+  /** Picker label, also used as the Herdr space name. */
   readonly name: string;
   /** Absolute checkout path. */
   readonly path: string;
@@ -82,7 +80,7 @@ export interface TrackedRepo {
   readonly exists: boolean;
   /** Whether this is the deepest tracked path containing the working directory. */
   readonly current: boolean;
-  /** Live Herdr state, or null when the Herdr server could not be reached. */
+  /** Live Herdr state, or null when Herdr could not be reached. */
   readonly herdr: TrackedRepoHerdr | null;
 }
 
@@ -111,73 +109,100 @@ function matchRank(repo: TrackedRepo, query: string): number | undefined {
   return undefined;
 }
 
-/** Read workspaces and agents from the shared Herdr server, if reachable. */
-const herdrSnapshot = Effect.gen(function* () {
-  const herdr = yield* HerdrSdk;
+interface HerdrLiveSnapshot {
+  readonly spaces: readonly HerdrAppSpace[];
+  readonly terminals: readonly HcTerminalSummary[];
+}
 
-  return yield* Effect.all(
-    { workspaces: herdr.workspaces.list(), agents: herdr.agents.list() },
+/** Read open spaces from `herdr-app` and live terminals from `hc`, if reachable. */
+const herdrSnapshot = Effect.gen(function* () {
+  const [app, core] = yield* Effect.all(
+    [
+      herdrAppList("2 seconds").pipe(Effect.option),
+      hcList("2 seconds").pipe(Effect.option),
+    ],
     { concurrency: 2 },
   );
-}).pipe(
-  Effect.provide(
-    herdrSdkLayerFromOptions({
-      socketPath: envString(ENV.HERDR_SOCKET_PATH) ?? DEFAULT_SOCKET_PATH,
-      requestTimeout: Duration.seconds(2),
-    }),
-  ),
-  Effect.catchCause(() => Effect.succeed(undefined)),
-  Effect.withSpan("repos.herdrSnapshot"),
-);
+
+  if (Option.isNone(app) && Option.isNone(core)) return undefined;
+
+  return {
+    spaces: Option.isSome(app)
+      ? app.value.spaces.filter((space) => !space.machine)
+      : [],
+    terminals: Option.isSome(core)
+      ? core.value.terminals.filter((t) => !t.address.includes("/"))
+      : [],
+  } satisfies HerdrLiveSnapshot;
+}).pipe(Effect.withSpan("repos.herdrSnapshot"));
+
+function aggregateStatus(
+  statuses: readonly (string | null | undefined)[],
+): string {
+  for (const priority of ["blocked", "error", "working", "done", "idle"]) {
+    if (statuses.includes(priority)) return priority;
+  }
+
+  return "unknown";
+}
 
 function repoHerdr(
   repo: Pick<TrackedRepo, "name" | "path">,
-  snapshot: {
-    readonly workspaces: readonly Workspace[];
-    readonly agents: readonly Agent[];
-  },
+  snapshot: HerdrLiveSnapshot,
 ): TrackedRepoHerdr {
-  const workspaces = snapshot.workspaces.flatMap(
-    (workspace): TrackedRepoWorkspace[] => {
-      const worktree = Option.getOrUndefined(workspace.worktree);
-
-      if (workspace.label !== repo.name && worktree?.repoRoot !== repo.path)
-        return [];
-
-      return [
-        {
-          id: workspace.id,
-          label: workspace.label,
-          focused: workspace.focused,
-          tabCount: workspace.tabCount,
-          paneCount: workspace.paneCount,
-          agentStatus: workspace.agentStatus,
-          checkoutPath: worktree?.checkoutPath ?? null,
-          linkedWorktree: worktree?.isLinkedWorktree ?? false,
-        },
-      ];
-    },
+  const byAddress = new Map(
+    snapshot.terminals.map((terminal) => [terminal.address, terminal]),
   );
 
-  const ids = new Set(workspaces.map((workspace) => workspace.id));
+  const workspaces: TrackedRepoWorkspace[] = [];
+  const agents: TrackedRepoAgent[] = [];
 
-  const agents = snapshot.agents.flatMap((agent): TrackedRepoAgent[] =>
-    ids.has(agent.workspaceId)
-      ? [
-          {
-            name: Option.getOrNull(agent.name),
-            agent: Option.getOrNull(agent.agent),
-            status: agent.status,
-            workspaceId: agent.workspaceId,
-            paneId: agent.paneId,
-            focused: agent.focused,
-            cwd: Option.getOrNull(
-              Option.orElse(agent.foregroundCwd, () => agent.cwd),
-            ),
-          },
-        ]
-      : [],
-  );
+  for (const space of snapshot.spaces) {
+    const folder = space.folder ?? null;
+
+    const isLinked =
+      folder !== null &&
+      folder.includes("/.herdr/worktrees/") &&
+      folder.includes(`/${basename(repo.path)}/`);
+
+    if (space.name !== repo.name && folder !== repo.path && !isLinked) continue;
+
+    const terminals = space.tabs.flatMap((tab) =>
+      tab.terminals.map((term) => ({ tab, term })),
+    );
+
+    const statuses = terminals.map(
+      ({ term }) => term.status ?? byAddress.get(term.terminal)?.status,
+    );
+
+    workspaces.push({
+      id: space.id,
+      label: space.name,
+      focused: space.active,
+      tabCount: space.tabs.length,
+      paneCount: terminals.length,
+      agentStatus: aggregateStatus(statuses),
+      checkoutPath: folder,
+      linkedWorktree: isLinked,
+    });
+
+    for (const { tab, term } of terminals) {
+      const summary = byAddress.get(term.terminal);
+      const kind = term.app ?? summary?.agent ?? null;
+
+      if (!kind || kind === "zsh" || kind === "bash" || kind === "sh") continue;
+
+      agents.push({
+        name: term.name ?? summary?.name ?? null,
+        agent: kind,
+        status: term.status ?? summary?.status ?? "unknown",
+        workspaceId: space.id,
+        paneId: term.terminal,
+        focused: space.active && tab.active,
+        cwd: summary?.cwd ?? folder,
+      });
+    }
+  }
 
   return { open: workspaces.length > 0, workspaces, agents };
 }
@@ -294,7 +319,7 @@ const printRepos = Effect.fn("repos.print")(function* (
   options: {
     readonly query?: string;
     readonly json: boolean;
-    /** Keep only repositories with an open Herdr workspace. */
+    /** Keep only repositories with an open Herdr space. */
     readonly open?: boolean;
     /** Search output: JSON becomes `{ results, hint }`, with the hint also after the table. */
     readonly search?: { readonly hint: string | undefined };
@@ -304,7 +329,7 @@ const printRepos = Effect.fn("repos.print")(function* (
 
   if (options.open && selected.length > 0 && !snapshot)
     return yield* new ReposError({
-      message: "Cannot list open repositories: Herdr server is unreachable",
+      message: "Cannot list open repositories: Herdr is unreachable",
     });
 
   const attached = snapshot
@@ -334,9 +359,9 @@ const printRepos = Effect.fn("repos.print")(function* (
 
 /**
  * List tracked repositories and shortcuts from private `dot-git.yml` with
- * their live Herdr workspaces and agents, optionally filtered by a name,
+ * their live Herdr spaces and agents, optionally filtered by a name,
  * alias, GitHub slug or path query. `open` keeps only repositories with an
- * open Herdr workspace. Prints JSON with `--json` or under an AI agent, and
+ * open Herdr space. Prints JSON with `--json` or under an AI agent, and
  * exits 1 when a query matches nothing.
  */
 export const repos = Effect.fn("repos")(function* (options: {

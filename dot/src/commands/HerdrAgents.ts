@@ -11,23 +11,32 @@ export interface HerdrAgentTarget {
   readonly label: string;
   /** Command launched in the repository workspace. */
   readonly executable: string;
-  /** Herdr integration expected before sending the prompt. */
+  /** Agent kind expected before sending the prompt. */
   readonly kind: string;
 }
 
-/** Discover the same installed integrations, in the same order, for both pickers. */
+const AGENT_TARGETS: readonly (readonly [string, string, string])[] = [
+  ["pi", "Pi", "pi"],
+  ["cursor", "Cursor Agent", "cursor-agent"],
+  ["claude", "Claude Code", "claude"],
+  ["codex", "Codex", "codex"],
+  ["copilot", "GitHub Copilot", "copilot"],
+  ["omp", "OMP", "omp"],
+  ["devin", "Devin", "devin"],
+  ["droid", "Droid", "droid"],
+  ["kimi", "Kimi", "kimi"],
+  ["kilo", "Kilo", "kilo"],
+  ["hermes", "Hermes", "hermes"],
+  ["qodercli", "Qoder CLI", "qodercli"],
+  ["qwen", "Qwen", "qwen"],
+  ["mastracode", "Mastra Code", "mastracode"],
+  ["antigravity-cli", "Antigravity CLI", "agy"],
+  ["grok", "Grok", "grok"],
+];
+
+/** Discover installed agent launchers, in picker order. */
 export const installedHerdrAgents = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
-  const status = yield* executor.run("herdr", ["integration", "status"]);
-
-  const available = new Set(
-    status.split("\n").flatMap((line) => {
-      const match = /^(\S+): (current|outdated)\b/.exec(line);
-
-      return match ? [match[1]] : [];
-    }),
-  );
-
   const targets: HerdrAgentTarget[] = [];
   const opencode2 = join(HOME_DIR, ".local", "bin", "opencode2");
 
@@ -39,33 +48,15 @@ export const installedHerdrAgents = Effect.gen(function* () {
       kind: "opencode",
     });
 
-  const labels = [
-    ["pi", "Pi"],
-    ["cursor", "Cursor Agent"],
-    ["claude", "Claude Code"],
-    ["codex", "Codex"],
-    ["copilot", "GitHub Copilot"],
-    ["omp", "OMP"],
-    ["devin", "Devin"],
-    ["droid", "Droid"],
-    ["kimi", "Kimi"],
-    ["kilo", "Kilo"],
-    ["hermes", "Hermes"],
-    ["qodercli", "Qoder CLI"],
-    ["qwen", "Qwen"],
-    ["mastracode", "Mastra Code"],
-    ["antigravity-cli", "Antigravity CLI"],
-    ["grok", "Grok"],
-  ];
-
-  for (const [command, label] of labels)
-    if (available.has(command))
+  for (const [command, label, executable] of AGENT_TARGETS) {
+    if (Bun.which(executable) !== null)
       targets.push({
         command,
         label,
-        executable: command === "cursor" ? "cursor-agent" : command,
+        executable,
         kind: command,
       });
+  }
 
   return targets;
 }).pipe(Effect.withSpan("herdr.installedAgents"));

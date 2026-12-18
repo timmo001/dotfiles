@@ -1,5 +1,5 @@
-import { Effect, FileSystem, Schema } from "effect";
-import { basename, join } from "path";
+import { Effect } from "effect";
+import { basename } from "path";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { Config } from "../services/Config.js";
 import type { DiffRepo } from "../types.js";
@@ -8,25 +8,8 @@ import {
   omarchyPluginsNeedDeploy,
 } from "./omarchyPluginDeployment.js";
 import { omarchyShellConfigNeedsApply } from "./omarchyShellConfig.js";
-import { CONFIG_DIR } from "./paths.js";
 import { listStowFolders, requiresNoFolding } from "./stowFolders.js";
 import { systemBridgeProviderNeedsApply } from "./systemBridgeProvider.js";
-
-const HerdrPlugins = Schema.Array(
-  Schema.Struct({
-    source: Schema.Struct({
-      kind: Schema.String,
-      owner: Schema.optionalKey(Schema.String),
-      repo: Schema.optionalKey(Schema.String),
-      resolved_commit: Schema.optionalKey(Schema.String),
-    }),
-  }),
-);
-
-class UpdateMaintenanceError extends Schema.TaggedError<UpdateMaintenanceError>()(
-  "UpdateMaintenanceError",
-  { message: Schema.String },
-) {}
 
 /** Ignore active work, while allowing clean submodules awaiting a pinned commit. */
 export const hasLocalUpdateWork = Effect.fn("Update.hasLocalWork")(function* (
@@ -175,12 +158,11 @@ export const stowPlanNeedsApply = (output: string): boolean => {
   return false;
 };
 
-/** Find unapplied submodule pins, stow links and Herdr lockfile commits. */
+/** Find unapplied submodule pins and stow links. */
 export const pendingUpdateMaintenance = Effect.fn("Update.pendingMaintenance")(
   function* (repo: DiffRepo) {
     const config = yield* Config;
     const executor = yield* CommandExecutor;
-    const fs = yield* FileSystem.FileSystem;
     const pending: string[] = [];
 
     const submodules = yield* executor.run(
@@ -254,48 +236,6 @@ export const pendingUpdateMaintenance = Effect.fn("Update.pendingMaintenance")(
       (yield* systemBridgeProviderNeedsApply)
     )
       pending.push(`${repo.name}: System Bridge services provider needs stow`);
-
-    const lockPath = join(
-      repo.path,
-      "herdr/.config/herdr/plugins/config/herdr-lazy/plugins.lock",
-    );
-
-    if (!(yield* fs.exists(lockPath))) return pending;
-
-    const lock = yield* fs.readFileString(lockPath);
-    const registryPath = join(CONFIG_DIR, "herdr/plugins.json");
-
-    const plugins = (yield* fs.exists(registryPath))
-      ? yield* fs
-          .readFileString(registryPath)
-          .pipe(
-            Effect.flatMap(
-              Schema.decodeUnknownEffect(Schema.fromJsonString(HerdrPlugins)),
-            ),
-          )
-      : [];
-
-    for (const line of lock.split("\n")) {
-      const pin = line.split("#", 1)[0].trim();
-
-      if (!pin) continue;
-      const [slug, commit] = pin.split("@");
-
-      if (!slug || !commit)
-        return yield* new UpdateMaintenanceError({
-          message: `Invalid Herdr pin: ${pin}`,
-        });
-
-      if (
-        !plugins.some(
-          ({ source }) =>
-            source.kind === "github" &&
-            `${source.owner}/${source.repo}` === slug &&
-            source.resolved_commit === commit,
-        )
-      )
-        pending.push(`${repo.name}: Herdr pin ${slug} needs restoring`);
-    }
 
     return pending;
   },

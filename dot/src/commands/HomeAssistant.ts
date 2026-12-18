@@ -1,17 +1,13 @@
 import { basename, dirname, join } from "node:path";
-import {
-  HerdrSdk,
-  herdrSdkLayerFromOptions,
-  PaneId,
-} from "@timmo001/effect-herdr";
-import { Console, Duration, Effect, FileSystem, Schema } from "effect";
+import { Console, Effect, FileSystem, Schema } from "effect";
 import { isAgent } from "../lib/agent.js";
 import { writeFileAtomic } from "../lib/atomicWrite.js";
 import { ENV, envString } from "../lib/env.js";
+import { herdrAppDo, herdrAppList } from "../lib/hc.js";
 import { CONFIG_DIR, STATE_DIR, expandHomePath } from "../lib/paths.js";
 import { formatCause } from "../lib/schema.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
-import { DEFAULT_SOCKET_PATH, herdrRepoOpen } from "./HerdrRepoOpen.js";
+import { herdrRepoOpen } from "./HerdrRepoOpen.js";
 import { type StatusRunOptions, statusOf, statusRun } from "./StatusRun.js";
 
 /** Home Assistant dev command failure. */
@@ -468,33 +464,26 @@ const daemonStatus = Effect.fn("HomeAssistant.daemonStatus")(function* (
   );
 });
 
-const WorkspaceList = Schema.fromJsonString(
-  Schema.Struct({
-    result: Schema.Struct({
-      workspaces: Schema.Array(
-        Schema.Struct({ label: Schema.String, workspace_id: Schema.String }),
-      ),
-    }),
-  }),
-);
-
-/** Whether this shell runs inside the repository's Herdr workspace. */
+/** Whether this shell runs inside the repository's Herdr space. */
 const inWorkspace = Effect.fn("HomeAssistant.inWorkspace")(function* (
   label: string,
 ) {
-  const executor = yield* CommandExecutor;
-  const current = envString(ENV.HERDR_WORKSPACE_ID);
+  const current = envString(ENV.HC_TERMINAL_ID);
 
   if (!current) return false;
 
-  const list = yield* executor.run("herdr", ["workspace", "list"]).pipe(
-    Effect.flatMap(Schema.decodeEffect(WorkspaceList)),
+  const listed = yield* herdrAppList("2 seconds").pipe(
     Effect.orElseSucceed(() => undefined),
   );
 
   return (
-    list?.result.workspaces.find((workspace) => workspace.label === label)
-      ?.workspace_id === current
+    listed?.spaces.some(
+      (space) =>
+        space.name === label &&
+        space.tabs.some((tab) =>
+          tab.terminals.some((term) => term.terminal === current),
+        ),
+    ) ?? false
   );
 });
 
@@ -513,44 +502,54 @@ const statusRunArgs = (options: StatusRunOptions) => [
 
 /** Where a background run opens: a pane split off `from`, or the calling pane. */
 interface Split {
-  readonly from?: PaneId;
+  readonly from?: string;
   readonly direction: "right" | "down";
 }
 
 /**
- * Run under `dot status run` in a new pane split off another, leaving focus
- * where it is. The pane's shell exits once the run succeeds, closing it, and
- * stays open on failure.
+ * Run under `dot status run` in a new pane split off another. The shell exits
+ * once the run succeeds, closing the pane, and stays open on failure.
  */
 const launchSplit = Effect.fn("HomeAssistant.launchSplit")(
   function* (repository: Repository, options: StatusRunOptions, split: Split) {
-    const herdr = yield* HerdrSdk;
+    let from = split.from;
 
-    const from =
-      split.from ??
-      (yield* Schema.decodeUnknownEffect(PaneId)(envString(ENV.HERDR_PANE_ID)));
+    if (!from) {
+      const current = envString(ENV.HC_TERMINAL_ID);
 
-    const pane = yield* herdr.panes.split(from, {
+      if (current) {
+        const listed = yield* herdrAppList("2 seconds").pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+
+        from = listed?.spaces
+          .flatMap((space) => space.tabs)
+          .flatMap((tab) => tab.terminals)
+          .find((term) => term.terminal === current)?.pane;
+      }
+    }
+
+    const runCommand = `${["dot", "status", "run", ...statusRunArgs(options)].map(quote).join(" ")} && exit`;
+
+    const opened = yield* herdrAppDo("pane.split", {
       direction: split.direction,
-      cwd: repository.directory,
-      focus: false,
+      pane: from,
+      argv: [
+        "zsh",
+        "-lic",
+        `cd -- ${quote(repository.directory)} && ${runCommand}`,
+      ],
     });
 
-    yield* herdr.panes.rename(pane.id, options.title);
+    if (opened.pane) {
+      yield* herdrAppDo("pane.rename", {
+        pane: opened.pane,
+        name: options.title,
+      }).pipe(Effect.ignore);
+    }
 
-    yield* herdr.panes.sendInput(pane.id, {
-      text: `${["dot", "status", "run", ...statusRunArgs(options)].map(quote).join(" ")} && exit`,
-      keys: ["enter"],
-    });
-
-    return pane.id;
+    return opened.pane;
   },
-  Effect.provide(
-    herdrSdkLayerFromOptions({
-      socketPath: envString(ENV.HERDR_SOCKET_PATH) ?? DEFAULT_SOCKET_PATH,
-      requestTimeout: Duration.seconds(5),
-    }),
-  ),
   Effect.mapError((error) =>
     fail(`Could not open a Herdr pane: ${formatCause(error)}`),
   ),
@@ -558,8 +557,8 @@ const launchSplit = Effect.fn("HomeAssistant.launchSplit")(
 
 /**
  * Run under `dot status run` in the repository. Under Herdr, a split runs in
- * its own pane in the current workspace; otherwise, outside the repository's
- * workspace, it opens a tab there instead, as the shell functions did.
+ * its own pane in the current space; otherwise, outside the repository's
+ * space, it opens a tab there instead, as the shell functions did.
  *
  * @returns The split pane, when one was opened.
  */
@@ -568,13 +567,12 @@ const launch = Effect.fn("HomeAssistant.launch")(function* (
   options: StatusRunOptions,
   placement: { readonly noFocus?: boolean; readonly split?: Split } = {},
 ) {
-  if (envString(ENV.HERDR_ENV) === "1" && placement.split)
+  const inHerdr = envString(ENV.HC_TERMINAL_ID) !== undefined;
+
+  if (inHerdr && placement.split)
     return yield* launchSplit(repository, options, placement.split);
 
-  if (
-    envString(ENV.HERDR_ENV) === "1" &&
-    !(yield* inWorkspace(repository.workspace))
-  ) {
+  if (inHerdr && !(yield* inWorkspace(repository.workspace))) {
     const prefix = /^\[[^\]]+\]/.exec(repository.workspace)?.[0];
 
     yield* herdrRepoOpen({
@@ -1358,7 +1356,7 @@ export const homeAssistantDev = Effect.fn("HomeAssistant.dev")(
       return;
     }
 
-    if (envString(ENV.HERDR_ENV) !== "1")
+    if (envString(ENV.HC_TERMINAL_ID) === undefined)
       return yield* fail("dot homeassistant dev requires Herdr");
 
     const corePane = yield* coreDev({

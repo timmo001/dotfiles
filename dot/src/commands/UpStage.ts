@@ -61,11 +61,7 @@ import type {
 } from "../lib/updateSummary.js";
 import type { DiffRepo } from "../types.js";
 import { agentsSync } from "./AgentsSync.js";
-import {
-  syncHcMachines,
-  syncHerdrKnownHosts,
-  syncHerdrMachines,
-} from "./SetupHerdrMachines.js";
+import { syncHcMachines, syncHerdrKnownHosts } from "./SetupHerdrMachines.js";
 import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { stow as runStow } from "./Stow.js";
 import {
@@ -74,7 +70,6 @@ import {
   refreshShellModules,
   refreshTools,
   reportPendingUpdates,
-  restoreHerdrPlugins,
   runRepoPostUpdate,
   safePull,
   updatePinnedSubmodules,
@@ -469,13 +464,11 @@ const containersStage = Effect.gen(function* () {
   } satisfies StageOutcome;
 });
 
-/** Restore Herdr's pinned plugins and sync the saved Herdr and hc machines. */
+/** Sync SSH keys and saved `hc` machines. */
 const herdrStage = Effect.gen(function* () {
   return {
     actions: [
-      yield* restoreHerdrPlugins,
       yield* syncSshAuthorizedKeys,
-      yield* syncHerdrMachines,
       yield* syncHerdrKnownHosts,
       yield* syncHcMachines,
     ],

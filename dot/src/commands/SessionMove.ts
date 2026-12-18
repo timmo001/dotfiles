@@ -4,7 +4,7 @@
  * under it on its machine to another one and lands by itself; to a machine
  * that's off, it waits on the Upkeep server until that machine is back.
  */
-import { Clock, Effect, Option, Schema, Stream } from "effect";
+import { Clock, Effect, Schema, Stream } from "effect";
 import { Prompt } from "effect/cli";
 import { hostname } from "node:os";
 import { formatRelativeTimeAgo } from "../git/services/relativeTime.js";
@@ -122,26 +122,31 @@ const thisHost = Effect.gen(function* () {
 const pickSession = Effect.fn("sessionMove.pickSession")(function* (
   snapshot: HerdrSnapshot,
 ) {
-  const ownPane = envString(ENV.HERDR_PANE_ID);
-  const ownWorkspace = envString(ENV.HERDR_WORKSPACE_ID);
+  const ownTerminal = envString(ENV.HC_TERMINAL_ID);
 
   if (isAgent()) {
     const sessionId = yield* currentSessionId(snapshot);
 
     if (!sessionId)
       return yield* fail(
-        "No current OpenCode session: $OPENCODE_SESSION_ID isn't set and Herdr doesn't report one for this pane; pass the session ID",
+        "No current OpenCode session: $OPENCODE_SESSION_ID isn't set and hc doesn't report one for this terminal; pass the session ID",
       );
 
     return sessionId;
   }
 
+  const ownSpaceId = ownTerminal
+    ? snapshot.agents.find((agent) => agent.address === ownTerminal)?.labels?.[
+        "herdr.space"
+      ]
+    : undefined;
+
   const candidates = snapshot.agents
-    .filter((agent) => openCodeSession(agent) && agent.paneId !== ownPane)
+    .filter((agent) => openCodeSession(agent) && agent.address !== ownTerminal)
     .sort(
       (a, b) =>
-        Number(b.workspaceId === ownWorkspace) -
-        Number(a.workspaceId === ownWorkspace),
+        Number(b.labels?.["herdr.space"] === ownSpaceId) -
+        Number(a.labels?.["herdr.space"] === ownSpaceId),
     );
 
   if (candidates.length === 0 || !interactive())
@@ -152,18 +157,24 @@ const pickSession = Effect.fn("sessionMove.pickSession")(function* (
   return yield* Prompt.run(
     Prompt.Select({
       message: "Send which session",
-      choices: candidates.map((agent) => ({
-        title: [
-          snapshot.workspaces.find(
-            (workspace) => workspace.id === agent.workspaceId,
-          )?.label ?? agent.workspaceId,
-          Option.getOrUndefined(agent.terminalTitleStripped) ??
-            Option.getOrUndefined(agent.title) ??
-            agent.paneId,
-          agent.status,
-        ].join(" · "),
-        value: openCodeSession(agent) ?? "",
-      })),
+      choices: candidates.map((agent) => {
+        const spaceId = agent.labels?.["herdr.space"];
+
+        const spaceName =
+          snapshot.workspaces.find((workspace) => workspace.id === spaceId)
+            ?.name ??
+          agent.labels?.where ??
+          agent.address;
+
+        return {
+          title: [
+            spaceName,
+            agent.status?.title ?? agent.title ?? agent.address,
+            agent.status?.state ?? agent.state,
+          ].join(" · "),
+          value: openCodeSession(agent) ?? "",
+        };
+      }),
     }),
   ).pipe(Effect.catchTag("QuitError", () => Effect.fail(fail("Cancelled"))));
 });

@@ -30,7 +30,6 @@ import { trustRepoMiseConfigs } from "../lib/miseTrust.js";
 import { loadPrivatePackageRepoConfig } from "../doctor/checks/packages.js";
 import { cliStyler } from "../lib/ansi.js";
 import { plural } from "../lib/runSummary.js";
-import { runQuiet } from "../lib/quietCommand.js";
 import {
   done,
   logRepoChanges,
@@ -62,13 +61,8 @@ import {
 } from "../lib/git.js";
 import { HOME_DIR, DOT_BIN, displayPath } from "../lib/paths.js";
 import { detectLegacyHyprRepo } from "../lib/omarchyHost.js";
-import { ENV, envFlag } from "../lib/env.js";
 import { loadDotGitConfig, managedGitRepos } from "../services/GitConfig.js";
-import {
-  syncHcMachines,
-  syncHerdrKnownHosts,
-  syncHerdrMachines,
-} from "./SetupHerdrMachines.js";
+import { syncHcMachines, syncHerdrKnownHosts } from "./SetupHerdrMachines.js";
 import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { setupPrivateRepo } from "./SetupPrivateRepo.js";
 import type { ConfigService } from "../services/Config.js";
@@ -104,15 +98,6 @@ const REFRESH_REMOTE_HEAD_CONCURRENCY = 6;
 /** Limit simultaneous pulls so slow remotes do not hold up unrelated repos. */
 const REPO_PULL_CONCURRENCY = 8;
 
-const LOCAL_HERDR_PLUGINS = [
-  "terminal-title",
-  "yazi",
-  "repository-picker",
-  "mise-task-runner",
-  "plannotator",
-  "dot-links",
-] as const;
-
 /**
  * Per-attempt bound for a single repo pull. A slow response is assumed to be
  * GitHub under load or a flaky local connection rather than something worth
@@ -135,7 +120,6 @@ const STEP_TIMEOUT_SECONDS = {
   gitHooks: 60,
   agentRuntimes: 3 * 60,
   rebuild: 5 * 60,
-  herdrPlugins: 5 * 60,
   postHooks: 2 * 60,
   uiReload: 60,
 } as const;
@@ -1053,174 +1037,6 @@ export const refreshTools = Effect.fn("Update.refreshTools")(function* (
   return { tools, actions };
 });
 
-/** Read the Herdr Lazy plugin root from `herdr plugin list --json`. */
-export function herdrLazyPluginRoot(source: string): string | null {
-  try {
-    const parsed = Schema.decodeUnknownSync(
-      Schema.Struct({
-        result: Schema.Struct({
-          plugins: Schema.Array(
-            Schema.Struct({
-              plugin_id: Schema.String,
-              plugin_root: Schema.optional(Schema.String),
-            }),
-          ),
-        }),
-      }),
-    )(JSON.parse(source));
-
-    return (
-      parsed.result.plugins.find(({ plugin_id }) => plugin_id === "herdr-lazy")
-        ?.plugin_root ?? null
-    );
-  } catch {
-    return null;
-  }
-}
-
-/** Whether session-bound Herdr actions can target the calling pane. */
-export function canRunHerdrSessionActions(): boolean {
-  return envFlag(ENV.HERDR_ENV);
-}
-
-/** Restore Herdr plugins to the commits in the stowed Herdr Lazy lockfile. */
-export const restoreHerdrPlugins = Effect.gen(function* () {
-  const log = yield* OutputLog;
-  const executor = yield* CommandExecutor;
-  const config = yield* Config;
-  const fs = yield* FileSystem.FileSystem;
-
-  yield* log.section("Herdr Plugins");
-
-  if (!canRunHerdrSessionActions()) {
-    yield* log.info("Skipping Herdr plugins (outside Herdr)");
-
-    return skip("Herdr plugins skipped (outside Herdr)");
-  }
-
-  const pluginList = yield* executor
-    .run("herdr", ["plugin", "list", "--json"])
-    .pipe(Effect.orElseSucceed(() => null));
-
-  if (pluginList === null) {
-    yield* log.warn("Skipping Herdr plugins (Herdr is unavailable)");
-
-    return warn("Herdr plugins skipped (Herdr is unavailable)");
-  }
-
-  let pluginRoot = herdrLazyPluginRoot(pluginList);
-
-  if (!pluginRoot) {
-    yield* log.info("Installing Herdr Lazy");
-
-    const installExitCode = yield* executor.inherit("herdr", [
-      "plugin",
-      "install",
-      "natori-hrj/herdr-lazy",
-      "--yes",
-    ]);
-
-    if (installExitCode !== 0) {
-      return yield* new UpdateError({
-        message: `Herdr Lazy install exited ${installExitCode}`,
-      });
-    }
-
-    const installedPluginList = yield* executor.run("herdr", [
-      "plugin",
-      "list",
-      "--json",
-    ]);
-
-    pluginRoot = herdrLazyPluginRoot(installedPluginList);
-
-    if (!pluginRoot) {
-      return yield* new UpdateError({
-        message: "Herdr Lazy is missing after installation",
-      });
-    }
-  }
-
-  const binary = join(pluginRoot, "target", "release", "herdr-lazy");
-
-  if (!(yield* fs.exists(binary).pipe(Effect.orDie))) {
-    yield* log.warn("Skipping Herdr plugins (Herdr Lazy binary is missing)");
-
-    return warn("Herdr plugins skipped (Herdr Lazy binary is missing)");
-  }
-
-  const restore = yield* runQuiet(binary, ["restore"]);
-
-  if (restore.exitCode !== 0) {
-    return yield* new UpdateError({
-      message: `Herdr plugin restore exited ${restore.exitCode}`,
-    });
-  }
-
-  const restoreLines = restore.output.split("\n").map((line) => line.trim());
-
-  // Unchanged plugins print `= owner/repo@sha`; surface anything else.
-  for (const line of restoreLines) {
-    if (line && !line.startsWith("= ") && !line.startsWith("summary:")) {
-      yield* log.info(`  ${line}`);
-    }
-  }
-
-  const summary = restoreLines
-    .find((line) => line.startsWith("summary:"))
-    ?.slice("summary:".length)
-    .trim();
-
-  yield* log.success(
-    `Herdr plugins restored from lockfile${summary ? ` ${cliStyler().dim(`(${summary})`)}` : ""}`,
-  );
-
-  for (const plugin of LOCAL_HERDR_PLUGINS) {
-    const pluginRoot = join(
-      config.publicDotfiles,
-      "scripts",
-      ".local",
-      "share",
-      "herdr-plugins",
-      plugin,
-    );
-
-    const link = yield* runQuiet("herdr", [
-      "plugin",
-      "link",
-      pluginRoot,
-      "--enabled",
-    ]);
-
-    if (link.exitCode !== 0) {
-      return yield* new UpdateError({
-        message: `Herdr local plugin ${plugin} link exited ${link.exitCode}`,
-      });
-    }
-  }
-
-  const titleWatcher = yield* runQuiet("herdr", [
-    "plugin",
-    "action",
-    "invoke",
-    "start",
-    "--plugin",
-    "dotfiles.terminal-title",
-  ]);
-
-  if (titleWatcher.exitCode !== 0) {
-    return yield* new UpdateError({
-      message: `Herdr terminal title watcher exited ${titleWatcher.exitCode}`,
-    });
-  }
-
-  yield* log.success(
-    `Herdr local plugins linked ${cliStyler().dim(`(${plural(LOCAL_HERDR_PLUGINS.length, "plugin")})`)}`,
-  );
-
-  return done("Restored and linked Herdr plugins");
-});
-
 /** Shell IPC targets refreshed after an update. */
 const REFRESHED_SHELL_MODULES = [
   "omarchy.indicators",
@@ -1917,21 +1733,11 @@ export const update = (updateOpts?: UpdateOptions) =>
     }
 
     if (isFullUpdate) {
-      yield* requiredUpdateStep(
-        "Herdr Plugins",
-        STEP_TIMEOUT_SECONDS.herdrPlugins,
-        restoreHerdrPlugins.pipe(
-          Effect.map((recap) => {
-            completedActions.push(recap);
-          }),
-        ),
-      );
       completedActions.push(yield* syncSshAuthorizedKeys);
-      completedActions.push(yield* syncHerdrMachines);
       completedActions.push(yield* syncHerdrKnownHosts);
       completedActions.push(yield* syncHcMachines);
     } else {
-      completedActions.push(skip("Herdr plugins skipped (scoped update)"));
+      completedActions.push(skip("Herdr machines skipped (scoped update)"));
     }
 
     // Notify only when a repo actually moved.

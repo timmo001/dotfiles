@@ -6,8 +6,7 @@
  */
 
 import { Extension } from "@timmo001/effect-gh/cli";
-import { herdrSdkLayerFromOptions } from "@timmo001/effect-herdr";
-import { Cause, Clock, Duration, Effect } from "effect";
+import { Cause, Clock, Effect } from "effect";
 import { Prompt } from "effect/cli";
 import { DotDiff } from "../git/services/DotDiff.js";
 import { isAgent } from "../lib/agent.js";
@@ -17,11 +16,10 @@ import { gitOutput } from "../lib/git.js";
 import { plural } from "../lib/runSummary.js";
 import { renderTable, truncate, type Cell } from "../lib/table.js";
 import { SKILLS_CHECKOUT } from "../lib/skillsMaintenance.js";
-import { ENV, envString } from "../lib/env.js";
 import { formatCause } from "../lib/schema.js";
 import { DOT_BIN } from "../lib/paths.js";
 import { installGhExtensions } from "../lib/ghExtensions.js";
-import { DEFAULT_SOCKET_PATH, openHerdrRepo } from "./HerdrRepoOpen.js";
+import { openHerdrRepo } from "./HerdrRepoOpen.js";
 import {
   loadPrivatePackageRepoConfig,
   privatePackageRepoIncludeRegistered,
@@ -128,7 +126,7 @@ const GROUP_INFO: Record<
   },
   herdr: {
     title: "Herdr",
-    description: "Restore pinned Herdr plugins and sync the saved machines",
+    description: "Sync SSH keys and saved hc machines",
   },
   agents: {
     title: "Agents",
@@ -555,17 +553,11 @@ const handOffToHerdr = Effect.fn("Up.handOffToHerdr")(function* (
 
   const opened = yield* openHerdrRepo({
     layout: "tab",
-    label: "dotfiles",
+    label: "Dotfiles",
     directory: config.publicDotfiles,
     tabLabel: "dot up",
     command,
   }).pipe(
-    Effect.provide(
-      herdrSdkLayerFromOptions({
-        socketPath: envString(ENV.HERDR_SOCKET_PATH) ?? DEFAULT_SOCKET_PATH,
-        requestTimeout: Duration.seconds(5),
-      }),
-    ),
     Effect.map((result) => result.paneId),
     Effect.catchCause((cause) =>
       log
@@ -583,8 +575,8 @@ const handOffToHerdr = Effect.fn("Up.handOffToHerdr")(function* (
     return;
   }
 
-  yield* log.success(`Running ${command} in Herdr pane ${opened}`);
-  yield* log.info(`Follow it with herdr pane read ${opened}`);
+  yield* log.success(`Running ${command} in Herdr terminal ${opened}`);
+  yield* log.info(`Follow it with hc read ${opened}`);
 });
 
 /**

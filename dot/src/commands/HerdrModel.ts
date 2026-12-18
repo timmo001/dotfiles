@@ -1,6 +1,10 @@
-import { HerdrSdk, type Agent, type PaneId } from "@timmo001/effect-herdr";
-import { Effect, Option, Schedule, Schema } from "effect";
+import { Effect, Schedule, Schema } from "effect";
 import { basename, dirname, isAbsolute, join, resolve } from "path";
+import {
+  hcGet,
+  openCodeSessionFromRecords,
+  type HcTerminalDetail,
+} from "../lib/hc.js";
 import { HOME_DIR } from "../lib/paths.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 
@@ -214,13 +218,11 @@ export const resolveOpenCodeExecutable = Effect.fn("herdr.model.executable")(
   },
 );
 
-/** Whether a pane's foreground processes run the given OpenCode 2 executable. */
+/** Whether a terminal's foreground process runs the given OpenCode 2 executable. */
 export const paneRunsOpenCode = Effect.fn("herdr.model.paneRunsOpenCode")(
-  function* (paneId: PaneId, executable: string) {
-    const herdr = yield* HerdrSdk;
-
-    const processes =
-      (yield* herdr.panes.processInfo(paneId)).foregroundProcesses ?? [];
+  function* (terminal: string, executable: string) {
+    const detail = yield* hcGet(terminal);
+    const argv = detail.foreground?.argv ?? [];
 
     // A node_modules/.bin shim execs into its package, replacing argv.
     const installRoot =
@@ -228,62 +230,55 @@ export const paneRunsOpenCode = Effect.fn("herdr.model.paneRunsOpenCode")(
         ? `${dirname(dirname(executable))}/`
         : undefined;
 
-    return processes.some((process) =>
-      Option.exists(process.argv, (argv) =>
-        argv.some((arg) => {
-          if (!isAbsolute(arg)) return false;
+    return argv.some((arg) => {
+      if (!isAbsolute(arg)) return false;
 
-          const path = resolve(arg);
+      const path = resolve(arg);
 
-          return (
-            path === executable ||
-            (installRoot !== undefined && path.startsWith(installRoot))
-          );
-        }),
-      ),
-    );
+      return (
+        path === executable ||
+        (installRoot !== undefined && path.startsWith(installRoot))
+      );
+    });
   },
 );
 
-/** Verify that a Herdr agent is the configured OpenCode 2 runtime. */
+/** Verify that a `herdr-core` terminal runs the configured OpenCode 2 runtime. */
 export const verifyHerdrOpenCode = Effect.fn("herdr.model.verify")(function* (
-  agent: Agent,
-  paneId: PaneId,
+  detail: HcTerminalDetail,
   directory: string,
 ) {
-  if (Option.getOrUndefined(agent.agent) !== "opencode")
-    return invalid("The selected agent is not OpenCode");
+  if (
+    detail.status?.app !== "opencode" &&
+    openCodeSessionFromRecords(detail.records) === undefined
+  )
+    return invalid("The selected terminal is not running OpenCode");
 
   const executable = yield* resolveOpenCodeExecutable(directory);
 
-  if (!(yield* paneRunsOpenCode(paneId, executable)))
+  if (!(yield* paneRunsOpenCode(detail.address, executable)))
     return invalid("The selected agent did not start through OpenCode 2");
 });
 
 /** Switch the model of an existing, verified OpenCode 2 session. */
 export const switchHerdrModel = Effect.fn("herdr.model.switch")(function* (
-  agent: Agent,
-  paneId: PaneId,
+  detail: HcTerminalDetail,
   directory: string,
   query: string,
   requestedVariant?: string,
 ) {
   const executor = yield* CommandExecutor;
-  yield* verifyHerdrOpenCode(agent, paneId, directory);
-  const reference = Option.getOrUndefined(agent.agentSession);
+  yield* verifyHerdrOpenCode(detail, directory);
+  const sessionId = openCodeSessionFromRecords(detail.records);
 
-  if (
-    reference?.source !== "herdr:opencode" ||
-    reference.kind !== "id" ||
-    !reference.value.startsWith("ses")
-  )
+  if (!sessionId)
     return invalid(
-      "Herdr has not reported an OpenCode session ID for this agent",
+      "herdr-core has not reported an OpenCode session ID for this terminal",
     );
 
   const response = yield* executor.run(
     OPENCODE,
-    ["api", "get", `/api/session/${reference.value}`],
+    ["api", "get", `/api/session/${sessionId}`],
     { cwd: directory },
   );
 
@@ -302,7 +297,7 @@ export const switchHerdrModel = Effect.fn("herdr.model.switch")(function* (
     [
       "api",
       "post",
-      `/api/session/${reference.value}/model`,
+      `/api/session/${sessionId}/model`,
       "--data",
       JSON.stringify({
         model: {
@@ -317,7 +312,7 @@ export const switchHerdrModel = Effect.fn("herdr.model.switch")(function* (
 
   const updated = yield* executor.run(
     OPENCODE,
-    ["api", "get", `/api/session/${reference.value}`],
+    ["api", "get", `/api/session/${sessionId}`],
     { cwd: session.data.location.directory },
   );
 
@@ -332,5 +327,5 @@ export const switchHerdrModel = Effect.fn("herdr.model.switch")(function* (
   )
     return invalid("OpenCode did not select the requested model and variant");
 
-  return { sessionId: reference.value, model: model.name };
+  return { sessionId, model: model.name };
 });

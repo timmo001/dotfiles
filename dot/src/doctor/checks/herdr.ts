@@ -1,131 +1,60 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
 import type { CheckResult } from "../types.js";
 
-const INSTALL_HERDR_COMMAND = "mise install herdr";
-
-const INSTALL_OPENCODE_INTEGRATION_COMMAND =
-  "herdr integration install opencode";
-
-const REQUIRED_LOCAL_PLUGINS = [
-  "dotfiles.terminal-title",
-  "dotfiles.yazi",
-  "dotfiles.repository-picker",
-  "dotfiles.mise-task-runner",
-  "dotfiles.plannotator",
-  "dotfiles.dot-links",
-] as const;
-
-const HerdrPluginList = Schema.Struct({
-  result: Schema.Struct({
-    plugins: Schema.Array(
-      Schema.Struct({
-        plugin_id: Schema.optional(Schema.String),
-        enabled: Schema.Boolean,
-      }),
-    ),
-  }),
-});
-
-/** Read enabled Herdr plugin IDs from `herdr plugin list --json`. */
-export function enabledHerdrPluginIds(source: string): ReadonlySet<string> {
-  try {
-    const { plugins } = Schema.decodeUnknownSync(HerdrPluginList)(
-      JSON.parse(source),
-    ).result;
-
-    return new Set(
-      plugins.flatMap((plugin) =>
-        plugin.enabled && plugin.plugin_id ? [plugin.plugin_id] : [],
-      ),
-    );
-  } catch {
-    return new Set();
-  }
-}
-
-/** Verify Herdr, its config and its OpenCode integration. */
+/** Verify `herdr-app` and `herdr-core` (`hc`) are installed and healthy. */
 export const checkHerdr = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
-
-  if ((yield* executor.exitCode("which", ["herdr"])) !== 0) {
-    return [
-      {
-        severity: "warn",
-        message: "Herdr is missing",
-        detail: `Run ${INSTALL_HERDR_COMMAND}`,
-      },
-    ] satisfies CheckResult[];
-  }
-
   const results: CheckResult[] = [];
 
-  const configIssues = yield* executor
-    .run("herdr", ["config", "check"], { mergeStderr: true })
-    .pipe(
-      Effect.as(null),
-      Effect.catchTag("CommandError", (error) =>
-        Effect.succeed(
-          (error.stdout ?? error.stderr)
-            .split("\n")
-            .map((line) => line.trim())
-            .filter((line) => line && !line.startsWith("config:"))
-            .join("; ") || "herdr config check failed",
-        ),
-      ),
-    );
-
-  results.push(
-    configIssues === null
-      ? { severity: "ok", message: "Herdr config is valid" }
-      : {
-          severity: "warn",
-          message: "Herdr config has issues",
-          detail: `${configIssues}. Fix herdr/.config/herdr/config.toml`,
-        },
-  );
-
-  const status = yield* executor
-    .run("herdr", ["integration", "status"])
-    .pipe(Effect.orElseSucceed(() => ""));
-
-  const opencodeStatus = status
-    .split("\n")
-    .find((line) => line.startsWith("opencode:"));
-
-  if (opencodeStatus?.includes("current")) {
-    results.push({
-      severity: "ok",
-      message: "Herdr OpenCode integration is installed",
-    });
-  } else {
+  if ((yield* executor.exitCode("which", ["hc"])) !== 0) {
     results.push({
       severity: "warn",
-      message: "Herdr OpenCode integration is missing",
-      detail: `Run ${INSTALL_OPENCODE_INTEGRATION_COMMAND}`,
+      message: "herdr-core (hc) is missing",
+      detail: "Install herdr-core (pacman -S herdr-app)",
     });
+  } else {
+    const version = (yield* executor
+      .run("hc", ["--version"])
+      .pipe(Effect.orElseSucceed(() => ""))).trim();
+
+    results.push({
+      severity: "ok",
+      message: version
+        ? `herdr-core is installed (${version})`
+        : "herdr-core is installed",
+    });
+
+    const serverOk =
+      (yield* executor.exitCode("hc", ["server", "status"])) === 0;
+
+    results.push(
+      serverOk
+        ? { severity: "ok", message: "herdr-core server is reachable" }
+        : {
+            severity: "warn",
+            message: "herdr-core server is not running",
+            detail: "Run hc server start or open herdr-app",
+          },
+    );
   }
 
-  const plugins = enabledHerdrPluginIds(
-    yield* executor
-      .run("herdr", ["plugin", "list", "--json"])
-      .pipe(Effect.orElseSucceed(() => "")),
-  );
-
-  const missingPlugins = REQUIRED_LOCAL_PLUGINS.filter(
-    (plugin) => !plugins.has(plugin),
-  );
-
-  if (missingPlugins.length === 0) {
-    results.push({
-      severity: "ok",
-      message: "Herdr local plugins are enabled",
-    });
-  } else {
+  if ((yield* executor.exitCode("which", ["herdr-app"])) !== 0) {
     results.push({
       severity: "warn",
-      message: `Herdr local plugins are missing: ${missingPlugins.join(", ")}`,
-      detail: "Run dot up",
+      message: "herdr-app is missing",
+      detail: "Install herdr-app from pacman",
+    });
+  } else {
+    const appVersion = (yield* executor
+      .run("herdr-app", ["--version"])
+      .pipe(Effect.orElseSucceed(() => ""))).trim();
+
+    results.push({
+      severity: "ok",
+      message: appVersion
+        ? `herdr-app is installed (${appVersion})`
+        : "herdr-app is installed",
     });
   }
 

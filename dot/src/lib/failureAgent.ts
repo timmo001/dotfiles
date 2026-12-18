@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Result } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { Prompt, CliError } from "effect/cli";
 import { basename } from "path";
 import { installedHerdrAgents } from "../commands/HerdrAgents.js";
@@ -52,12 +52,7 @@ const openLogInAgent = Effect.fn("FailureAgent.open")(function* (
   yield* log.error(failure);
   yield* log.info(`Log: ${displayPath(log.logFile)}`);
 
-  const discovered = yield* installedHerdrAgents.pipe(Effect.result);
-
-  if (Result.isFailure(discovered))
-    yield* log.warn(`Could not list agents: ${discovered.failure.stderr}`);
-
-  const agents = Result.isSuccess(discovered) ? discovered.success : [];
+  const agents = yield* installedHerdrAgents;
 
   if (agents.length === 0 && failedRepos.length === 0) return;
 

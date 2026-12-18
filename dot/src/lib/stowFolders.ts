@@ -35,8 +35,6 @@ const INTERNAL_FOLDERS = new Set<string>(INTERNAL_STOW_FOLDERS);
  *   completions (and fish writes `fish_variables`, `functions/`, `conf.d/`).
  * - `.config/ghostty`: host overrides and any Ghostty-generated files live
  *   alongside the stowed config.
- * - `.config/herdr`: Herdr writes logs, sockets, and session state alongside
- *   its stowed config.
  * - `.config/herdr-app`: the Herdr app writes its shipped layouts, mods,
  *   type files, socket and window state alongside the stowed keys, settings,
  *   themes and `dot-*` mods.
@@ -70,7 +68,6 @@ const NO_FOLDING_TARGET_PREFIXES = [
   ".plannotator",
   ".config/fish/completions",
   ".config/ghostty",
-  ".config/herdr",
   ".config/herdr-app",
   ".config/hypr",
   ".config/nvim",

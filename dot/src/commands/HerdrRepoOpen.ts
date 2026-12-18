@@ -1,25 +1,19 @@
-import {
-  AgentName,
-  HerdrSdk,
-  herdrSdkLayerFromOptions,
-  PaneId,
-  type Agent,
-  type TabId,
-} from "@timmo001/effect-herdr";
-import {
-  Cause,
-  Duration,
-  Effect,
-  FileSystem,
-  Option,
-  Schedule,
-  Schema,
-} from "effect";
+import { Cause, Effect, FileSystem, Schedule, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { join, resolve } from "path";
-import { ENV, envString } from "../lib/env.js";
-import { localHerdrAttachment } from "../lib/herdrAttachment.js";
-import { CACHE_DIR, CONFIG_DIR, HOME_DIR } from "../lib/paths.js";
+import {
+  HcError,
+  hcGet,
+  hcRunBackground,
+  hcSend,
+  hcWait,
+  herdrAppDo,
+  herdrAppList,
+  herdrAppReady,
+  openCodeSessionFromRecords,
+  type HcTerminalDetail,
+} from "../lib/hc.js";
+import { CACHE_DIR, HOME_DIR } from "../lib/paths.js";
 import { formatCause } from "../lib/schema.js";
 import { CommandError, CommandExecutor } from "../services/CommandExecutor.js";
 import { installedHerdrAgents } from "./HerdrAgents.js";
@@ -35,9 +29,6 @@ import {
 const READINESS_SCHEDULE = Schedule.recurs(49).pipe(
   Schedule.addDelay(() => Effect.succeed("100 millis")),
 );
-
-/** Shared Herdr server socket used by repository workspaces. */
-export const DEFAULT_SOCKET_PATH = join(CONFIG_DIR, "herdr", "herdr.sock");
 
 // Qt::KeyboardModifier values passed unchanged by desktop click/key events.
 const SHIFT_MODIFIER = 0x02000000;
@@ -56,11 +47,11 @@ const PickerCacheSchema = Schema.Array(
 
 /** Parsed repository-opening options. */
 export interface HerdrRepoOpenOptions {
-  /** Placement override; auto reuses an idle shell pane before splitting right. */
+  /** Placement override; auto reuses an idle shell pane or splits right. */
   readonly layout?: "auto" | "vertical" | "horizontal" | "tab";
   /** Qt keyboard modifiers, resolved with Ctrl, Alt, then Shift precedence. */
   readonly modifiers?: number;
-  /** Requested Herdr workspace label; a linked worktree keeps Herdr's own and groups under its repository. */
+  /** Requested Herdr space label. */
   readonly label: string;
   /** Repository working directory. */
   readonly directory: string;
@@ -68,11 +59,7 @@ export interface HerdrRepoOpenOptions {
   readonly tabLabel?: string;
   /** Optional command to run in the selected repository. */
   readonly command?: string;
-  /** Initial prompt delivered through Herdr after the selected agent is ready. */
-  readonly prompt?: string;
-  /** File whose contents are sent as the initial prompt; excludes prompt. */
-  readonly promptFile?: string;
-  /** Expected Herdr agent kind for an explicit command. */
+  /** Expected agent kind for an explicit command. */
   readonly agentKind?: string;
   /** Installed launcher identity from dot herdr agents. */
   readonly agent?: string;
@@ -80,13 +67,17 @@ export interface HerdrRepoOpenOptions {
   readonly model?: string;
   /** Explicit model variant, mutually exclusive with a #variant suffix. */
   readonly variant?: string;
-  /** Unique name assigned to the verified agent before prompting. */
+  /** Unique name assigned to the terminal before prompting. */
   readonly agentName?: string;
   /** Existing OpenCode 2 session to open; excludes model. */
   readonly sessionId?: string;
-  /** Place a new workspace after the last one whose label starts with this prefix; defaults to a leading [tag] or an existing whole-word label prefix. */
+  /** Initial prompt delivered through `hc send` after the selected agent is ready. */
+  readonly prompt?: string;
+  /** File whose contents are sent as the initial prompt; excludes prompt. */
+  readonly promptFile?: string;
+  /** Place a new space after the last one whose label starts with this prefix. */
   readonly afterPrefix?: string;
-  /** Leave the current view focused and do not open a terminal client. */
+  /** Leave the current view focused and do not launch the Herdr window. */
   readonly noFocus?: boolean;
   /** Print the selected resources and launch outcome as JSON. */
   readonly json?: boolean;
@@ -96,11 +87,11 @@ export interface HerdrRepoOpenOptions {
 
 /** Runtime controls used to test Herdr client readiness deterministically. */
 export interface HerdrRepoOpenRuntime {
-  /** Retry schedule for waiting on the foreground Herdr client. */
+  /** Retry schedule for waiting on the foreground Herdr app window. */
   readonly readinessSchedule?: Schedule.Schedule<number>;
-  /** Probe that reports whether Herdr has a foreground terminal client. */
+  /** Probe that reports whether `herdr-app` is reachable. */
   readonly foregroundClientReady?: Effect.Effect<boolean>;
-  /** Start the tiled Herdr terminal without waiting for it to exit. */
+  /** Start the Herdr desktop app without waiting for it to exit. */
   readonly launchTerminal?: Effect.Effect<void, HerdrRepoOpenError>;
 }
 
@@ -168,66 +159,56 @@ const readPickerCache = Effect.fn("herdrRepoOpen.readPickerCache")(function* (
   );
 });
 
-const readIdleShell = Effect.fn("herdrRepoOpen.readIdleShell")(function* (
-  paneId: PaneId,
+const commandToArgv = (
+  command: string,
+  executable: string | undefined,
+  sessionId: string | undefined,
+): readonly string[] => {
+  if (executable) {
+    return sessionId ? [executable, "--session", sessionId] : [executable];
+  }
+
+  return ["zsh", "-lic", command];
+};
+
+const waitForAgentDetail = Effect.fn("herdrRepoOpen.waitForAgent")(function* (
+  terminal: string,
+  expectedKind: string,
+  expectedExecutable: string | undefined,
 ) {
-  const herdr = yield* HerdrSdk;
+  yield* hcWait(terminal, 30).pipe(Effect.ignore);
 
-  if (Option.isSome((yield* herdr.panes.get(paneId)).agent)) return;
-
-  const info = yield* herdr.panes.processInfo(paneId);
-  const shellPid = Option.getOrUndefined(info.shellPid);
-  const shell = info.foregroundProcesses?.[0];
+  const detail = yield* hcGet(terminal).pipe(
+    Effect.filterOrFail(
+      (info) =>
+        info.status?.app === expectedKind ||
+        info.foreground?.name !== undefined,
+      () => new TerminalNotReady(),
+    ),
+    Effect.retry(
+      Schedule.recurs(30).pipe(
+        Schedule.addDelay(() => Effect.succeed("500 millis")),
+      ),
+    ),
+    Effect.timeout("20 seconds"),
+    Effect.catch(() => hcGet(terminal)),
+  );
 
   if (
-    !shellPid ||
-    info.foregroundProcesses?.length !== 1 ||
-    shell?.pid !== shellPid ||
-    Option.getOrUndefined(info.foregroundProcessGroupId) !== shellPid ||
-    !["sh", "bash", "zsh", "fish", "dash", "ksh"].includes(shell.name) ||
-    !Option.exists(
-      shell.argv,
-      (argv) =>
-        argv.length > 0 &&
-        argv
-          .slice(1)
-          .every((arg) =>
-            ["-l", "-i", "-il", "-li", "--login", "--interactive"].includes(
-              arg,
-            ),
-          ),
-    )
+    expectedExecutable &&
+    !(yield* paneRunsOpenCode(terminal, expectedExecutable))
   )
-    return;
+    return fail("OpenCode 2 did not start through the expected runtime");
 
-  return shell;
+  return detail;
 });
 
-/** The main checkout of a linked worktree, which Herdr opens it from so it groups under its repository. */
-const mainCheckout = Effect.fn("herdrRepoOpen.mainCheckout")(function* (
-  directory: string,
-) {
-  const executor = yield* CommandExecutor;
-
-  const listing = yield* executor
-    .run("git", ["-C", directory, "worktree", "list", "--porcelain"])
-    .pipe(Effect.orElseSucceed(() => ""));
-
-  const main = listing.split("\n\n")[0]?.split("\n") ?? [];
-  const path = main.find((line) => line.startsWith("worktree "))?.slice(9);
-
-  if (!path || main.includes("bare") || resolve(path) === directory) return;
-
-  return path;
-});
-
-/** Open or focus a repository workspace with a configurable readiness schedule. */
+/** Open or focus a repository space in `herdr-app` (or run headless in `hc` with `--no-focus`). */
 export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   options: HerdrRepoOpenOptions,
   runtime: HerdrRepoOpenRuntime = {},
 ) {
   const executor = yield* CommandExecutor;
-  const herdr = yield* HerdrSdk;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const pickerEntries = yield* readPickerCache(options);
 
@@ -297,7 +278,7 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   )
     return fail(`Invalid OpenCode session ID ${options.sessionId}`, 2);
 
-  let command = launcher?.executable ?? options.command;
+  const command = launcher?.executable ?? options.command;
   const agentKind = launcher?.kind ?? options.agentKind;
   const tabLabel = options.tabLabel ?? launcher?.label ?? "Shell";
 
@@ -312,30 +293,14 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
 
   if (agentKind && !command) return fail("--agent-kind requires a command", 2);
 
-  const agentName =
-    options.agentName === undefined
-      ? undefined
-      : yield* Schema.decodeEffect(
-          AgentName.check(Schema.isPattern(/^[a-z][a-z0-9_-]{0,31}$/)),
-        )(options.agentName).pipe(
-          Effect.mapError(
-            (cause) =>
-              new HerdrRepoOpenError({
-                message:
-                  "Agent names must start with a lowercase letter and contain only lowercase letters, digits, '-' or '_' (1-32 characters)",
-                exitCode: 2,
-                cause,
-              }),
-          ),
-        );
-
   if (
-    agentName !== undefined &&
-    (yield* herdr.agents.list()).some(
-      (agent) => Option.getOrUndefined(agent.name) === agentName,
-    )
+    options.agentName !== undefined &&
+    !/^[a-z][a-z0-9_-]{0,31}$/.test(options.agentName)
   )
-    return fail(`Agent name ${agentName} is already in use`, 2);
+    return fail(
+      "Agent names must start with a lowercase letter and contain only lowercase letters, digits, '-' or '_' (1-32 characters)",
+      2,
+    );
 
   let expectedExecutable: string | undefined;
 
@@ -355,37 +320,23 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
 
   const sessionId = selected?.sessionId ?? options.sessionId;
 
-  if (sessionId && command) command += ` --session ${sessionId}`;
+  const argv =
+    command !== undefined
+      ? commandToArgv(command, launcher?.executable, sessionId)
+      : undefined;
 
-  const socketPath = herdr.config.socketPath;
-
-  const clientReady =
-    runtime.foregroundClientReady ??
-    localHerdrAttachment(socketPath, { remote: true });
+  const clientReady = runtime.foregroundClientReady ?? herdrAppReady;
 
   const launchTerminal =
     runtime.launchTerminal ??
     spawner
       .spawn(
-        ChildProcess.make(
-          "uwsm",
-          [
-            "app",
-            "--",
-            "ghostty-host-config",
-            "-e",
-            "herdr",
-            "session",
-            "attach",
-            "default",
-          ],
-          {
-            stdin: "ignore",
-            stdout: "ignore",
-            stderr: "ignore",
-            detached: true,
-          },
-        ),
+        ChildProcess.make("uwsm", ["app", "--", "herdr-app"], {
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+          detached: true,
+        }),
       )
       .pipe(
         Effect.flatMap((child) => child.unref),
@@ -394,18 +345,18 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
         Effect.mapError(
           (error) =>
             new HerdrRepoOpenError({
-              message: `Could not launch the Herdr terminal: ${formatCause(error)}`,
+              message: `Could not launch herdr-app: ${formatCause(error)}`,
               exitCode: 1,
             }),
         ),
       );
 
-  const initiallyReady = options.noFocus || (yield* clientReady);
+  const appReachable = yield* clientReady;
 
-  if (!initiallyReady) {
+  if (!options.noFocus && !appReachable) {
     yield* launchTerminal;
 
-    const terminalReady = clientReady.pipe(
+    yield* clientReady.pipe(
       Effect.filterOrFail(
         (ready) => ready,
         () => new TerminalNotReady(),
@@ -414,302 +365,239 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
       Effect.mapError(
         (cause) =>
           new HerdrRepoOpenError({
-            message: "Herdr terminal client did not become ready",
+            message: "herdr-app did not become ready",
             exitCode: 1,
             cause,
           }),
       ),
     );
-
-    yield* terminalReady;
   }
 
-  const workspaces = yield* herdr.workspaces.list();
-  const checkout = yield* mainCheckout(directory);
-
-  const worktree =
-    checkout === undefined
-      ? undefined
-      : yield* herdr.worktrees.open({
-          cwd: checkout,
-          path: directory,
-          focus: false,
-        });
-
-  const workspace = worktree
-    ? worktree.alreadyOpen
-      ? worktree.workspace
-      : undefined
-    : workspaces.find((workspace) => workspace.label === label);
-
-  let workspaceId = workspace?.id;
-
-  let tabId: TabId | undefined;
-  let paneId: PaneId | undefined;
-  let renameTab = false;
-  const created = { workspace: false, tab: false, pane: false };
-
-  if (!workspaceId && worktree) {
-    workspaceId = worktree.workspace.id;
-    tabId = worktree.tab.id;
-    paneId = worktree.rootPane.id;
-    renameTab = true;
-    created.workspace = true;
-    created.tab = true;
-    created.pane = true;
-  } else if (!workspaceId) {
-    const opened = yield* herdr.workspaces.createInDirectory(
-      directory,
-      label ? { label, focus: false } : { focus: false },
-    );
-
-    workspaceId = opened.workspace.id;
-    tabId = opened.tab.id;
-    paneId = opened.rootPane.id;
-    renameTab = true;
-    created.workspace = true;
-
-    const afterPrefix =
-      options.afterPrefix ??
-      /^\[[^\]]+\]/.exec(label)?.[0] ??
-      workspaces
-        .map((existing) => existing.label)
-        .filter(
-          (existing) =>
-            existing &&
-            label.length > existing.length &&
-            label.startsWith(existing) &&
-            /[\s_-]/.test(label.charAt(existing.length)),
-        )
-        .toSorted((left, right) => left.length - right.length)[0];
-
-    const herdrAfter = new Map(
-      pickerEntries.flatMap((entry) =>
-        entry.herdrAfter ? [[entry.name, entry.herdrAfter] as const] : [],
-      ),
-    );
-
-    const predecessors = (start: string) => {
-      const chain: string[] = [];
-
-      for (
-        let current = herdrAfter.get(start);
-        current !== undefined && current !== start && !chain.includes(current);
-        current = herdrAfter.get(current)
-      )
-        chain.push(current);
-
-      return chain;
-    };
-
-    const anchor =
-      predecessors(label)
-        .map((name) =>
-          workspaces.findIndex((existing) => existing.label === name),
-        )
-        .find((index) => index >= 0) ?? -1;
-
-    const follower = workspaces.findIndex((existing) =>
-      predecessors(existing.label).includes(label),
-    );
-
-    const groupEnd = afterPrefix
-      ? workspaces.findLastIndex((existing) =>
-          existing.label.startsWith(afterPrefix),
-        )
-      : -1;
-
-    const insertIndex =
-      anchor >= 0
-        ? anchor + 1
-        : follower >= 0
-          ? follower
-          : groupEnd >= 0
-            ? groupEnd + 1
-            : -1;
-
-    if (insertIndex >= 0 && insertIndex < workspaces.length)
-      yield* herdr.workspaces.move(workspaceId, { insertIndex });
-    created.tab = true;
-    created.pane = true;
-  } else if (command !== undefined && layout === "tab") {
-    const opened = yield* herdr.tabs.create({
-      workspaceId,
+  // Headless background launch when noFocus is set and herdr-app isn't open.
+  if (options.noFocus && !appReachable && argv) {
+    const started = yield* hcRunBackground({
       cwd: directory,
-      label: tabLabel,
-      focus: false,
+      argv,
+      name: options.agentName,
+      noParent: true,
+      noNotify: true,
     });
 
-    tabId = opened.tab.id;
-    paneId = opened.rootPane.id;
-    renameTab = true;
+    let detail: HcTerminalDetail | undefined;
+
+    if (agentKind) {
+      detail = yield* waitForAgentDetail(
+        started.address,
+        agentKind,
+        expectedExecutable,
+      );
+
+      if (prompt !== undefined) yield* hcSend(started.address, prompt);
+    }
+
+    return {
+      workspaceId: "",
+      tabId: null,
+      paneId: started.address,
+      directory,
+      created: { workspace: false, tab: false, pane: true },
+      agent: detail
+        ? {
+            kind: detail.status?.app ?? agentKind ?? null,
+            name: detail.name ?? options.agentName ?? null,
+            status: detail.status?.state ?? detail.state,
+            session: openCodeSessionFromRecords(detail.records) ?? null,
+          }
+        : null,
+      promptSent: prompt !== undefined && detail !== undefined,
+      model: selected?.model ?? null,
+      sessionId: sessionId ?? null,
+    };
+  }
+
+  const { spaces } = yield* herdrAppList();
+  const localSpaces = spaces.filter((space) => !space.machine);
+
+  const existing =
+    localSpaces.find((space) => space.name === label) ??
+    localSpaces.find((space) => space.folder === directory);
+
+  let workspaceId = existing?.id;
+  let tabId: string | undefined;
+  let terminalAddress: string | undefined;
+  const created = { workspace: false, tab: false, pane: false };
+  const focus = !options.noFocus;
+
+  if (!workspaceId) {
+    const opened = yield* herdrAppDo("space.new", {
+      name: label,
+      folder: directory,
+      machine: "",
+      focus,
+      tab: command !== undefined ? tabLabel : undefined,
+      argv,
+    });
+
+    workspaceId = opened.space;
+    tabId = opened.tab;
+    terminalAddress = opened.terminal;
+    created.workspace = true;
     created.tab = true;
     created.pane = true;
-  } else if (command !== undefined) {
-    const panes = yield* herdr.panes.list({ workspaceId });
-    const focusedPane = panes.find((pane) => pane.focused);
-    const activeTabId = focusedPane?.tabId ?? workspace?.activeTabId;
 
-    if (layout === "auto") {
-      const tabs = (yield* herdr.tabs.list({ workspaceId })).toSorted(
-        (left, right) =>
-          Number(right.id === activeTabId) - Number(left.id === activeTabId),
-      );
-
-      const candidates = tabs.flatMap((tab) =>
-        panes
-          .filter((pane) => pane.tabId === tab.id)
-          .toSorted(
-            (left, right) => Number(right.focused) - Number(left.focused),
+    // Position the new space beside its configured predecessor or group.
+    if (workspaceId) {
+      const afterPrefix =
+        options.afterPrefix ??
+        /^\[[^\]]+\]/.exec(label)?.[0] ??
+        localSpaces
+          .map((space) => space.name)
+          .filter(
+            (name) =>
+              name &&
+              label.length > name.length &&
+              label.startsWith(name) &&
+              /[\s_-]/.test(label.charAt(name.length)),
           )
-          .map((pane) => ({ tab, pane })),
+          .toSorted((left, right) => left.length - right.length)[0];
+
+      const herdrAfter = new Map(
+        pickerEntries.flatMap((entry) =>
+          entry.herdrAfter ? [[entry.name, entry.herdrAfter] as const] : [],
+        ),
       );
 
-      for (const { tab, pane } of candidates) {
-        if (Option.isSome(pane.agent)) continue;
-        const shell = yield* readIdleShell(pane.id);
+      const predecessors = (start: string) => {
+        const chain: string[] = [];
 
-        if (!shell) continue;
+        for (
+          let current = herdrAfter.get(start);
+          current !== undefined &&
+          current !== start &&
+          !chain.includes(current);
+          current = herdrAfter.get(current)
+        )
+          chain.push(current);
 
-        const currentShell = yield* readIdleShell(pane.id);
+        return chain;
+      };
 
-        if (!currentShell || currentShell.pid !== shell.pid) break;
+      const anchor =
+        predecessors(label)
+          .map((name) => localSpaces.findIndex((space) => space.name === name))
+          .find((index) => index >= 0) ?? -1;
 
-        tabId = tab.id;
-        renameTab = tab.paneCount === 1;
-        paneId = pane.id;
+      const follower = localSpaces.findIndex((space) =>
+        predecessors(space.name).includes(label),
+      );
 
-        if (Option.getOrUndefined(currentShell.cwd) !== directory) {
-          command =
-            `cd -- '${directory.replaceAll("'", "'\\''")}'` +
-            (command ? ` && eval '${command.replaceAll("'", "'\\''")}'` : "");
-        }
+      const groupEnd = afterPrefix
+        ? localSpaces.findLastIndex((space) =>
+            space.name.startsWith(afterPrefix),
+          )
+        : -1;
 
-        break;
+      const insertIndex =
+        anchor >= 0
+          ? anchor + 1
+          : follower >= 0
+            ? follower
+            : groupEnd >= 0
+              ? groupEnd + 1
+              : -1;
+
+      if (insertIndex >= 0 && insertIndex < localSpaces.length) {
+        yield* herdrAppDo("space.move", {
+          id: workspaceId,
+          index: insertIndex + 1,
+        }).pipe(Effect.ignore);
+      }
+    }
+  } else if (command !== undefined) {
+    if (layout === "vertical" || layout === "horizontal") {
+      const activeTab =
+        existing?.tabs.find((tab) => tab.active) ?? existing?.tabs[0];
+
+      const targetPane = activeTab?.terminals[0]?.pane;
+
+      if (targetPane) {
+        const opened = yield* herdrAppDo("pane.split", {
+          direction: layout === "horizontal" ? "down" : "right",
+          pane: targetPane,
+          argv,
+        });
+
+        tabId = activeTab?.id;
+        terminalAddress = opened.terminal;
+        created.pane = true;
       }
     }
 
-    if (!paneId) {
-      const target =
-        focusedPane ??
-        panes.find((pane) => pane.tabId === activeTabId) ??
-        panes[0];
-
-      if (!target) return fail(`Herdr did not return a pane ID for ${label}`);
-
-      const opened = yield* herdr.panes.split(target.id, {
-        direction: layout === "horizontal" ? "down" : "right",
-        cwd: directory,
-        focus: false,
+    if (!terminalAddress) {
+      const opened = yield* herdrAppDo("tab.new", {
+        space: workspaceId,
+        name: tabLabel,
+        folder: directory,
+        focus,
+        argv,
       });
 
-      paneId = opened.id;
-      tabId = opened.tabId;
+      tabId = opened.tab;
+      terminalAddress = opened.terminal;
+      created.tab = true;
       created.pane = true;
     }
+  } else if (focus) {
+    yield* herdrAppDo("space.select", { id: workspaceId });
   }
 
   if (!workspaceId)
-    return fail(`Herdr did not return a workspace ID for ${label}`);
+    return fail(`herdr-app did not return a space ID for ${label}`);
 
-  if (command !== undefined) {
-    if (!paneId) {
-      return fail(
-        `Herdr did not return the required pane or tab ID for ${label}`,
-      );
-    }
+  let detail: HcTerminalDetail | undefined;
 
-    if (renameTab && tabId) {
-      yield* herdr.tabs.rename(tabId, tabLabel);
-    } else {
-      yield* herdr.panes.rename(paneId, tabLabel);
-    }
-
-    if (command) {
-      yield* herdr.panes.sendInput(paneId, {
-        text: command,
-        keys: ["enter"],
-      });
-    }
-  }
-
-  if (!options.noFocus) {
-    yield* herdr.workspaces.focus(workspaceId);
-
-    if (tabId) yield* herdr.tabs.focus(tabId);
-
-    if (paneId) yield* herdr.panes.focus(paneId);
-  }
-
-  let agent: Agent | undefined;
-
-  if (agentKind && paneId) {
-    const targetPane = paneId;
-    yield* herdr.agents.get({ paneId: targetPane }).pipe(
-      Effect.retry({
-        times: 60,
-        schedule: Schedule.spaced(500),
-      }),
-      Effect.timeout("30 seconds"),
+  if (agentKind && terminalAddress) {
+    detail = yield* waitForAgentDetail(
+      terminalAddress,
+      agentKind,
+      expectedExecutable,
     );
 
-    agent = yield* herdr.agents.wait(
-      { paneId: targetPane },
-      { until: ["idle", "done"], timeoutMs: 30_000 },
-      { requestTimeout: Duration.seconds(35) },
+    if (prompt !== undefined) yield* hcSend(terminalAddress, prompt);
+  }
+
+  if (focus && terminalAddress) {
+    yield* herdrAppDo("agent.focus", { terminal: terminalAddress }).pipe(
+      Effect.ignore,
     );
-
-    if (Option.getOrUndefined(agent.agent) !== agentKind)
-      return fail(`The selected ${agentKind} agent did not start`);
-
-    if (
-      expectedExecutable &&
-      !(yield* paneRunsOpenCode(targetPane, expectedExecutable))
-    )
-      return fail("OpenCode 2 did not start through the expected runtime");
-
-    if (agentName !== undefined)
-      agent = yield* herdr.agents.rename({ paneId: targetPane }, agentName);
-
-    if (prompt !== undefined)
-      agent = yield* herdr.agents.prompt(
-        { paneId: targetPane },
-        { text: prompt },
-      );
   }
 
   return {
     workspaceId,
-    tabId: tabId ?? workspace?.activeTabId ?? null,
-    paneId: paneId ?? null,
+    tabId: tabId ?? existing?.tabs.find((tab) => tab.active)?.id ?? null,
+    paneId: terminalAddress ?? null,
     directory,
     created,
-    agent: agent
+    agent: detail
       ? {
-          kind: Option.getOrNull(agent.agent),
-          name: Option.getOrNull(agent.name),
-          status: agent.status,
-          session: Option.getOrNull(agent.agentSession),
+          kind: detail.status?.app ?? agentKind ?? null,
+          name: detail.name ?? options.agentName ?? null,
+          status: detail.status?.state ?? detail.state,
+          session: openCodeSessionFromRecords(detail.records) ?? null,
         }
       : null,
-    promptSent: prompt !== undefined && agent !== undefined,
+    promptSent: prompt !== undefined && detail !== undefined,
     model: selected?.model ?? null,
     sessionId: sessionId ?? null,
   };
 });
 
-/** Open or focus a repository workspace in the visible Herdr terminal. */
+/** Open or focus a repository space in the Herdr app. */
 export const herdrRepoOpen = (options: HerdrRepoOpenOptions) =>
   openHerdrRepo(options).pipe(
     Effect.tap((result) =>
       Effect.sync(() => {
         if (options.json) process.stdout.write(`${JSON.stringify(result)}\n`);
-      }),
-    ),
-    Effect.provide(
-      herdrSdkLayerFromOptions({
-        socketPath: envString(ENV.HERDR_SOCKET_PATH) ?? DEFAULT_SOCKET_PATH,
-        requestTimeout: Duration.seconds(5),
       }),
     ),
     Effect.catchCause((cause) => {
@@ -722,7 +610,7 @@ export const herdrRepoOpen = (options: HerdrRepoOpenOptions) =>
               message:
                 error instanceof CommandError
                   ? error.stderr || `Herdr command failed: ${error.command}`
-                  : error instanceof HerdrModelError
+                  : error instanceof HerdrModelError || error instanceof HcError
                     ? error.message
                     : formatCause(error),
               exitCode: error instanceof HerdrModelError ? 2 : 1,
@@ -736,7 +624,7 @@ export const herdrRepoOpen = (options: HerdrRepoOpenOptions) =>
     Effect.asVoid,
   );
 
-/** Switch the model of a named or pane-targeted Herdr OpenCode 2 agent. */
+/** Switch the model of a named or terminal-targeted `herdr-core` OpenCode 2 agent. */
 export const herdrModel = (options: {
   readonly target: string;
   readonly model: string;
@@ -744,28 +632,16 @@ export const herdrModel = (options: {
   readonly json: boolean;
 }) =>
   Effect.gen(function* () {
-    const herdr = yield* HerdrSdk;
-
-    const target = options.target.includes(":")
-      ? {
-          paneId: yield* Schema.decodeEffect(PaneId)(options.target),
-        }
-      : {
-          name: yield* Schema.decodeEffect(AgentName)(options.target),
-        };
-
-    const agent = yield* herdr.agents.get(target);
-
-    const directory =
-      Option.getOrUndefined(agent.foregroundCwd) ??
-      Option.getOrUndefined(agent.cwd);
+    const detail = yield* hcGet(options.target);
+    const directory = detail.foreground?.cwd ?? detail.cwd;
 
     if (!directory)
-      return fail("Herdr has not reported a working directory for this agent");
+      return fail(
+        "herdr-core has not reported a working directory for this terminal",
+      );
 
     const result = yield* switchHerdrModel(
-      agent,
-      agent.paneId,
+      detail,
       directory,
       options.model,
       options.variant,
@@ -777,12 +653,6 @@ export const herdrModel = (options: {
         : `Switched ${options.target} to ${result.model}\n`,
     );
   }).pipe(
-    Effect.provide(
-      herdrSdkLayerFromOptions({
-        socketPath: envString(ENV.HERDR_SOCKET_PATH) ?? DEFAULT_SOCKET_PATH,
-        requestTimeout: Duration.seconds(5),
-      }),
-    ),
     Effect.catchCause((cause) => {
       const error = Cause.squash(cause);
 

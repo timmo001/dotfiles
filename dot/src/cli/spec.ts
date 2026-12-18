@@ -2619,7 +2619,7 @@ const setupCommand = describe(
               ["dot setup herdr machines"],
               {
                 description:
-                  "Write the machines in the private ~/.config/dot/herdr-machines.yml into Herdr's saved-machine catalog (~/.local/state/herdr/client/endpoints.json), in the list's order and with its profile IDs, labels, SSH targets and sessions, so every device has the same machines. A machine whose host is this device's hostname is left out, so a device never lists itself. Herdr keeps the catalog in client state rather than config, so dot stow can't link it. A machine this device already has keeps its enabled state, so toggles survive; enabled in the list only applies when it's added. Machines the list doesn't name are kept after it. Open Herdr clients pick up the change. When the Herdr app's core (hc) is installed, it also adds each listed machine hc doesn't have yet with hc machine add --install, named from its label in lowercase (\"[HA] SSH\" is ha-ssh), and an ssh:// target with a port goes through --via. A machine that can't be reached is tried again next time. dot update runs the same steps and only reports them when they save or add machines or fail, so a device without the list, or whose machines already match, sees nothing. Host keys and remote installs for Herdr stay with Herdr: run herdr machine reconnect <label> once for a new machine.",
+                  "Sync SSH authorised keys, known hosts and saved `hc` machines from the private ~/.config/dot/herdr-machines.yml. A machine whose host is this device's hostname is left out, so a device never lists itself. Each listed machine hc doesn't have yet is added with `hc machine add --install`, named from its label in lowercase (\"[HA] SSH\" is ha-ssh), and an ssh:// target with a port goes through --via. A machine that can't be reached is tried again next time. `dot up herdr` runs the same steps and only reports them when they add machines or fail.",
               },
             ),
           ]),
@@ -3023,7 +3023,7 @@ const repoListCommand = describe(
   ],
   {
     description:
-      "Read-only lookup of the repositories and path shortcuts configured in private dot-git.yml, the same list behind the prefix+s picker and repository shortcuts. Reads the config directly, so it does not depend on the generated picker cache. Each entry reports name, path, github (null for shortcuts and repositories not on GitHub), aliases, kind, whether the checkout exists and whether it is the deepest tracked path containing the working directory. Each entry also reports herdr: live state from the shared Herdr server (HERDR_SOCKET_PATH or the default socket), with open, the workspaces labelled with the repository name or inside its worktrees (id, label, focused, tabCount, paneCount, agentStatus, checkoutPath, linkedWorktree), and the agents running in them (name, agent, status, workspaceId, paneId, focused, cwd). herdr is null when the server cannot be reached; agent status is a snapshot. A query matches name, aliases, GitHub slug or repository name, and path, case-insensitively, with exact matches first. --open keeps only repositories with an open Herdr workspace, and fails when the Herdr server cannot be reached. Prints JSON with --json or when run under an AI agent, otherwise an aligned table. Exits 1 when a query matches nothing, and fails when private config is unavailable or invalid.",
+      "Read-only lookup of the repositories and path shortcuts configured in private dot-git.yml, the same list behind the `dot-repos` picker and repository shortcuts. Reads the config directly, so it does not depend on the generated picker cache. Each entry reports name, path, github (null for shortcuts and repositories not on GitHub), aliases, kind, whether the checkout exists and whether it is the deepest tracked path containing the working directory. Each entry also reports herdr: live state from `herdr-app` and `hc`, with open, the spaces named for the repository or inside its worktrees (id, label, focused, tabCount, paneCount, agentStatus, checkoutPath, linkedWorktree), and the agents running in them (name, agent, status, workspaceId, paneId, focused, cwd). herdr is null when Herdr cannot be reached; agent status is a snapshot. A query matches name, aliases, GitHub slug or repository name, and path, case-insensitively, with exact matches first. --open keeps only repositories with an open Herdr space, and fails when Herdr cannot be reached. Prints JSON with --json or when run under an AI agent, otherwise an aligned table. Exits 1 when a query matches nothing, and fails when private config is unavailable or invalid.",
   },
 );
 
@@ -4323,26 +4323,26 @@ const herdrPaneMoveCommand = describe(
 
 const herdrStartCommand = describe(
   Command.make("start", {}, () => herdrStart),
-  "Start the default Herdr server with the desktop autostart launch context",
+  "Start the herdr-core (hc) server",
 );
 
 const herdrRestartCommand = describe(
   Command.make(
     "restart",
-    { check: bool("check", "Report blockers without restarting") },
+    { check: bool("check", "Report hc server status without restarting") },
     (options) => herdrServerAction("restart", options),
   ),
-  "Restart the default Herdr server only when its panes are idle shells. Run outside Herdr; --check also works inside it. Lists active agents, commands, and background jobs, then exits if blocked.",
+  "Restart the herdr-core (hc) server, or check its status with --check.",
   ["dot herdr restart --check", "dot herdr restart"],
 );
 
 const herdrStopCommand = describe(
   Command.make(
     "stop",
-    { check: bool("check", "Report blockers without stopping") },
+    { check: bool("check", "Report hc server status without stopping") },
     (options) => herdrServerAction("stop", options),
   ),
-  "Stop the default Herdr server only when its panes are idle shells. Run outside Herdr; --check also works inside it. Lists active agents, commands, and background jobs, then exits if blocked.",
+  "Stop the herdr-core (hc) server, or check its status with --check.",
   ["dot herdr stop --check", "dot herdr stop"],
 );
 
@@ -4391,7 +4391,7 @@ const herdr = describe(
         ],
         {
           description:
-            "Shows the selected workspace, tab, pane, directory and Git repository while a local foreground terminal client is connected to the selected Herdr session. Desktop window focus is not required. JSON uses attached: false and null context fields when no terminal is attached. Without --session, uses the SDK's HERDR_SOCKET_PATH, HERDR_SESSION and default socket selection. Local Linux process and socket checks do not detect remote clients. Probe failures exit non-zero with an error on stderr. --watch emits changed context as newline-delimited JSON, following workspace, tab and pane events with a 30-second fallback. Send refresh followed by a newline on stdin to collect and emit context even when unchanged. Watch failures emit null and an error on stderr; dropped connections reconnect automatically.",
+            "Shows the selected space, tab, terminal, directory and Git repository from the open `herdr-app` window and `hc`. Desktop window focus is not required. JSON uses attached: false and null context fields when `herdr-app` is not open. --watch emits changed context as newline-delimited JSON, following `hc events` with a 5-second fallback. Send refresh followed by a newline on stdin to collect and emit context even when unchanged.",
         },
       ),
       describe(
