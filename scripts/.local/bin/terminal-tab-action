@@ -16,7 +16,6 @@ esac
 active_window="$($hyprctl_bin activewindow -j 2>/dev/null || true)"
 active_address="$(jq -r '.address // ""' <<<"$active_window" 2>/dev/null || true)"
 active_class="$(jq -r '.class // .initialClass // ""' <<<"$active_window" 2>/dev/null || true)"
-active_title="$(jq -r '.title // ""' <<<"$active_window" 2>/dev/null || true)"
 
 send_shortcut_once() {
   local mods="$1"
@@ -35,7 +34,7 @@ if [[ "$action" == "ghostty-new" ]]; then
   send_shortcut_once "CTRL ALT SHIFT" "N"
 fi
 
-if [[ "$active_class" == "com.mitchellh.ghostty" && "$active_title" == "herdr" ]]; then
+if [[ "$active_class" == "herdr-app" ]]; then
   case "$action" in
     new) send_shortcut_once "CTRL ALT SHIFT" "T" ;;
     close) send_shortcut_once "CTRL ALT SHIFT" "W" ;;

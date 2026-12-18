@@ -1,11 +1,6 @@
 import { Clock, Effect, FileSystem, Match, Option, Schema } from "effect";
 import { dirname, join } from "path";
-import {
-  CONFIG_DIR,
-  HOME_DIR,
-  STATE_DIR,
-  expandHomePath,
-} from "../lib/paths.js";
+import { CONFIG_DIR, STATE_DIR, expandHomePath } from "../lib/paths.js";
 import { ENV, envString } from "../lib/env.js";
 import { decodeJson, type JsonValue } from "../lib/schema.js";
 import { acquireWorkspaceMutationLock } from "../lib/workspaceMutationLock.js";
@@ -134,7 +129,7 @@ const PATTERN_UPKEEP = "^chrome-.+__catch-up-";
 
 const PATTERN_GHOSTTY = "^com\\.mitchellh\\.ghostty$";
 
-const PATTERN_HERDR = "^herdr$";
+const PATTERN_HERDR = "^herdr-app$";
 
 const PATTERN_WORK_BROWSER = "^(work-browser|google-chrome)$";
 
@@ -817,13 +812,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
   }
 
   const run = Effect.gen(function* () {
-    for (const dependency of [
-      "hyprctl",
-      "uwsm",
-      "chromium",
-      "ghostty-host-config",
-      "herdr",
-    ]) {
+    for (const dependency of ["hyprctl", "uwsm", "chromium", "herdr-app"]) {
       if (Bun.which(dependency) === null)
         return fail(`${dependency} is not available`);
     }
@@ -922,12 +911,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     const herdr = slot(
       TAGS.workspace2Terminal,
       PATTERN_HERDR,
-      `uwsm app -- ghostty-host-config --working-directory=${HOME_DIR} -e herdr`,
+      "uwsm app -- herdr-app",
       2,
-      true,
+      false,
     );
 
-    // Herdr on the left of workspace 2 and Upkeep in the right two fifths.
+    // Herdr on the left half of workspace 2 and Upkeep on the right half.
     const prepareWorkspace2 = Effect.fn("workspaceSetup.prepareWorkspace2")(
       function* () {
         yield* clearTag(TAGS.workspace2Cursor);
@@ -955,9 +944,9 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         yield* move(2, catchUp);
         yield* sleep(0.2);
         yield* logStep("Applying workspace 2 layout sizes");
-        // Three fifths of the 2400-wide main monitor, leaving Upkeep two
-        // fifths. Resizing Upkeep itself moves the wrong edge.
-        yield* resize(TAGS.workspace2Terminal, 1440, 1326);
+        // Half of the 2400-wide main monitor, leaving Upkeep the other half.
+        // Resizing Upkeep itself moves the wrong edge.
+        yield* resize(TAGS.workspace2Terminal, 1200, 1326);
       },
     );
 

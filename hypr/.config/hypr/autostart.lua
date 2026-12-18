@@ -6,7 +6,6 @@ if not o.cmd_missing("system-bridge") then
   o.exec_on_start("systemctl --user start system-bridge.service")
 end
 o.exec_on_start("uwsm app -- kdeconnectd")
-o.exec_on_start("dot herdr start")
 -- Hex's XDG autostart entry doesn't run under Hyprland; hex start runs hex.service.
 if not o.cmd_missing("hex") then
   o.exec_on_start("hex start")

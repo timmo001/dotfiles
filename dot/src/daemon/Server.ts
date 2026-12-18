@@ -21,6 +21,7 @@ import {
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { Socket, SocketServer } from "effect/socket";
 import { GitStore } from "./GitStore.js";
+import { HerdrDefaultSpaces } from "./HerdrDefaultSpaces.js";
 import { DaemonRpcs } from "./Rpcs.js";
 import { ServicesStore } from "./ServicesStore.js";
 import { DAEMON_SOCKET_PATH } from "./socketPath.js";
@@ -184,6 +185,7 @@ export const daemonServe = Effect.gen(function* () {
         RpcServer.layer(DaemonRpcs),
         secureSocket(DAEMON_SOCKET_PATH),
         StatusFiles,
+        HerdrDefaultSpaces,
       ).pipe(
         Layer.provide(Handlers),
         Layer.provide(

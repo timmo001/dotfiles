@@ -6,7 +6,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay } from "herdr";
+import { checking, theme, props, closeOverlay } from "herdr";
 
 const ROWS = 10;
 const ROW_HEIGHT = 32;
@@ -25,8 +25,11 @@ export class ListPicker extends View {
     });
     this.input.on("submit", () => this.choose(this.matches()[this.at]));
     this.input.focus();
-    cx.timer.after(600, () => this.input.focus());
     this.handle = cx.focus_handle();
+
+    if (checking()) return;
+
+    cx.timer.after(600, () => this.input.focus());
     cx.spawn(async (cx) => {
       try {
         await this.load();

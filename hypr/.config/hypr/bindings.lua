@@ -123,15 +123,20 @@ for _, move in ipairs({ { "LEFT", "l" }, { "RIGHT", "r" }, { "UP", "u" }, { "DOW
   )
 end
 
+local function focus_or_launch(pattern, command)
+  return "omarchy-launch-or-focus '" .. pattern .. "' '" .. command .. "'"
+end
+
 -- Terminal
 hl.unbind("SUPER + RETURN")
 o.bind("SUPER + RETURN", "Terminal", terminal .. " --working-directory=$(omarchy-cmd-terminal-cwd)")
 hl.unbind("SUPER + Q")
-o.bind("SUPER + Q", "Herdr", terminal .. " -e herdr session attach default")
+o.bind("SUPER + Q", "Herdr", focus_or_launch("^herdr-app$", "uwsm app -- herdr-app"))
+o.rebind("SUPER + CTRL + RETURN", "Herdr", focus_or_launch("^herdr-app$", "uwsm app -- herdr-app"))
 o.bind(
   "SUPER + SHIFT + Q",
-  "Floating Herdr",
-  "uwsm app -- xdg-terminal-exec --app-id=org.omarchy.terminal -e herdr session attach default"
+  "Floating Terminal",
+  "uwsm app -- xdg-terminal-exec --app-id=org.omarchy.terminal"
 )
 hl.unbind("CTRL + SHIFT + T")
 o.bind("CTRL + SHIFT + T", "New terminal tab", "terminal-tab-action new")
@@ -249,9 +254,6 @@ o.bind(
 -- Macro pad (macropad/layout.yaml): its keys send F13-F24, its middle knob
 -- Ctrl+F16-F18 and its big knob Ctrl+F13-F15, which no other keyboard sends. The app keys focus the window
 -- if it's open, which moves the pointer onto it, or open it.
-local function focus_or_launch(pattern, command)
-  return "omarchy-launch-or-focus '" .. pattern .. "' '" .. command .. "'"
-end
 o.bind("F13", "Pad: Hex dictation", hl.dsp.global("anomaly.hex:dictation"))
 o.bind("F14", "Pad: Screenshot", "omarchy-capture-screenshot")
 o.bind(
@@ -260,7 +262,7 @@ o.bind(
   "omarchy-capture-screenrecording --stop-recording || omarchy-menu toggle trigger.capture.screenrecord"
 )
 o.bind("F16", "Pad: Agent screen view", "dot agent screen view")
-o.bind("F17", "Pad: Herdr", focus_or_launch("^herdr$", terminal .. " -e herdr session attach default"))
+o.bind("F17", "Pad: Herdr", focus_or_launch("^herdr-app$", "uwsm app -- herdr-app"))
 o.bind("F18", "Pad: Browser, personal or work", "browser-switch '" .. browser_personal .. "'")
 o.bind("F19", "Pad: Doorbell camera", "dot overlay camera reolink-front-door/1")
 o.bind("F20", "Pad: Printer camera", "dot overlay camera bambu/camera")

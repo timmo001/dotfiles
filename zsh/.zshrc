@@ -718,68 +718,27 @@ _repo_workspace() {
   local tab_label="${3:-Shell}"
   shift 3
 
-  local workspace_id created tab_id pane_id command
-
-  if ! herdr status server >/dev/null 2>&1; then
-    echo "Shared Herdr server is not running" >&2
-    return 1
-  fi
-
-  workspace_id="$(herdr workspace list | jq -r --arg label "$label" '
-    (.result.workspaces // .workspaces // [])
-    | map(select(.label == $label))
-    | first
-    | .workspace_id // empty
-  ')"
-
-  if [ "$#" -gt 0 ] && [ -n "$workspace_id" ] && [ "$workspace_id" = "${HERDR_WORKSPACE_ID:-}" ]; then
-    cd "$directory" && "$@"
-    return
-  fi
-
-  if [ -z "$workspace_id" ]; then
-    created="$(herdr workspace create --cwd "$directory" --label "$label" --no-focus)" || return
-    workspace_id="$(jq -r '.result.workspace.workspace_id // .workspace.workspace_id // empty' <<<"$created")"
-    tab_id="$(jq -r '.result.tab.tab_id // .tab.tab_id // empty' <<<"$created")"
-    pane_id="$(jq -r '.result.root_pane.pane_id // .root_pane.pane_id // empty' <<<"$created")"
-  elif [ "$#" -gt 0 ]; then
-    created="$(herdr tab create --workspace "$workspace_id" --cwd "$directory" --label "$tab_label" --no-focus)" || return
-    tab_id="$(jq -r '.result.tab.tab_id // .tab.tab_id // empty' <<<"$created")"
-    pane_id="$(jq -r '.result.root_pane.pane_id // .root_pane.pane_id // empty' <<<"$created")"
-  fi
-
   if [ "$#" -gt 0 ]; then
-    if [ -z "$tab_id" ] || [ -z "$pane_id" ]; then
-      echo "Herdr did not return tab and pane IDs for $label" >&2
-      return 1
-    fi
-
-    herdr tab rename "$tab_id" "$tab_label" >/dev/null || return
-    command="${(j: :)${(q+)@}}"
-    herdr pane run "$pane_id" "$command" >/dev/null || return
-  elif [ -z "$workspace_id" ]; then
-    echo "Herdr did not return a workspace ID for $label" >&2
-    return 1
+    local command="${(j: :)${(q+)@}}"
+    dot herdr repo open --layout tab "$label" "$directory" "$tab_label" "$command"
+  else
+    dot herdr repo open "$label" "$directory"
   fi
-
-  herdr workspace focus "$workspace_id" >/dev/null
 }
 
 _repo_open() {
-  if [ "${HERDR_ENV:-}" != 1 ]; then
+  if [ -z "${HC_TERMINAL_ID:-}" ] || ! command -v herdr-app >/dev/null 2>&1; then
     cd "$2"
     return
   fi
 
-  local workspace_id
-  workspace_id="$(herdr workspace list | jq -r --arg label "$1" '
-    (.result.workspaces // .workspaces // [])
-    | map(select(.label == $label))
-    | first
-    | .workspace_id // empty
-  ')" || return
+  local in_space
+  in_space="$(herdr-app ls 2>/dev/null | jq -r --arg label "$1" --arg term "$HC_TERMINAL_ID" '
+    (.spaces // [])
+    | any(.machine == null and .name == $label and any(.tabs[]?.terminals[]?; .terminal == $term))
+  ' 2>/dev/null)"
 
-  if [ -n "$workspace_id" ] && [ "$workspace_id" = "${HERDR_WORKSPACE_ID:-}" ]; then
+  if [ "$in_space" = "true" ]; then
     cd "$2"
     return
   fi
@@ -978,48 +937,39 @@ claude() {
 }
 
 # ------------------------------
-# Herdr managed session cleanup
+# Herdr app last-pane close & Dotfiles reopen
 # ------------------------------
-_dot_herdr_close_clients_if_last_pane() {
-  [[ -n "${HERDR_ENV:-}" ]] || return 0
-  command -v herdr >/dev/null 2>&1 || return 0
+_dot_herdr_close_window_if_last_pane() {
+  [[ -n "${HC_TERMINAL_ID:-}" ]] || return 0
+  command -v herdr-app >/dev/null 2>&1 || return 0
+  command -v hc >/dev/null 2>&1 || return 0
   command -v jq >/dev/null 2>&1 || return 0
 
-  local shell_pid workspaces tabs panes
-  shell_pid="$(herdr pane process-info --current 2>/dev/null | jq -r '.result.process_info.shell_pid // empty' 2>/dev/null)"
+  local shell_pid
+  shell_pid="$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.pid // empty' 2>/dev/null)"
   [[ "$shell_pid" == "$$" ]] || return 0
 
-  workspaces="$(herdr workspace list 2>/dev/null | jq -r '(.result.workspaces // .workspaces // []) | length' 2>/dev/null)"
-  tabs="$(herdr tab list 2>/dev/null | jq -r '(.result.tabs // .tabs // []) | length' 2>/dev/null)"
-  panes="$(herdr pane list 2>/dev/null | jq -r '(.result.panes // .panes // []) | length' 2>/dev/null)"
+  local is_last
+  is_last="$(herdr-app ls 2>/dev/null | jq -r --arg term "$HC_TERMINAL_ID" '
+    [(.spaces // [])[] | select(.machine == null)] as $local
+    | ($local | length) == 1
+      and (($local[0].tabs // []) | length) == 1
+      and (($local[0].tabs[0].terminals // []) | length) == 1
+      and ($local[0].tabs[0].terminals[0].terminal == $term)
+  ' 2>/dev/null)"
 
-  [[ "$workspaces" == "1" && "$tabs" == "1" && "$panes" == "1" ]] || return 0
+  [[ "$is_last" == "true" ]] || return 0
 
-  # The server keeps running; the pane and tab close when this shell exits.
-  # Leave a Dotfiles workspace for the next attach, then detach the attached
-  # clients so their terminal windows close too.
-  herdr workspace create \
-    --cwd "${DOTFILES_PUBLIC_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles}" \
-    --label Dotfiles --focus >/dev/null 2>&1
-
-  local proc pid exe
-  local -a args
-  for proc in /proc/<->(N); do
-    pid="${proc:t}"
-    [[ -O "$proc" ]] || continue
-    exe="$(readlink -- "$proc/exe" 2>/dev/null)" || continue
-    [[ "${exe:t}" == "herdr" ]] || continue
-    args=(${(0)"$(<"$proc/cmdline")"})
-    args=("${(@)args[2,-1]}")
-    if (( ${#args} == 0 )) || [[ "${args[*]}" == "session attach default" ]]; then
-      kill -TERM -- "$pid" 2>/dev/null
-    fi
-  done
+  # Leave a fresh Dotfiles space ready for the next open, then close the window.
+  local dotfiles_dir="${DOTFILES_PUBLIC_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles}"
+  herdr-app do space.new "$(jq -cn --arg folder "$dotfiles_dir" '{name:"Dotfiles",folder:$folder,machine:"",focus:true}')" >/dev/null 2>&1 || true
+  herdr-app do window.close >/dev/null 2>&1 || true
 }
 
 add-zsh-hook -d zshexit _dot_herdr_stop_if_last_pane 2>/dev/null
 add-zsh-hook -d zshexit _dot_herdr_close_clients_if_last_pane 2>/dev/null
-add-zsh-hook zshexit _dot_herdr_close_clients_if_last_pane
+add-zsh-hook -d zshexit _dot_herdr_close_window_if_last_pane 2>/dev/null
+add-zsh-hook zshexit _dot_herdr_close_window_if_last_pane
 
 # ------------------------------
 # Key bindings for word navigation
