@@ -17,10 +17,10 @@ export interface HerdrAgentTarget {
 
 const AGENT_TARGETS: readonly (readonly [string, string, string])[] = [
   ["pi", "Pi", "pi"],
-  ["cursor", "Cursor Agent", "cursor-agent"],
   ["claude", "Claude Code", "claude"],
   ["codex", "Codex", "codex"],
   ["copilot", "GitHub Copilot", "copilot"],
+  ["grok", "Grok Build", "grok"],
   ["omp", "OMP", "omp"],
   ["devin", "Devin", "devin"],
   ["droid", "Droid", "droid"],
@@ -31,7 +31,6 @@ const AGENT_TARGETS: readonly (readonly [string, string, string])[] = [
   ["qwen", "Qwen", "qwen"],
   ["mastracode", "Mastra Code", "mastracode"],
   ["antigravity-cli", "Antigravity CLI", "agy"],
-  ["grok", "Grok", "grok"],
 ];
 
 /** Discover installed agent launchers, in picker order. */
