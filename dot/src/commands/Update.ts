@@ -7,6 +7,7 @@ import { CommandExecutor } from "../services/CommandExecutor.js";
 import { DotDiff, recordUpstreamFetch } from "../git/services/DotDiff.js";
 import { stow as runStow } from "./Stow.js";
 import {
+  ensurePlannotatorInstalled,
   reloadAgents,
   restartStalePitchforkDaemons,
   restartStaleServices,
@@ -117,6 +118,7 @@ const STEP_TIMEOUT_SECONDS = {
   stow: 3 * 60,
   miseInstall: 10 * 60,
   miseUpgrade: 20 * 60,
+  plannotatorInstall: 5 * 60,
   gitHooks: 60,
   agentRuntimes: 3 * 60,
   rebuild: 5 * 60,
@@ -995,6 +997,18 @@ export const refreshTools = Effect.fn("Update.refreshTools")(function* (
     STEP_TIMEOUT_SECONDS.miseInstall,
     pruneRemovedMiseTools.pipe(Effect.map(recordMiseStep)),
   );
+
+  const plannotatorChecked = yield* withStepTimeout(
+    "Plannotator",
+    STEP_TIMEOUT_SECONDS.plannotatorInstall,
+    ensurePlannotatorInstalled.pipe(
+      Effect.map((recap) => {
+        actions.push(recap);
+      }),
+    ),
+  );
+
+  if (!plannotatorChecked) actions.push(warn("Plannotator install timed out"));
 
   yield* requiredUpdateStep(
     "Git Hooks",

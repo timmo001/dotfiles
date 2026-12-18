@@ -11,6 +11,27 @@ import { notable, skip, warn } from "./updateSummary.js";
 
 const OPENCODE = join(HOME_DIR, ".local", "bin", "opencode2");
 
+const PLANNOTATOR = join(HOME_DIR, ".local", "bin", "plannotator");
+
+const PLANNOTATOR_INSTALL_URL = "https://plannotator.ai/install.sh";
+
+/**
+ * Flags passed to Plannotator's official installer so it manages the binary and
+ * our OpenCode, Pi and Claude plugins without overwriting stowed configs or
+ * `~/.agents/skills/`. Remembered in `~/.plannotator/install-flags.json` for
+ * later self-updates alongside `skipInstall` in `~/.plannotator/config.json`.
+ */
+const PLANNOTATOR_INSTALL_FLAGS = [
+  "--non-interactive",
+  "--skip-skills",
+  "--skip-codex",
+  "--skip-gemini",
+  "--skip-kiro",
+  "--skip-vibe",
+  "--skip-qwen",
+  "--skip-zcode",
+] as const;
+
 const PitchforkDaemons = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({ id: Schema.String, pid: Schema.NullOr(Schema.Finite) }),
@@ -250,9 +271,65 @@ export const restartStaleServices = Effect.gen(function* () {
 );
 
 /**
+ * Install Plannotator into `~/.local/bin/plannotator` through its official
+ * install script when missing, so its built-in self-updater works. Existing
+ * installs are left alone to update themselves.
+ */
+export const ensurePlannotatorInstalled = Effect.scoped(
+  Effect.gen(function* () {
+    const executor = yield* CommandExecutor;
+    const fs = yield* FileSystem.FileSystem;
+    const http = yield* HttpClient.HttpClient;
+    const log = yield* OutputLog;
+
+    if (yield* fs.exists(PLANNOTATOR))
+      return skip("Plannotator already installed (self-updating)");
+
+    yield* log.section("Plannotator");
+    yield* log.info(
+      "Installing Plannotator via official script into ~/.local/bin/plannotator...",
+    );
+
+    const script = yield* http.get(PLANNOTATOR_INSTALL_URL).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap((response) => response.text),
+    );
+
+    const scriptPath = yield* fs.makeTempFileScoped({
+      prefix: "plannotator-install-",
+      suffix: ".sh",
+    });
+
+    yield* fs.writeFileString(scriptPath, script);
+
+    const exitCode = yield* executor.inherit(
+      "bash",
+      [scriptPath, ...PLANNOTATOR_INSTALL_FLAGS],
+      { cwd: HOME_DIR },
+    );
+
+    if (exitCode !== 0) {
+      yield* log.warn(`Plannotator installer exited ${exitCode}`);
+
+      return warn(`Plannotator installer exited ${exitCode}`);
+    }
+
+    yield* log.success("Installed Plannotator via official script");
+
+    return notable("Installed Plannotator via official script");
+  }),
+).pipe(
+  Effect.catch((error) =>
+    Effect.succeed(warn(`Plannotator install failed: ${error.message}`)),
+  ),
+  Effect.provide(FetchHttpClient.layer),
+  Effect.withSpan("agentRuntime.ensurePlannotatorInstalled"),
+);
+
+/**
  * Plannotator's agent plugins, unpinned, which only move to the version the
- * Plannotator CLI is on. mise holds the CLI back by its minimum release age,
- * so all three change in the same update.
+ * Plannotator CLI is on. Plannotator's own self-updater keeps them in step;
+ * `dot up plugins` acts as a catch-up if a plugin lags behind the CLI.
  */
 const PLANNOTATOR_PLUGINS = {
   opencode: "@plannotator/opencode",
@@ -394,8 +471,8 @@ const plannotatorCliVersion = Effect.gen(function* () {
 
 /**
  * Move Plannotator's OpenCode plugin and Pi extension to the latest release
- * once the Plannotator CLI mise installed is on it too, so a release newer
- * than mise's minimum release age waits for the next update.
+ * once the Plannotator CLI is on it too, catching up if Plannotator's own
+ * self-updater didn't update them yet.
  */
 export const updatePlannotatorPlugins = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
