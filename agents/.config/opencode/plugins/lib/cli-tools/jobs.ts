@@ -41,7 +41,7 @@ const decodeJob = Schema.decodeUnknownEffect(Schema.fromJsonString(Job));
 
 const jobId = Schema.String.annotate({ description: "A job id from start or list" });
 
-// Runs the command with the job's files, records its exit code and shows a Herdr notification.
+// Runs the command with the job's files, records its exit code and sends a desktop notification.
 const runner = `
 dir=$1 label=$2 ok=$3
 shift 3
@@ -51,10 +51,14 @@ input=/dev/null
 code=$?
 printf '%s\\n' "$code" >"$dir/exit"
 case " $ok " in
-  *" $code "*) result="finished, exit $code" sound=done ;;
-  *) result="failed, exit $code" sound=request ;;
+  *" $code "*) result="finished, exit $code" ;;
+  *) result="failed, exit $code" ;;
 esac
-herdr notification show "Code Mode job" --body "$label $result" --sound "$sound" >/dev/null 2>&1
+if command -v omarchy >/dev/null 2>&1; then
+  omarchy notification send "Code Mode job" "$label $result" >/dev/null 2>&1 || true
+elif command -v notify-send >/dev/null 2>&1; then
+  notify-send "Code Mode job" "$label $result" >/dev/null 2>&1 || true
+fi
 exit "$code"
 `;
 

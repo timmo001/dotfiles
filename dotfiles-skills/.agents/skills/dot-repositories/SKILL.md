@@ -1,7 +1,7 @@
 ---
 name: dot-repositories
 description: Find, track and open local repositories with `dot repo list`, `dot repo search`, `dot repo induct` and the dot Herdr launcher. Use whenever the user names a repository or describes one by purpose, asks what is tracked, wants one tracked or opened in an agent, or for cross-repository work.
-compatibility: Repository discovery requires dotfiles repository configuration; launching requires dot, Herdr, and the herdr skill.
+compatibility: Repository discovery requires dotfiles repository configuration; launching requires dot, herdr-app/hc, and the herdr-core skill.
 metadata:
   author: timmo001
 ---
@@ -38,9 +38,9 @@ tools return the same JSON, but don't take `--open`:
 - For a group or all tracked repositories, skip `exists: false`, search the
   checkouts read-only (for example one `rg` over all their paths) and report
   findings per repository. Don't open sessions per repository unless asked.
-- `herdr` is live state from the shared Herdr server: `open`, the matching
-  `workspaces` (IDs, focus, counts, aggregate agent status, linked worktrees)
-  and the `agents` running in them (name, kind, status, pane and cwd). Use it
+- `herdr` is live state from `herdr-app` and `hc`: `open`, the matching
+  `workspaces` (space IDs, focus, counts, aggregate agent status, linked worktrees)
+  and the `agents` running in them (name, kind, status, terminal address and cwd). Use it
   to tell whether a repository is already open or has a busy agent before
   opening or delegating. It is `null` when Herdr is unreachable; agent status is
   a snapshot, not proof that work has finished.
@@ -63,16 +63,15 @@ before creating sessions or panes. An explicit request to open a named repositor
 in an agent can cover that launch; a general preference for parallel work cannot.
 Discovery alone needs no new session. Keep focused work in the current session.
 
-1. Load `herdr` and pass its managed-pane check before control. Keep its socket
-   context; do not silently switch servers. For a new agent, let the opener find
-   an idle shell or create a pane. Inspect live state when reusing an existing
-   worker, and only reuse one that belongs to this assignment.
+1. Load `herdr-core` (and read `hc --skill` / `herdr-app --skill`) before direct
+   control. For a new agent, let the opener open a space or tab in `herdr-app`
+   (or a background `hc` terminal with `--no-focus`). Inspect live state when
+   reusing an existing worker, and only reuse one that belongs to this assignment.
 2. Read `dot herdr repo open --help`. Select the requested launcher with `--agent`
    (for example `opencode2`); otherwise match the current runtime. Use
    `dot herdr agents` (the `dot` Code Mode `herdr_agents` tool) when the
    launcher identity is unknown. The opener resolves
-   its executable, label and kind; do not repeat that discovery or substitute
-   the executable selected by `herdr agent start --kind`.
+   its executable, label and kind.
 3. Use the shared opener directly rather than driving the picker or Git panel.
    The one-command launch is:
 
@@ -140,9 +139,8 @@ an already-running request keeps the settings it started with.
   prompt is needed.
 - For another wrapper or a command containing extra arguments, verify its actual
   exec target first. Launch through the opener without a prompt flag, identify the
-  pane, and check `herdr pane process-info` against that target. Wait for the
-  detected agent to be ready, then prompt it (the `herdr` Code Mode namespace's
-  agent prompt, or `herdr agent prompt`). Do not pretend that
+  terminal, and check `hc get <terminal> --json` (`foreground.argv`) against that target. Wait for the
+  detected agent to be ready (`hc wait`), then prompt it with `hc send`. Do not pretend that
   kind detection alone verifies an alternate runtime, or fall back to a different
   agent when detection fails. Inspect blocked or failed launches before retrying:
   failure can leave a live agent or an already-delivered prompt.
@@ -154,5 +152,5 @@ an already-running request keeps the settings it started with.
   run in parallel only after their identity and assignment are established.
 
 The shared implementation is `dot/src/commands/HerdrRepoOpen.ts`; the picker and
-Omarchy Git panel are consumers. `herdr` owns live control and `session-coordination`
+Omarchy Git panel are consumers. `herdr-core` owns live control and `session-coordination`
 owns assignments, approval, result collection, and cleanup.

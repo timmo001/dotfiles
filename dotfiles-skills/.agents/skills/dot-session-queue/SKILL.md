@@ -22,12 +22,11 @@ original is archived once the copy has landed. Nobody picks it up by hand.
    machines in `targets`.
 2. To send this session, leave the ID out: it uses `$OPENCODE_SESSION_ID`,
    which OpenCode sets for its shell and Code Mode tools, then the session
-   Herdr reports for your own pane (`dot session current` prints the one it
+   `hc` reports for `$HC_TERMINAL_ID` (`dot session current` prints the one it
    would pick). Never ask the user for the ID and never guess it from the
    directory or the latest session. To send another session, pass the ID the
-   user gives or the one Herdr reports for that pane (`agent_session.value`
-   from the `herdr` Code Mode namespace's agent get, or
-   `herdr agent get <pane-id>`).
+   user gives or the one `hc` reports for that terminal (`records` with
+   `app == "opencode"` from `hc get <terminal> --json`).
 3. Moving your own session stops your turn as it starts, so say what is
    happening in the Inbox first, then send it last. Nothing after it runs.
    The copy on the other machine gets a handoff and carries on from there.

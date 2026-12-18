@@ -9,7 +9,6 @@ import { Effect, Option, Result, Schema } from "effect";
 import { argRecord, stringArg } from "../lib/guard-paths";
 import { ghJobs } from "./lib/cli-tools/gh";
 import { gitNamespace } from "./lib/cli-tools/git";
-import { herdrNamespace } from "./lib/cli-tools/herdr";
 import { hyprctlNamespace, systemBridgeAvailable } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
@@ -92,7 +91,6 @@ export default Plugin.define({
           tools: Result.isSuccess(dotTools) ? dotTools.success.tools : [],
         },
         ...manifestNamespaces.map((entry) => entry.namespace),
-        herdrNamespace,
         systemdNamespace,
         hyprctlNamespace,
         pitchforkNamespace,

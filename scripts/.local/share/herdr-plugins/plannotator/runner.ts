@@ -14,22 +14,19 @@ type CommandOptions = {
   stdin?: string;
 };
 
-type PaneResponse = {
-  result: {
-    pane: {
-      cwd: string;
-      terminal_title_stripped?: string;
-    };
-  };
-};
-
 type SessionsResponse = { data: Session[] };
 
 type MessagesResponse = { data: Message[] };
 
 type AnnotationDecision = { decision?: string };
 
-type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 
 function isRecord(value: JsonValue): value is { [key: string]: JsonValue } {
   return value instanceof Object && !Array.isArray(value);
@@ -40,22 +37,31 @@ function isString(value: JsonValue): value is string {
 }
 
 function isSession(value: JsonValue): value is JsonValue & Session {
-  return isRecord(value) && isString(value.id) &&
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
     (value.title === undefined || isString(value.title)) &&
     (value.location === undefined ||
       (isRecord(value.location) &&
-        (value.location.directory === undefined || isString(value.location.directory))));
+        (value.location.directory === undefined ||
+          isString(value.location.directory))))
+  );
 }
 
 function isMessage(value: JsonValue): value is JsonValue & Message {
-  return isRecord(value) && (value.type === undefined || isString(value.type)) &&
+  return (
+    isRecord(value) &&
+    (value.type === undefined || isString(value.type)) &&
     (value.content === undefined ||
-      (Array.isArray(value.content) && value.content.every((part) =>
-        isRecord(part) && (part.type === undefined || isString(part.type)) &&
-        (part.text === undefined || isString(part.text)))));
+      (Array.isArray(value.content) &&
+        value.content.every(
+          (part) =>
+            isRecord(part) &&
+            (part.type === undefined || isString(part.type)) &&
+            (part.text === undefined || isString(part.text)),
+        )))
+  );
 }
-
-const herdr = process.env.HERDR_BIN_PATH || "herdr";
 
 export function opencodeBinary(home = process.env.HOME): string {
   if (!home) throw new Error("HOME is required to locate the OpenCode wrapper");
@@ -97,27 +103,14 @@ async function run(
   return stdout.trim();
 }
 
-function parsePaneResponse(source: string): PaneResponse {
-  const value: JsonValue = JSON.parse(source);
-
-  if (!isRecord(value) || !isRecord(value.result) || !isRecord(value.result.pane) ||
-    !isString(value.result.pane.cwd) ||
-    (value.result.pane.terminal_title_stripped !== undefined &&
-      !isString(value.result.pane.terminal_title_stripped))) {
-    throw new Error("Invalid Herdr pane response");
-  }
-
-  return { result: { pane: {
-    cwd: value.result.pane.cwd,
-    terminal_title_stripped: value.result.pane.terminal_title_stripped,
-  } } };
-}
-
 function parseSessions(source: string): SessionsResponse {
   const value: JsonValue = JSON.parse(source);
 
-  if (!isRecord(value) || !Array.isArray(value.data) ||
-    !value.data.every(isSession)) {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.data) ||
+    !value.data.every(isSession)
+  ) {
     throw new Error("Invalid OpenCode sessions response");
   }
 
@@ -127,8 +120,11 @@ function parseSessions(source: string): SessionsResponse {
 function parseMessages(source: string): MessagesResponse {
   const value: JsonValue = JSON.parse(source);
 
-  if (!isRecord(value) || !Array.isArray(value.data) ||
-    !value.data.every(isMessage)) {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.data) ||
+    !value.data.every(isMessage)
+  ) {
     throw new Error("Invalid OpenCode messages response");
   }
 
@@ -138,7 +134,10 @@ function parseMessages(source: string): MessagesResponse {
 function parseDecision(source: string): AnnotationDecision {
   const value: JsonValue = JSON.parse(source);
 
-  if (!isRecord(value) || (value.decision !== undefined && !isString(value.decision))) {
+  if (
+    !isRecord(value) ||
+    (value.decision !== undefined && !isString(value.decision))
+  ) {
     throw new Error("Invalid Plannotator decision response");
   }
 
@@ -188,19 +187,20 @@ export function lastAssistantText(messages: Message[]): string {
     if (text) return text;
   }
 
-  throw new Error("No assistant response found in the active OpenCode session");
+  throw new Error(
+    "No assistant response found in the active OpenCode session",
+  );
 }
 
 async function sessions(): Promise<Session[]> {
-  return parseSessions(await run(opencode, ["api", "get", "/api/session"])).data;
+  return parseSessions(await run(opencode, ["api", "get", "/api/session"]))
+    .data;
 }
 
-async function deliver(paneId: string, message: string): Promise<void> {
-  if (!message) return;
-  await run(herdr, ["agent", "prompt", paneId, message]);
-}
-
-async function deliverToTerminal(terminal: string, message: string): Promise<void> {
+async function deliverToTerminal(
+  terminal: string,
+  message: string,
+): Promise<void> {
   if (!message) return;
   await run("hc", ["send", terminal, message]);
 }
@@ -227,9 +227,18 @@ async function lastResponse(cwd: string, session: Session): Promise<string> {
   );
 }
 
-// Herdr app mode: started by the dot-plannotator mod through `hc run --cwd`,
+// Started by the dot-plannotator mod in herdr-app through `hc run --cwd`,
 // so the working directory is the agent's and replies go back through hc.
-async function mainForTerminal(mode: string, terminal: string): Promise<void> {
+async function main(): Promise<void> {
+  const mode = process.argv[2];
+  const terminal = flag("terminal") ?? process.env.HC_TERMINAL_ID;
+
+  if ((mode !== "review" && mode !== "last") || !terminal) {
+    throw new Error(
+      "Usage: runner.ts review|last --terminal <t> [--session <id>]",
+    );
+  }
+
   const cwd = process.cwd();
 
   if (mode === "review") {
@@ -251,59 +260,11 @@ async function mainForTerminal(mode: string, terminal: string): Promise<void> {
   }
 }
 
-async function main(): Promise<void> {
-  const mode = process.argv[2];
-  const terminal = flag("terminal");
-
-  if (mode !== "review" && mode !== "last") {
-    throw new Error("Usage: runner.ts review|last [--terminal <t> [--session <id>]]");
-  }
-
-  if (terminal) return mainForTerminal(mode, terminal);
-
-  const paneId = process.env.HERDR_PANE_ID;
-
-  if (!paneId) throw new Error("Plannotator requires a focused Herdr pane");
-
-  const pane = parsePaneResponse(await run(herdr, ["pane", "get", paneId])).result
-    .pane;
-
-  const { cwd } = pane;
-
-  if (!cwd) {
-    throw new Error("The focused pane has no working directory");
-  }
-
-  if (mode === "review") {
-    const feedback = await run("plannotator", ["review"], { cwd });
-
-    if (feedback !== "Review session closed without feedback.") {
-      await deliver(paneId, feedback);
-    }
-
-    return;
-  }
-
-  const session = resolveSession(
-    await sessions(),
-    cwd,
-    pane.terminal_title_stripped,
-  );
-
-  const response = await lastResponse(cwd, session);
-
-  const decision = parseDecision(response);
-
-  if (decision.decision !== "dismissed") await deliver(paneId, response);
-}
-
 if (import.meta.main) {
   main().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`${message}\n`);
-
-    // A background hc terminal has nobody reading stderr.
-    if (flag("terminal")) Bun.spawnSync(["notify-send", "Plannotator", message]);
+    Bun.spawnSync(["notify-send", "Plannotator", message]);
     process.exit(1);
   });
 }

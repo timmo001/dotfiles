@@ -4,17 +4,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const execFileAsync = promisify(execFile);
 
-type CreatedTab = {
-	result?: {
-		tab?: {
-			tab_id?: string;
-		};
-		root_pane?: {
-			pane_id?: string;
-		};
-	};
-};
-
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 function isRecord(value: JsonValue): value is { [key: string]: JsonValue } {
@@ -25,27 +14,21 @@ function isString(value: JsonValue): value is string {
 	return Object.prototype.toString.call(value) === "[object String]";
 }
 
-function parseCreatedTab(source: string): CreatedTab {
-	const value: JsonValue = JSON.parse(source);
+function parseSpaceId(source: string): string | undefined {
+	const parsed: JsonValue = JSON.parse(source);
 
-	if (!isRecord(value) || !isRecord(value.result) ||
-		!isRecord(value.result.tab) || !isRecord(value.result.root_pane) ||
-		(value.result.tab.tab_id !== undefined && !isString(value.result.tab.tab_id)) ||
-		(value.result.root_pane.pane_id !== undefined && !isString(value.result.root_pane.pane_id))) {
-		throw new Error("Invalid Herdr tab response");
-	}
+	if (!isRecord(parsed) || !isRecord(parsed.labels)) return undefined;
 
-	return { result: {
-		tab: { tab_id: value.result.tab.tab_id },
-		root_pane: { pane_id: value.result.root_pane.pane_id },
-	} };
+	const value = parsed.labels["herdr.space"];
+
+	return isString(value) ? value : undefined;
 }
 
 const buildContinuationPrompt = (reason: "manual" | "threshold" | "overflow") =>
 	`Compaction has completed (${reason}). Reconstruct the active task from the summary and retained context, reconcile it with the current worktree, then immediately continue the next unfinished step. Briefly state the recovered context before continuing. Do not wait for another user prompt unless the task is genuinely ambiguous or blocked.`;
 
-const runHerdr = async (...args: string[]) =>
-	execFileAsync("herdr", args, {
+const runCmd = async (command: string, ...args: string[]) =>
+	execFileAsync(command, args, {
 		cwd: process.cwd(),
 		env: process.env,
 	});
@@ -72,10 +55,10 @@ export default function workflow(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("research-tab", {
-		description: "Open a background Pi research tab in the current Herdr workspace",
+		description: "Open a background Pi research tab in the current Herdr space",
 		handler: async (args, ctx) => {
 			const topic = args.trim();
-			const workspaceId = process.env.HERDR_WORKSPACE_ID;
+			const terminalId = process.env.HC_TERMINAL_ID;
 
 			if (!topic) {
 				ctx.ui.notify("Usage: /research-tab <topic>", "warning");
@@ -83,45 +66,48 @@ export default function workflow(pi: ExtensionAPI) {
 				return;
 			}
 
-			if (process.env.HERDR_ENV !== "1" || !workspaceId) {
-				ctx.ui.notify("Research tabs require Pi to run inside Herdr", "error");
+			if (!terminalId) {
+				ctx.ui.notify("Research tabs require Pi to run inside herdr-core (hc)", "error");
 
 				return;
 			}
 
-			let createdTabId: string | undefined;
-
 			try {
-				const created = await runHerdr(
-					"tab",
-					"create",
-					"--workspace",
-					workspaceId,
-					"--cwd",
-					process.cwd(),
-					"--label",
-					`Research: ${topic.slice(0, 48)}`,
-					"--no-focus",
-				);
+				const spaceId = parseSpaceId((await runCmd("hc", "get", terminalId, "--json")).stdout);
+				const prompt = `Research this topic using primary sources. Return concise findings with citations, material caveats, and the smallest useful next step. Do not modify files.\n\nTopic: ${topic}`;
+				const tabName = `Research: ${topic.slice(0, 48)}`;
 
-				const createdTab = parseCreatedTab(created.stdout);
-				createdTabId = createdTab.result?.tab?.tab_id;
-				const paneId = createdTab.result?.root_pane?.pane_id;
-
-				if (!paneId) throw new Error("Herdr did not return the new tab's root pane");
-
-				const name = `research_${Date.now().toString(36)}`;
-				await runHerdr("agent", "start", name, "--kind", "pi", "--pane", paneId);
-				await runHerdr(
-					"agent",
-					"prompt",
-					name,
-					`Research this topic using primary sources. Return concise findings with citations, material caveats, and the smallest useful next step. Do not modify files.\n\nTopic: ${topic}`,
-				);
-
-				ctx.ui.notify(`Research started in background tab: ${name}`, "info");
+				if (spaceId) {
+					await runCmd(
+						"herdr-app",
+						"do",
+						"tab.new",
+						JSON.stringify({
+							space: spaceId,
+							name: tabName,
+							folder: process.cwd(),
+							argv: ["pi"],
+							task: prompt,
+							focus: false,
+						}),
+					);
+					ctx.ui.notify(`Research started in background tab: ${tabName}`, "info");
+				} else {
+					const name = `research_${Date.now().toString(36)}`;
+					await runCmd(
+						"hc",
+						"run",
+						"--bg",
+						"--name",
+						name,
+						"--cwd",
+						process.cwd(),
+						"pi",
+						prompt,
+					);
+					ctx.ui.notify(`Research started in background terminal: ${name}`, "info");
+				}
 			} catch (error) {
-				if (createdTabId) await runHerdr("tab", "close", createdTabId).catch(() => undefined);
 				ctx.ui.notify(
 					error instanceof Error ? `Could not start research tab: ${error.message}` : "Could not start research tab",
 					"error",
