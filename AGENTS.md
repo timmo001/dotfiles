@@ -126,8 +126,8 @@ The exception is Tear tests in `dot/tests/tear/`: property tests (`*.test.ts`, r
 This repository pushes first, with a separate review after the push. The private overlay and `~/repos/skills` keep review before push; their own Rollout sections say how.
 
 - Research only as far as the change needs, make it and run its checks. Then commit the session's own changes through `dot git commit`, leaving other sessions' work alone, push, and run the matching `dot up` stage below. There's no guided review or approval before the push, unless the user asks to see the change first.
-- After the push, start a `reviewer` subagent on the pushed commits. It reads them for what they could break and runs a light regression check (`testing`). Fix what it finds and push again, without another review unless the fixes were large.
-- Say what landed and what the review found. A change paired with the overlay or skills pushes here straight away; their part waits for its own approval.
+- After the push, start a `reviewer` subagent on the pushed commits. It reads them for what they could break and may run checks, but edits nothing; the session then runs a light regression check of the affected suites (`testing`). Fix what it finds and push again, without another review unless the fixes were large.
+- Say what landed and what the review found. A change paired with the overlay or skills pushes here straight away, unless this half breaks without theirs; then it waits until their part is approved.
 - Don't ask whether to push. Make a sensible call, then say what you did and why.
 - New branches, pull requests and releases still wait for the user to ask.
 
