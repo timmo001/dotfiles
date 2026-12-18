@@ -51,6 +51,7 @@ import { logRunSummary } from "../lib/runSummary.js";
 import { syncRootFirstParty } from "../lib/firstPartyPackages.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
+import { syncRootLidSuspend } from "../lib/lidSuspend.js";
 import { syncRootPatches } from "../lib/omarchyPatches.js";
 import type { ConfigService } from "../services/Config.js";
 
@@ -976,6 +977,19 @@ export function init(
           synced === null
             ? OutputLog.use((log) =>
                 log.warn("Could not install the monthly btrfs balance timer"),
+              )
+            : Effect.void,
+        ),
+      ),
+    );
+    yield* step(
+      "Install Laptop Lid Suspend",
+      INIT_STEP_TIMEOUT_SECONDS.hooks,
+      syncRootLidSuspend().pipe(
+        Effect.flatMap((synced) =>
+          synced === null
+            ? OutputLog.use((log) =>
+                log.warn("Could not install the laptop lid-suspend setting"),
               )
             : Effect.void,
         ),
