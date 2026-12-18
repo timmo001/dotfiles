@@ -41,7 +41,7 @@ o.bind("F9", "Hex dictation", hl.dsp.global("anomaly.hex:dictation"))
 o.bind("SHIFT + F9", "Hex dictation without processing", hl.dsp.global("anomaly.hex:raw-dictation"))
 o.bind("SUPER + F9", "Hex paste last dictation", hl.dsp.global("anomaly.hex:paste-last"))
 
-local terminal = "uwsm app -- ghostty-host-config"
+local terminal = "uwsm app -p OOMPolicy=continue -- ghostty-host-config"
 local file_manager = "uwsm app -- thunar"
 local browser_personal =
   [[uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8]]
