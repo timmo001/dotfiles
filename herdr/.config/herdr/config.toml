@@ -138,12 +138,6 @@ type = "plugin_action"
 command = "dotfiles.yazi.open-tab"
 description = "open Yazi in a new tab"
 
-[[keys.command]]
-key = "prefix+t"
-type = "plugin_action"
-command = "timmo.mascot.toggle"
-description = "toggle mascot"
-
 # Herdr can't enable a saved machine from the sidebar, only from the CLI. This turns them all off
 # when any is on, and otherwise turns on the ones that answer SSH. Probes run in parallel so
 # offline machines stay off, then enables run one at a time: `herdr machine enable` rewrites the
