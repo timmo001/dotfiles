@@ -1,0 +1,19 @@
+{
+  "programs": {
+    "opencode": {
+      "run": ["opencode2"]
+    },
+    "grok": {
+      "name": "Grok Build",
+      "icon": "icons/grok.svg",
+      "tint": true,
+      "run": ["grok"]
+    },
+    "dot-up": {
+      "name": "dot up",
+      "icon": "dot-icons/dotfiles.svg",
+      "tint": false,
+      "run": ["dot", "up"]
+    }
+  }
+}
