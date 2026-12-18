@@ -81,6 +81,11 @@
       "description": "Only follow Biome CLI releases, not the other packages released from the same repository.",
       "matchDepNames": ["aqua:biomejs/biome"],
       "extractVersion": "^@biomejs/biome@(?<version>.+)$"
+    },
+    {
+      "description": "jactionlint 3.0.0 is the project renamed to arbitre, which mise can't verify under the jactionlint name. Hold on 2.x until the move to arbitre.",
+      "matchPackageNames": ["jactionlint", "jdx/jactionlint"],
+      "allowedVersions": "<3"
     }
   ]
 }
