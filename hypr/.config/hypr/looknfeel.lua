@@ -105,6 +105,10 @@ hl.window_rule({ name = "workspace-slack", match = { class = "^(chrome-app\\.sla
 hl.window_rule({ name = "workspace-android-emulator", match = { class = "^Emulator$" }, workspace = "5" })
 hl.window_rule({ name = "float-android-emulator", match = { class = "^Emulator$", float = false }, float = true, center = true })
 
+-- Tag herdr-app as a terminal so Omarchy's Super+C/Super+V universal copy/paste
+-- (Ctrl+Shift+C/V) and terminal transparency apply to it just like Ghostty.
+o.window("^herdr-app$", { tag = "+terminal" })
+
 -- Float these apps' windows through Omarchy's floating-window tag.
 o.window({ class = "^chrome-capture\\.notes\\.timmo\\.dev__-Default$" }, { tag = "+floating-window" })
 o.window({ class = "^org\\.kde\\.kdeconnect\\.app$" }, { tag = "+floating-window" })
