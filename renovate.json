@@ -35,20 +35,6 @@
       "depNameTemplate": "arch/quickshell",
       "datasourceTemplate": "custom.arch-quickshell",
       "versioningTemplate": "loose"
-    },
-    {
-      "customType": "regex",
-      "description": "Update Herdr plugin commits.",
-      "managerFilePatterns": [
-        "/^herdr\\/\\.config\\/herdr\\/plugins\\/config\\/herdr-lazy\\/plugins\\.list$/",
-        "/^herdr\\/\\.config\\/herdr\\/plugins\\/config\\/herdr-lazy\\/plugins\\.lock$/"
-      ],
-      "matchStrings": [
-        "(?<depName>[\\w.-]+/[\\w.-]+)@(?<currentDigest>[a-f0-9]{40})"
-      ],
-      "packageNameTemplate": "https://github.com/{{{depName}}}.git",
-      "currentValueTemplate": "main",
-      "datasourceTemplate": "git-refs"
     }
   ],
   "packageRules": [
@@ -62,20 +48,6 @@
       "description": "Update system package versions without a release delay.",
       "matchDepNames": ["omarchy/mise-bin", "arch/quickshell"],
       "minimumReleaseAge": null
-    },
-    {
-      "description": "Use the shorter update delay for Herdr plugins.",
-      "matchDatasources": ["git-refs"],
-      "matchPackageNames": [
-        "!@timmo001/**",
-        "!timmo001/**",
-        "!https://github.com/timmo001/**"
-      ],
-      "matchFileNames": [
-        "herdr/.config/herdr/plugins/config/herdr-lazy/plugins.list",
-        "herdr/.config/herdr/plugins/config/herdr-lazy/plugins.lock"
-      ],
-      "minimumReleaseAge": "1 hour"
     },
     {
       "description": "Hold global Python on 3.14 until pyyaml publishes Python 3.15 wheels for yamllint.",

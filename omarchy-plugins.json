@@ -1,6 +1,5 @@
 {
   "remove": ["omarchy.weather"],
-  "disable": ["timmo.agent-checks"],
   "plugins": [
     { "id": "timmo.workspace-context" },
     {
@@ -181,17 +180,6 @@
     {
       "id": "omarchy.tailscale",
       "placement": { "section": "right", "after": "omarchy.agents" }
-    },
-    {
-      "id": "timmo.agent-checks",
-      "managed": true,
-      "repository": "timmo001/agent-checks",
-      "placement": { "section": "center", "before": "timmo.git" },
-      "settings": { "primaryOnly": true },
-      "hosts": {
-        "desktop": { "primaryOutput": "HDMI-A-2" },
-        "laptop": { "primaryOutput": "eDP-1" }
-      }
     },
     {
       "id": "timmo.plannotator-inbox",

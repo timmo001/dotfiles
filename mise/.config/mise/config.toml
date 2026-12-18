@@ -74,10 +74,6 @@ version = "latest"
 prerelease = true
 minimum_release_age = "0s"
 
-[tools."aqua:herdrdev/herdr"]
-version = "latest"
-minimum_release_age = "0s"
-
 [tools."aqua:earendil-works/pi"]
 version = "latest"
 minimum_release_age = "0s"

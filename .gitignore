@@ -12,20 +12,6 @@ __pycache__/
 /mise/.config/mise/mise.lock
 /plannotator/.plannotator/*
 !/plannotator/.plannotator/config.json
-/herdr/.config/herdr/*
-!/herdr/.config/herdr/config.toml
-!/herdr/.config/herdr/plugins/
-/herdr/.config/herdr/plugins/*
-!/herdr/.config/herdr/plugins/config/
-/herdr/.config/herdr/plugins/config/*
-!/herdr/.config/herdr/plugins/config/herdr-lazy/
-/herdr/.config/herdr/plugins/config/herdr-lazy/*
-!/herdr/.config/herdr/plugins/config/herdr-lazy/plugins.list
-!/herdr/.config/herdr/plugins/config/herdr-lazy/plugins.lock
-!/herdr/.config/herdr/plugins/config/persiyanov.reviewr/
-!/herdr/.config/herdr/plugins/config/persiyanov.reviewr/config.toml
-!/herdr/.config/herdr/plugins/config/sessionizer/
-!/herdr/.config/herdr/plugins/config/sessionizer/config.toml
 # Herdr app writes editor types into every mod folder.
 /herdr-app/.config/herdr-app/mods/*/jsconfig.json
 /herdr-app/.config/herdr-app/mods/*/*.d.ts

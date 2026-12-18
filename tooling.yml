@@ -8,9 +8,14 @@ assignee: timmo001
 dispatch:
   - lint.yml
 tools:
-  - repo: herdrdev/herdr
-    reviewed: v0.9.5
-    review: Check herdr/.config/herdr, the Herdr plugins under scripts/.local/share/herdr-plugins (their min_herdr_version), the dot commands, services and doctor checks that drive Herdr through @timmo001/effect-herdr, and the herdr Code Mode tools in agents/.config/opencode/plugins/lib/cli-tools/herdr.ts.
+  - repo: herdrdev/herdr-core
+    reviewed: v0.1.23
+    tags: ^v
+    review: Check dot/src/lib/hc.ts, the dot commands and doctor checks driving hc, scripts/.local/share/herdr-plugins/plannotator/runner.ts, and the herdr-app mods calling hc.
+  - repo: herdrdev/herdr-app
+    reviewed: v0.1.21
+    tags: ^v
+    review: Check herdr-app/.config/herdr-app (settings, keys, layouts, themes and mods), hypr bindings and WorkspaceSetup, and dot commands invoking herdr-app.
   - repo: omacom/omarchy
     reviewed: v4.6.1
     prereleases: true
