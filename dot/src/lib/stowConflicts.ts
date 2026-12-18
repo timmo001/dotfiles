@@ -75,6 +75,8 @@ const RETIRED_PUBLIC_STOW_PATHS = [
     (file) => `omarchy/.config/omarchy/plugins/timmo.services/${file}`,
   ),
   "pitchfork/.config/pitchfork",
+  "cursor/.local/share/applications/cursor-editor.desktop",
+  "cursor/.local/share/applications/cursor-agents.desktop",
   ...["desktop", "laptop"].flatMap((host) =>
     [
       "autostart.conf",

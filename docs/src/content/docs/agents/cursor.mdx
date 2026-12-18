@@ -1,10 +1,9 @@
 ---
 title: Cursor
-description: Find the desktop launchers for Editor and Agents and see how dot syncs global rules and MCP settings.
+description: See how dot syncs global AGENTS rules and MCP settings for Cursor.
 search:
   keywords:
     - IDE
-    - desktop entries
     - AGENTS.md
     - global-agents.mdc
     - mcp.json
@@ -12,13 +11,12 @@ search:
     - dot mcp sync
 ---
 
-[Cursor](https://cursor.com) is the IDE-embedded agent. These dotfiles only wire a thin slice of it: desktop launchers, mirrored global AGENTS rules, and MCP config from the private overlay. It does not load the OpenCode agent, command, skill, or plugin trees.
+[Cursor](https://cursor.com) is the IDE-embedded agent. These dotfiles only wire a thin slice of it: mirrored global AGENTS rules and MCP config from the private overlay. It does not load the OpenCode agent, command, skill, or plugin trees.
 
 ## What is tracked
 
 | Piece | Why |
 | --- | --- |
-| `cursor/` stow package | Two desktop entries only: Editor (`--classic`) and Agents (glass deeplink) |
 | `dot agent sync` | Writes `~/.cursor/rules/global-agents.mdc` (`alwaysApply`) from `~/.config/opencode/AGENTS.md` |
 | `dot mcp sync` | Regenerates Cursor MCP config under the private `agents/.cursor/mcp.json` path |
 
