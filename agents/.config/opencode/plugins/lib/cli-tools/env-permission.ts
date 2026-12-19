@@ -3,7 +3,13 @@
  * keeps them as one resource, so the wrapped command's own rules never apply to them.
  */
 
-import { type PermissionEffect, type PermissionRule, evaluateRules, strictest } from "./permission-policy";
+import {
+  type PermissionEffect,
+  type PermissionRule,
+  evaluateRules,
+  strictest,
+  wildcardMatch,
+} from "./permission-policy";
 import { shellSteer } from "./shell-steer";
 
 interface Word {
@@ -17,16 +23,28 @@ interface Word {
   readonly dynamicName: boolean;
 }
 
+/** A directory `env -C` moves to before it runs the command. */
+interface Directory {
+  readonly path: string;
+  /** Whether the shell would expand it into something else. */
+  readonly dynamic: boolean;
+}
+
 /** What a shell resource that may wrap a command comes to. */
 type Unwrapped =
   | { readonly kind: "none" }
-  | { readonly kind: "command"; readonly command: string }
+  | { readonly kind: "command"; readonly command: string; readonly directories: readonly Directory[] }
   | { readonly kind: "allow" }
   | { readonly kind: "deny"; readonly message: string }
   | { readonly kind: "unreadable" };
 
 type Parsed =
-  | { readonly kind: "command"; readonly words: readonly Word[]; readonly split: boolean }
+  | {
+      readonly kind: "command";
+      readonly words: readonly Word[];
+      readonly split: boolean;
+      readonly directories: readonly Directory[];
+    }
   | Exclude<Unwrapped, { readonly kind: "none" } | { readonly kind: "command" }>;
 
 type LongOption = "flag" | "arg" | "split" | "null" | "info";
@@ -148,9 +166,9 @@ const tokenize = (text: string): Word[] | undefined => {
   return words;
 };
 
-/** The arguments of a `-S` string, or undefined when it needs env's own quoting, escapes or `${VAR}` expansion. */
+/** The arguments of a `-S` string, or undefined when it needs env's own quoting, escapes or `${VAR}` expansion, or has anything a shell may expand. */
 const splitString = (text: string): Word[] | undefined =>
-  /[\\$#"'`]/.test(text)
+  /[\\$#"'`{}*?[\]~]/.test(text)
     ? undefined
     : text
         .split(/\s+/)
@@ -181,6 +199,7 @@ const parseEnv = (input: readonly Word[]): Parsed => {
   let i = 0;
   let split = false;
   let nul = false;
+  const directories: Directory[] = [];
 
   // Takes `-S`'s string in as if it had been typed in its place, then carries on reading options.
   const expand = (text: string, next: number) => {
@@ -231,15 +250,18 @@ const parseEnv = (input: readonly Word[]): Parsed => {
         continue;
       }
 
-      const argument = inline ?? words[i + 1]?.value;
+      const source = inline === undefined ? words[i + 1] : word;
 
-      if (argument === undefined) return UNREADABLE;
+      if (source === undefined || source.dynamic) return UNREADABLE;
 
+      const argument = inline ?? source.value;
       const next = inline === undefined ? i + 2 : i + 1;
 
       if (option.kind === "split") {
         if (!expand(argument, next)) return UNREADABLE;
       } else {
+        if (option.name === "chdir") directories.push({ path: argument, dynamic: false });
+
         i = next;
       }
 
@@ -262,9 +284,11 @@ const parseEnv = (input: readonly Word[]): Parsed => {
       if (!"uCSaP".includes(flag)) return UNREADABLE;
 
       const rest = value.slice(j + 1);
-      const argument = rest === "" ? words[i + 1]?.value : rest;
+      const source = rest === "" ? words[i + 1] : word;
 
-      if (argument === undefined) return UNREADABLE;
+      if (source === undefined || source.dynamic) return UNREADABLE;
+
+      const argument = rest === "" ? source.value : rest;
 
       next = rest === "" ? i + 2 : i + 1;
 
@@ -273,6 +297,8 @@ const parseEnv = (input: readonly Word[]): Parsed => {
 
         expanded = true;
       }
+
+      if (flag === "C") directories.push({ path: argument, dynamic: false });
 
       break;
     }
@@ -302,7 +328,7 @@ const parseEnv = (input: readonly Word[]): Parsed => {
 
   if (command.dynamic) return UNREADABLE;
 
-  return { kind: "command", words: words.slice(i), split };
+  return { kind: "command", words: words.slice(i), split, directories };
 };
 
 /** The command a shell resource runs when it is wrapped in `env` or leading `VAR=value` assignments. */
@@ -310,6 +336,7 @@ const unwrap = (resource: string): Unwrapped => {
   let current = resource;
   let changed = false;
   let envs = 0;
+  const directories: Directory[] = [];
 
   for (;;) {
     const words = tokenize(current);
@@ -337,12 +364,13 @@ const unwrap = (resource: string): Unwrapped => {
 
       if (first === undefined) return UNREADABLE;
 
+      directories.push(...parsed.directories);
       current = parsed.split ? parsed.words.map((word) => word.raw).join(" ") : current.slice(first.start).trim();
       changed = true;
       continue;
     }
 
-    if (i === 0) return changed ? { kind: "command", command: current } : { kind: "none" };
+    if (i === 0) return changed ? { kind: "command", command: current, directories } : { kind: "none" };
 
     if (head.dynamic) return UNREADABLE;
 
@@ -360,10 +388,38 @@ export interface WrapperVerdict {
   readonly message?: string;
 }
 
+/** Whether `path` is absolute and already in its plainest form, so a rule on it can't be dodged by how it is spelled. */
+const isPlainAbsolute = (path: string): boolean =>
+  path.startsWith("/") &&
+  path !== "/" &&
+  !path.endsWith("/") &&
+  !path.includes("//") &&
+  !path.split("/").some((segment) => segment === "." || segment === "..");
+
+/** The effect of moving to a directory, judged as core judges a `cd` there: an `external_directory` request. */
+const directoryEffect = (directory: Directory, rules: readonly PermissionRule[]): PermissionEffect => {
+  if (directory.dynamic || !isPlainAbsolute(directory.path)) return "ask";
+
+  const effect = evaluateRules(rules, "external_directory", `${directory.path}/*`);
+
+  if (effect === "deny") return effect;
+
+  // The command's relative paths resolve inside it, so a directory holding a denied path (`~/.config/gh/hosts.yml`) asks.
+  const holdsDenied = rules.some(
+    (rule) =>
+      rule.effect === "deny" &&
+      wildcardMatch("external_directory", rule.action) &&
+      rule.resource.split(/[*?]/, 1).join("").startsWith(`${directory.path}/`),
+  );
+
+  return holdsDenied ? strictest([effect, "ask"]) : effect;
+};
+
 /**
  * The effect of a shell request whose resources include `env ...` or `VAR=value ...` commands, judged as if
- * each ran its wrapped command directly under `rules`. Undefined when the request has no such resource, or when
- * it can't be judged without loosening it: the caller keeps the effect it already had.
+ * each ran its wrapped command directly under `rules`, from the directory `env -C` moves to. Undefined when the
+ * request has no such resource, or when it is left to the effect it already had. Anything that can't be read
+ * is never allowed: it asks, or stays what it was when that was stricter.
  *
  * @param resources The parsed commands of the request.
  * @param incoming The effect the rules and saved approvals gave the request as written.
@@ -376,6 +432,18 @@ export const wrapperVerdict = (
 ): WrapperVerdict | undefined => {
   if (incoming === "deny") return undefined;
 
+  try {
+    return judgeWrappers(resources, incoming, rules);
+  } catch {
+    return { effect: "ask" };
+  }
+};
+
+const judgeWrappers = (
+  resources: readonly string[],
+  incoming: PermissionEffect,
+  rules: readonly PermissionRule[] | undefined,
+): WrapperVerdict | undefined => {
   const unwrapped = resources.map((resource): Unwrapped => (mayWrapCommand(resource) ? unwrap(resource) : { kind: "none" }));
 
   if (unwrapped.every((item) => item.kind === "none")) return undefined;
@@ -384,34 +452,45 @@ export const wrapperVerdict = (
 
   if (denied !== undefined) return { effect: "deny", message: denied.message };
 
-  if (unwrapped.some((item) => item.kind === "unreadable")) return undefined;
+  // What can't be judged is left to the effect it had, unless that was allow: then it asks.
+  const unjudged: WrapperVerdict | undefined = incoming === "allow" ? { effect: "ask" } : undefined;
 
-  const wrapped: string[] = [];
+  if (unwrapped.some((item) => item.kind === "unreadable")) return unjudged;
+
+  const wrapped: Extract<Unwrapped, { kind: "command" }>[] = [];
   const plain: string[] = [];
 
   for (const [index, item] of unwrapped.entries()) {
-    if (item.kind === "command") wrapped.push(item.command);
+    if (item.kind === "command") wrapped.push(item);
 
     if (item.kind === "none") plain.push(resources[index] ?? "");
   }
 
-  const commands = [...wrapped, ...plain];
+  const commands = [...wrapped.map((item) => item.command), ...plain];
 
-  if (rules === undefined && (wrapped.length > 0 || (plain.length > 0 && incoming !== "allow"))) return undefined;
+  if (rules === undefined && (wrapped.length > 0 || (plain.length > 0 && incoming !== "allow"))) return unjudged;
 
   const judge = (command: string) => evaluateRules(rules ?? [], "shell", command);
-  const wrappedEffects = wrapped.map((command) => judge(command));
+
+  const wrappedEffects = wrapped.flatMap((item) => [
+    judge(item.command),
+    ...item.directories.map((directory) => directoryEffect(directory, rules ?? [])),
+  ]);
 
   // Resources that aren't wrapped keep what they were given, as saved approvals may have settled them.
   const plainEffect = incoming === "allow" ? "allow" : strictest(plain.map((command) => judge(command)));
   const effect = strictest([...wrappedEffects, plainEffect]);
 
   if (effect === "deny") {
-    const command = wrapped.find((item) => judge(item) === "deny");
+    const command = wrapped.find((item) => judge(item.command) === "deny")?.command;
+
+    if (command !== undefined) return { effect, message: `\`env\` runs \`${command}\`, which the permission rules deny.` };
+
+    const directory = wrapped.flatMap((item) => item.directories).find((item) => directoryEffect(item, rules ?? []) === "deny");
 
     return {
       effect,
-      message: command === undefined ? undefined : `\`env\` runs \`${command}\`, which the permission rules deny.`,
+      message: directory === undefined ? undefined : `\`env\` moves to \`${directory.path}\`, which the permission rules deny.`,
     };
   }
 
