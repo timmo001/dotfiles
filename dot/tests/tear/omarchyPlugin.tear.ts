@@ -76,6 +76,8 @@ chmodSync(join(bin, "omarchy-plugin-validate"), 0o755);
 
 process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
 
+process.on("exit", () => rmSync(bin, { recursive: true, force: true }));
+
 const layer = Layer.merge(
   CommandExecutor.layer.pipe(Layer.provide(NodeServices.layer)),
   NodeServices.layer,
@@ -158,6 +160,9 @@ const pluginHost = host<Plugin, Act, Reply, Record<string, never>>({
     );
   },
   observe: () => ({}),
+  close: (plugin) => {
+    rmSync(dirname(plugin.source), { recursive: true, force: true });
+  },
 });
 
 export default test<Act, Record<string, never>, { plugin: typeof pluginHost }>({

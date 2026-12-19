@@ -6,7 +6,7 @@ import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { expect } from "bun:test";
 import { Schema } from "effect";
-import { mkdtempSync, readFileSync } from "fs";
+import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { plainStyler } from "../../src/lib/ansi.js";
@@ -124,10 +124,15 @@ propTest(
   "repo picker lists every repository once, after its predecessor",
   property(repoList, (repos) => {
     const directory = mkdtempSync(join(tmpdir(), "tear-picker-"));
+    let picker: string;
 
-    const names = decodePicker(
-      readFileSync(writeRepoPicker(directory, repos), "utf8"),
-    ).map((repo) => repo.name);
+    try {
+      picker = readFileSync(writeRepoPicker(directory, repos), "utf8");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+
+    const names = decodePicker(picker).map((repo) => repo.name);
 
     expect([...names].sort()).toEqual(repos.map((repo) => repo.name).sort());
 

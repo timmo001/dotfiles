@@ -9,9 +9,9 @@
  */
 import { choice, expect, host, test, type Choice } from "@anomaly/tear/mbt";
 import type { Subprocess } from "bun";
-import { mkdtempSync } from "fs";
+import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 
 type Proc = 1 | 2 | 3;
 
@@ -111,6 +111,7 @@ const lockHost = host<Lock, Act, Reply, Snap>({
   close: async (lock) => {
     for (const child of lock.holders.values()) child.kill("SIGKILL");
     await Promise.all([...lock.holders.values()].map((child) => child.exited));
+    rmSync(dirname(lock.path), { recursive: true, force: true });
   },
 });
 
