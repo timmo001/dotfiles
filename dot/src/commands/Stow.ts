@@ -11,6 +11,7 @@ import {
 import { syncSkills } from "../lib/externalSkills.js";
 import { applySyncthingConfig } from "../lib/syncthing.js";
 import { syncSystemBridgeProvider } from "../lib/systemBridgeProvider.js";
+import { enableServerUnits } from "../lib/serverUnits.js";
 import { applySecretFiles } from "../lib/secretFiles.js";
 import {
   backupUnmanagedTargets,
@@ -120,6 +121,7 @@ export const stow = (opts?: {
       yield* stowRepo(config.publicDotfiles, "public", counts);
       actions.push(done(`Stowed ${plural(counts.public, "public package")}`));
       actions.push(yield* syncSystemBridgeProvider);
+      actions.push(...(yield* enableServerUnits));
     }
 
     if (runPrivate) {
