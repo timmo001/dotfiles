@@ -279,19 +279,21 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
     return fail(`Invalid OpenCode session ID ${options.sessionId}`, 2);
 
   const command = launcher?.executable ?? options.command;
+  const runnableCommand = command?.trim() ? command : undefined;
   const agentKind = launcher?.kind ?? options.agentKind;
   const tabLabel = options.tabLabel ?? launcher?.label ?? "Shell";
 
   if (
     (prompt !== undefined || options.agentName !== undefined) &&
-    (!command || !agentKind)
+    (!runnableCommand || !agentKind)
   )
     return fail(
       "A prompt or agent name requires --agent or a command with --agent-kind",
       2,
     );
 
-  if (agentKind && !command) return fail("--agent-kind requires a command", 2);
+  if (agentKind && !runnableCommand)
+    return fail("--agent-kind requires a command", 2);
 
   if (
     options.agentName !== undefined &&
@@ -321,8 +323,8 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   const sessionId = selected?.sessionId ?? options.sessionId;
 
   const argv =
-    command !== undefined
-      ? commandToArgv(command, launcher?.executable, sessionId)
+    runnableCommand !== undefined
+      ? commandToArgv(runnableCommand, launcher?.executable, sessionId)
       : undefined;
 
   const clientReady = runtime.foregroundClientReady ?? herdrAppReady;
@@ -374,10 +376,10 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
   }
 
   // Headless background launch when noFocus is set and herdr-app isn't open.
-  if (options.noFocus && !appReachable && argv) {
+  if (options.noFocus && !appReachable && command !== undefined) {
     const started = yield* hcRunBackground({
       cwd: directory,
-      argv,
+      argv: argv ?? [],
       name: options.agentName,
       noParent: true,
       noNotify: true,
