@@ -23,6 +23,6 @@
     "@types/bun": "1.4.5",
     "effect": "4.1.0",
     "solid-js": "2.0.5",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }

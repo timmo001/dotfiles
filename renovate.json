@@ -39,11 +39,6 @@
   ],
   "packageRules": [
     {
-      "description": "@effect/tsgo 0.78.0 supports TypeScript 7.0.2 and 7.1 prereleases only, so its prepare script fails on 7.1.2. Hold TypeScript below 7.1 until an @effect/tsgo release supports it.",
-      "matchDepNames": ["typescript"],
-      "allowedVersions": "<7.1"
-    },
-    {
       "description": "Leave the OpenCode plugins' Effect packages to OpenCode bumps.",
       "matchFileNames": ["agents/.config/opencode/plugins/package.json"],
       "matchPackageNames": ["effect", "@effect/**"],
