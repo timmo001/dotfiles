@@ -70,13 +70,13 @@ interface Plugin {
 // A stand-in validator that accepts every plugin.
 const bin = mkdtempSync(join(tmpdir(), "tear-plugin-bin-"));
 
+process.on("exit", () => rmSync(bin, { recursive: true, force: true }));
+
 writeFileSync(join(bin, "omarchy-plugin-validate"), "#!/bin/sh\nexit 0\n");
 
 chmodSync(join(bin, "omarchy-plugin-validate"), 0o755);
 
 process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
-
-process.on("exit", () => rmSync(bin, { recursive: true, force: true }));
 
 const layer = Layer.merge(
   CommandExecutor.layer.pipe(Layer.provide(NodeServices.layer)),
