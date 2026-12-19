@@ -24,4 +24,6 @@ Only when a consuming repository needs the newly packaged binary to finish verif
 3. Upgrade through pacman, then finish the consumer side.
 4. Don't report the change as active until pacman owns the running binary: `pacman -Qo "$(command -v <binary>)"` and `pacman -Q <package>`.
 
+**Exception for Upkeep on Station.** Upkeep's server and worker on Station may run a branch build put live with `mise run live:swap` (systemd drop-ins under `~/.config/systemd/user/upkeep-*.service.d/swap.conf`, binary in `~/.local/lib/upkeep/`), which is the supported way for a builder to prove a change before pushing. The package is still the only way to install or upgrade `upkeep-git`: a swap never touches pacman's files, and `first-party` removes the drop-ins once the installed package contains the swapped commit. Don't treat a `-swap` version, or a unit running from `~/.local/lib/upkeep/`, as drift to fix. If a swap and a package disagree, `live:status` says which is live and `live:rollback --package` returns to the package. Other machines keep the packaged path only.
+
 If a repository becomes public with maintained public or AUR publish workflows, prefer those over the private package repo unless the user wants both.
