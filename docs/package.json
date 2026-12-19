@@ -38,7 +38,7 @@
     "@effect/platform-node": "4.2.1",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.1",
-    "wrangler": "4.175.0"
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "effect": "$effect"
