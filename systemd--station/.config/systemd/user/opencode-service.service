@@ -7,7 +7,7 @@ OnFailure=dot-service-failed@%n.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=%h/.local/share/mise/shims/opencode service start
+ExecStart=%h/.local/bin/opencode2 service start
 
 [Install]
 WantedBy=default.target
