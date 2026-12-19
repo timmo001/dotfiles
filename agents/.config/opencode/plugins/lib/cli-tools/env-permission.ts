@@ -21,6 +21,8 @@ interface Word {
   readonly dynamic: boolean;
   /** Whether that is so of the part before its first unquoted `=`. */
   readonly dynamicName: boolean;
+  /** Whether it holds a `$(...)` or backtick command substitution, which runs a command of its own. */
+  readonly substitution: boolean;
 }
 
 /** A directory `env -C` moves to before it runs the command. */
@@ -33,7 +35,13 @@ interface Directory {
 /** What a shell resource that may wrap a command comes to. */
 type Unwrapped =
   | { readonly kind: "none" }
-  | { readonly kind: "command"; readonly command: string; readonly directories: readonly Directory[] }
+  | {
+      readonly kind: "command";
+      readonly command: string;
+      readonly directories: readonly Directory[];
+      /** Whether an `env` stood in front, which the rules' own `env *` ask already covers. */
+      readonly viaEnv: boolean;
+    }
   | { readonly kind: "allow" }
   | { readonly kind: "deny"; readonly message: string }
   | { readonly kind: "unreadable" };
@@ -75,10 +83,22 @@ const NO_COMMAND =
 const NULL_DUMP = "`env -0` only exists to dump the environment, which can hold secrets.";
 
 const ENV_WORDS = new Set(["env", "/usr/bin/env", "/bin/env"]);
+const PRECOMMANDS = new Set(["command", "builtin", "exec", "nohup", "time", "noglob", "nocorrect", "!"]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const MAY_WRAP = /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=|(?:\/usr\/bin\/|\/bin\/)?env(?:\s|$))/;
+
+const LEADS_WRAPPER =
+  /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=|!\s|[\\'"]*(?:\/usr\/bin\/|\/bin\/)?(?:env|command|builtin|exec|nohup|time|noglob|nocorrect)[\\'"]*(?:\s|$))/;
+
 const SPECIAL = new Set(["$", "`", "*", "?", "[", "{", "<", ">", "|", "&", ";", "(", ")"]);
 const MAX_ENVS = 2;
+const MAX_STEPS = 6;
+
+/** How many words at the start are `VAR=value` assignments. */
+const leadingAssignments = (words: readonly Word[]): number => {
+  const first = words.findIndex((word) => !ASSIGNMENT.test(word.value) || word.dynamicName);
+
+  return first < 0 ? words.length : first;
+};
 
 /** Splits one simple command into words the way the shell would, or undefined when it can't tell. */
 const tokenize = (text: string): Word[] | undefined => {
@@ -95,12 +115,15 @@ const tokenize = (text: string): Word[] | undefined => {
     let value = "";
     let dynamic = false;
     let dynamicName = false;
+    let substitution = false;
     let equals = false;
 
-    const expands = () => {
+    const expands = (at: number) => {
       dynamic = true;
 
       if (!equals) dynamicName = true;
+
+      if (text.charAt(at) === "`" || (text.charAt(at) === "$" && text.charAt(at + 1) === "(")) substitution = true;
     };
 
     while (i < text.length && !/\s/.test(text.charAt(i))) {
@@ -137,7 +160,7 @@ const tokenize = (text: string): Word[] | undefined => {
               continue;
             }
           } else if (inner === "$" || inner === "`") {
-            expands();
+            expands(i);
           }
 
           value += inner;
@@ -151,7 +174,7 @@ const tokenize = (text: string): Word[] | undefined => {
         value += next;
         i += 2;
       } else {
-        if (SPECIAL.has(char) || ((char === "~" || char === "#") && i === start)) expands();
+        if (SPECIAL.has(char) || ((char === "~" || char === "#") && i === start)) expands(i);
 
         if (char === "=") equals = true;
 
@@ -160,20 +183,27 @@ const tokenize = (text: string): Word[] | undefined => {
       }
     }
 
-    words.push({ raw: text.slice(start, i), value, start, dynamic, dynamicName });
+    words.push({ raw: text.slice(start, i), value, start, dynamic, dynamicName, substitution });
   }
 
   return words;
 };
 
-/** The arguments of a `-S` string, or undefined when it needs env's own quoting, escapes or `${VAR}` expansion, or has anything a shell may expand. */
+/** The arguments of a `-S` string, or undefined when it needs env's own quoting or escapes, or has anything a shell may expand. */
 const splitString = (text: string): Word[] | undefined =>
   /[\\$#"'`{}*?[\]~]/.test(text)
     ? undefined
     : text
         .split(/\s+/)
         .filter((piece) => piece !== "")
-        .map((piece) => ({ raw: piece, value: piece, start: -1, dynamic: false, dynamicName: false }));
+        .map((piece) => ({
+          raw: piece,
+          value: piece,
+          start: -1,
+          dynamic: false,
+          dynamicName: false,
+          substitution: false,
+        }));
 
 /** The long option an abbreviation stands for, when every option it could be agrees on its kind. */
 const longOption = (name: string): { readonly name: string; readonly kind: LongOption } | undefined => {
@@ -315,7 +345,7 @@ const parseEnv = (input: readonly Word[]): Parsed => {
 
     if (word === undefined || !word.value.includes("=")) break;
 
-    if (word.dynamicName) return UNREADABLE;
+    if (word.dynamicName || word.substitution) return UNREADABLE;
 
     i += 1;
   }
@@ -331,32 +361,77 @@ const parseEnv = (input: readonly Word[]): Parsed => {
   return { kind: "command", words: words.slice(i), split, directories };
 };
 
-/** The command a shell resource runs when it is wrapped in `env` or leading `VAR=value` assignments. */
+/** The word a precommand runs, "lookup" for a form that only looks a command up, undefined if unreadable. */
+const skipPrecommand = (words: readonly Word[], at: number): Word | "lookup" | undefined => {
+  const name = words[at]?.value;
+  let i = at + 1;
+
+  for (;;) {
+    const word = words[i];
+
+    if (word === undefined) return undefined;
+
+    if (word.value === "--") {
+      i += 1;
+      break;
+    }
+
+    if (!word.value.startsWith("-") || word.value === "-") break;
+
+    if (word.dynamic) return undefined;
+
+    if (name === "command") {
+      if (word.value !== "-p") return /^-[vV]$/.test(word.value) ? "lookup" : undefined;
+    } else if (name === "exec") {
+      const flags = /^-([cl]*)(a?)$/.exec(word.value);
+
+      if (flags === null) return undefined;
+
+      if (flags[2] !== "") i += 1;
+    } else if (name === "nohup") {
+      return word.value === "--help" || word.value === "--version" ? "lookup" : undefined;
+    } else if (name !== "time" || word.value !== "-p") {
+      return undefined;
+    }
+
+    i += 1;
+  }
+
+  return words[i];
+};
+
+/** The command a shell resource runs when it is wrapped in `env`, `command`, `exec` or leading `VAR=value`s. */
 const unwrap = (resource: string): Unwrapped => {
   let current = resource;
   let changed = false;
+  let viaEnv = false;
   let envs = 0;
+  let steps = 0;
   const directories: Directory[] = [];
 
   for (;;) {
+    steps += 1;
+
+    if (steps > MAX_STEPS) return UNREADABLE;
+
     const words = tokenize(current);
 
     if (words === undefined) return UNREADABLE;
 
-    let i = 0;
-
-    while (i < words.length && ASSIGNMENT.test(words[i]?.value ?? "") && words[i]?.dynamicName === false) i += 1;
-
-    const head = words[i];
+    const assignments = leadingAssignments(words);
+    const head = words[assignments];
 
     if (head === undefined) return changed ? UNREADABLE : { kind: "none" };
 
-    if (ENV_WORDS.has(head.value) && !head.dynamic) {
+    // A command substitution in an assignment runs its own command, which the resource doesn't show.
+    if (words.slice(0, assignments).some((word) => word.substitution)) return UNREADABLE;
+
+    if (!head.dynamic && ENV_WORDS.has(head.value)) {
       envs += 1;
 
       if (envs > MAX_ENVS) return UNREADABLE;
 
-      const parsed = parseEnv(words.slice(i + 1));
+      const parsed = parseEnv(words.slice(assignments + 1));
 
       if (parsed.kind !== "command") return parsed;
 
@@ -367,20 +442,42 @@ const unwrap = (resource: string): Unwrapped => {
       directories.push(...parsed.directories);
       current = parsed.split ? parsed.words.map((word) => word.raw).join(" ") : current.slice(first.start).trim();
       changed = true;
+      viaEnv = true;
       continue;
     }
 
-    if (i === 0) return changed ? { kind: "command", command: current, directories } : { kind: "none" };
+    if (!head.dynamic && PRECOMMANDS.has(head.value)) {
+      const next = skipPrecommand(words, assignments);
 
-    if (head.dynamic) return UNREADABLE;
+      if (next === "lookup") return changed ? { kind: "command", command: current, directories, viaEnv } : { kind: "none" };
+
+      if (next === undefined) return UNREADABLE;
+
+      current = current.slice(next.start).trim();
+      changed = true;
+      continue;
+    }
+
+    if (head.dynamic && (changed || assignments > 0)) return UNREADABLE;
+
+    if (assignments === 0) return changed ? { kind: "command", command: current, directories, viaEnv } : { kind: "none" };
 
     current = current.slice(head.start).trim();
     changed = true;
   }
 };
 
-/** Whether a shell resource starts like a command wrapped in `env` or assignments. */
-export const mayWrapCommand = (resource: string): boolean => MAY_WRAP.test(resource);
+/** Whether a shell resource may wrap a command: it starts with assignments, `env` or a precommand, however it's quoted. */
+export const mayWrapCommand = (resource: string): boolean => {
+  const words = tokenize(resource);
+
+  if (words === undefined) return LEADS_WRAPPER.test(resource);
+
+  const assignments = leadingAssignments(words);
+  const head = words[assignments];
+
+  return assignments > 0 || (head !== undefined && !head.dynamic && (ENV_WORDS.has(head.value) || PRECOMMANDS.has(head.value)));
+};
 
 /** What a hook should make of a shell request that contains a wrapped command. */
 export interface WrapperVerdict {
@@ -457,11 +554,11 @@ const judgeWrappers = (
 
   if (unwrapped.some((item) => item.kind === "unreadable")) return unjudged;
 
-  const wrapped: Extract<Unwrapped, { kind: "command" }>[] = [];
+  const wrapped: (Extract<Unwrapped, { kind: "command" }> & { readonly original: string })[] = [];
   const plain: string[] = [];
 
   for (const [index, item] of unwrapped.entries()) {
-    if (item.kind === "command") wrapped.push(item);
+    if (item.kind === "command") wrapped.push({ ...item, original: resources[index] ?? "" });
 
     if (item.kind === "none") plain.push(resources[index] ?? "");
   }
@@ -472,8 +569,14 @@ const judgeWrappers = (
 
   const judge = (command: string) => evaluateRules(rules ?? [], "shell", command);
 
-  const wrappedEffects = wrapped.flatMap((item) => [
+  // Without an `env`, nothing else in the rules covers the resource as written, so what it says counts too.
+  const commandEffects = (item: (typeof wrapped)[number]) => [
     judge(item.command),
+    ...(item.viaEnv ? [] : [judge(item.original)]),
+  ];
+
+  const wrappedEffects = wrapped.flatMap((item) => [
+    ...commandEffects(item),
     ...item.directories.map((directory) => directoryEffect(directory, rules ?? [])),
   ]);
 
@@ -482,9 +585,9 @@ const judgeWrappers = (
   const effect = strictest([...wrappedEffects, plainEffect]);
 
   if (effect === "deny") {
-    const command = wrapped.find((item) => judge(item.command) === "deny")?.command;
+    const command = wrapped.find((item) => commandEffects(item).includes("deny"))?.command;
 
-    if (command !== undefined) return { effect, message: `\`env\` runs \`${command}\`, which the permission rules deny.` };
+    if (command !== undefined) return { effect, message: `The command it wraps, \`${command}\`, is denied by the permission rules.` };
 
     const directory = wrapped.flatMap((item) => item.directories).find((item) => directoryEffect(item, rules ?? []) === "deny");
 
