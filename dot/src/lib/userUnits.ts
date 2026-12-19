@@ -34,6 +34,9 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   // Starts OpenCode's service at login, which Upkeep's worker on this machine
   // carries to the server.
   { unit: "opencode-service.service" },
+  // Empties /tmp/opencode of scratch older than 2 days, per the stowed
+  // user-tmpfiles.d rule.
+  { unit: "systemd-tmpfiles-clean.timer" },
 ];
 
 /**
