@@ -798,7 +798,7 @@ export const gitNamespace: ClientNamespace = {
         path: Rev.annotate({ description: "The worktree's path, as worktree_list shows it" }),
         force: Schema.optionalKey(Schema.Boolean),
       }),
-      resource: (input) => (input.force ? "--force" : input.path),
+      resource: (input) => (input.force ? `--force ${input.path}` : input.path),
       run: (input, context) =>
         gitChange(["worktree", "remove", ...flag("--force", input.force), "--", input.path], cwd(input, context)),
     }),
