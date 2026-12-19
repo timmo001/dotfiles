@@ -1,5 +1,7 @@
 [Unit]
 Description=Start the OpenCode server at boot, for Home Assistant's Assist
+Wants=system-bridge.service
+After=system-bridge.service
 OnFailure=dot-service-failed@%n.service
 
 # OpenCode runs its own server and restarts it on upgrades, so this only starts
