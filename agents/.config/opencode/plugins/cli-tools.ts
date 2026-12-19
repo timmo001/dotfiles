@@ -12,6 +12,7 @@ import { gitNamespace } from "./lib/cli-tools/git";
 import { hyprctlNamespace, systemBridgeAvailable } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
+import { mayWrapCommand, wrapperVerdict } from "./lib/cli-tools/env-permission";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { omarchyNamespace } from "./lib/cli-tools/omarchy";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
@@ -23,6 +24,7 @@ import {
   yarnNamespace,
 } from "./lib/cli-tools/package-managers";
 import { pacmanNamespace } from "./lib/cli-tools/pacman";
+import type { PermissionRule } from "./lib/cli-tools/permission-policy";
 import { pitchforkNamespace } from "./lib/cli-tools/pitchfork";
 import { type CodeModeCatalogue, shellNudge } from "./lib/cli-tools/shell-nudge";
 import { shellSteer } from "./lib/cli-tools/shell-steer";
@@ -329,10 +331,38 @@ export default Plugin.define({
         );
       }, new Map<string, ReadonlyMap<string, boolean>>(externalTools));
 
-      // A command that would only ask, with a proper route, is denied with that route: the agent
-      // retries instead of waiting on a prompt. A rule that allows the command still wins.
+      // The agent's and session's rules as core layers them, for judging a command the request didn't name.
+      // Undefined when they can't be read: the hook then keeps the effect it was given.
+      const readRules = (event: { readonly sessionID: Tool.Context["sessionID"]; readonly agent?: Tool.Context["agent"] }) =>
+        Effect.gen(function* () {
+          const session = yield* context.session.get({ sessionID: event.sessionID });
+          const agentID = event.agent ?? session.agent;
+
+          if (agentID === undefined) return undefined;
+
+          const { data } = yield* context.agent.get({ agentID });
+          const rules: readonly PermissionRule[] = [...data.permissions, ...(session.permissions ?? [])];
+
+          return rules;
+        }).pipe(Effect.catchCause(() => Effect.succeed(undefined)));
+
+      // `env ...` and `VAR=value ...` reach the rules as one resource, so the wrapped command's own rules
+      // never run on them: judge the command they run instead. A command that would only ask, with a
+      // proper route, is denied with that route: the agent retries instead of waiting on a prompt. A rule
+      // that allows the command still wins.
       yield* context.permission.hook("evaluate", (event) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          if (event.action === "shell" && event.effect !== "deny" && event.resources.some(mayWrapCommand)) {
+            const verdict = wrapperVerdict(event.resources, event.effect, yield* readRules(event));
+
+            if (verdict !== undefined) {
+              event.effect = verdict.effect;
+              event.message = verdict.message;
+
+              return;
+            }
+          }
+
           if (event.effect !== "ask") return;
 
           const message = shellSteer(event.action, event.resources);
