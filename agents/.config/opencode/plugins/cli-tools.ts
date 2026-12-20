@@ -8,8 +8,9 @@ import { Tool } from "@opencode/schema/tool";
 import { Effect, Option, Result, Schema } from "effect";
 import { argRecord, stringArg } from "../lib/guard-paths";
 import { ghJobs } from "./lib/cli-tools/gh";
+import { registeredCatalogue } from "./lib/cli-tools/catalogue";
 import { gitNamespace } from "./lib/cli-tools/git";
-import { hyprctlNamespace, systemBridgeAvailable } from "./lib/cli-tools/hyprctl";
+import { hyprctlNamespace } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
 import { denialMessage } from "./lib/cli-tools/denial-message";
@@ -27,7 +28,7 @@ import {
 import { pacmanNamespace } from "./lib/cli-tools/pacman";
 import type { PermissionRule } from "./lib/cli-tools/permission-policy";
 import { pitchforkNamespace } from "./lib/cli-tools/pitchfork";
-import { type CodeModeCatalogue, shellNudge } from "./lib/cli-tools/shell-nudge";
+import { type CodeModeCatalogue, type CodeModeTool, shellNudge } from "./lib/cli-tools/shell-nudge";
 import { shellSteer } from "./lib/cli-tools/shell-steer";
 import { systemdNamespace } from "./lib/cli-tools/systemd";
 import {
@@ -303,23 +304,9 @@ export default Plugin.define({
         });
       });
 
-      // System Bridge's own plugin adds its namespace; these are the tools the hyprctl nudges name.
-      const externalTools: ReadonlyMap<string, ReadonlyMap<string, boolean>> = (yield* systemBridgeAvailable)
-        ? new Map([
-            [
-              "system-bridge",
-              new Map([
-                ["get_data", false],
-                ["hyprland_get_option", false],
-                ["hyprland_set_option", false],
-              ]),
-            ],
-          ])
-        : new Map();
-
-      // `jobs` is a shell builtin, not the jobs namespace.
-      const catalogue: CodeModeCatalogue = namespaces.reduce((map, namespace, index) => {
-        if (!enabled[index] || namespace.command === "jobs") return map;
+      // What this plugin knows about its own tools that a registration doesn't say: whether each takes a directory.
+      const known: CodeModeCatalogue = namespaces.reduce((map, namespace, index) => {
+        if (!enabled[index]) return map;
 
         const tools = namespace.kind === "client" ? (clientToolsEnabled[index] ?? []) : namespace.tools;
 
@@ -327,10 +314,17 @@ export default Plugin.define({
           namespace.command,
           new Map([
             ...(map.get(namespace.command) ?? []),
-            ...tools.map((tool): [string, boolean] => [tool.name, tool.directory ?? false]),
+            ...tools.map((tool): [string, CodeModeTool] => [
+              tool.name,
+              { directory: tool.directory ?? false, write: tool.access === "write" },
+            ]),
           ]),
         );
-      }, new Map<string, ReadonlyMap<string, boolean>>(externalTools));
+      }, new Map<string, ReadonlyMap<string, CodeModeTool>>());
+
+      // Every Code Mode tool OpenCode has registered, from every plugin, read when it's needed: other plugins
+      // register theirs after this one, so a list made now would miss them.
+      const listed = context.tool.list().pipe(Effect.map((registered) => registeredCatalogue(registered, known)));
 
       // The agent's and session's rules as core layers them, for judging a command the request didn't name.
       // Undefined when they can't be read: the hook then keeps the effect it was given.
@@ -354,6 +348,7 @@ export default Plugin.define({
       // write it plainly. Requests the rules themselves deny never reach this hook, so they carry no message.
       yield* context.permission.hook("evaluate", (event) =>
         Effect.gen(function* () {
+          const catalogue = event.action === "shell" && event.effect !== "deny" ? yield* listed : undefined;
           const steer: Steer = (commands, rules) => shellSteer(event.action, commands, { rules, catalogue });
 
           if (event.action === "shell" && event.effect !== "deny" && event.resources.some(mayWrapCommand)) {
@@ -429,7 +424,7 @@ export default Plugin.define({
                   Effect.orElseSucceed(() => undefined),
                 );
 
-          const nudge = shellNudge(stringArg(args.command), catalogue, directory);
+          const nudge = shellNudge(stringArg(args.command), yield* listed, directory);
 
           if (nudge === undefined) return;
 

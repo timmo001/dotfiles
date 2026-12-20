@@ -9,6 +9,7 @@ import { Effect, FileSystem, Schema } from "effect";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { argRecord, stringArg, targetsProtectedEnv } from "../lib/guard-paths";
+import { SECRETS_MESSAGE } from "./lib/cli-tools/shell-steer";
 
 interface ProtectedFile {
   readonly path: string;
@@ -119,7 +120,11 @@ export default Plugin.define({
             toolTargetsProtectedEnv(event.tool, args) ||
             (shell && targetsProtectedEnv(command) && ENV_COMMAND_PATTERN.test(command));
 
-          if (envBlocked) return yield* Effect.fail(new Tool.Error({ message: "Do not read .env files" }));
+          if (envBlocked) {
+            return yield* Effect.fail(
+              new Tool.Error({ message: shell ? SECRETS_MESSAGE : "Do not read .env files" }),
+            );
+          }
 
           const values = shell
             ? [command]

@@ -9,7 +9,9 @@ export const DISGUISED_MESSAGE =
 export const SECRETS_MESSAGE =
   "Secrets aren't readable from the shell. Read `.env.example`, or list the setting names only (names, never values), or ask the coordinator.";
 
-const SECRET_PATH = /\.env(?:rc)?(?:\.(?!example$)[\w.-]+)?$|\.dev\.vars$|\.(?:pem|key|p12|pfx)$|\/\.(?:aws|ssh|gnupg|kube)\//;
+const SECRET_PATH =
+  /\.env(?:rc)?(?:\.(?!example$)[\w.-]+)?$|\.dev\.vars$|\.(?:pem|key|p12|pfx)$|\/\.(?:aws|ssh|gnupg|kube)\/|\/\.docker\/config\.json$|\/\.config\/gh\/hosts\.yml$|\/\.local\/share\/opencode\/mcp-auth\.json$/;
+
 const SECRET_NAME = /AUTH|BEARER|COOKIE|CREDENTIAL|KEY|PASS|PRIVATE|SECRET|SESSION|TOKEN/;
 const READERS = new Set(["cat", "head", "tail", "less", "more", "bat"]);
 const GH_API_METHOD = /(?:^|\s)(?:-X\S*|--method(?:=\S*)?)(?=\s|$)/g;
@@ -102,7 +104,11 @@ const redirect = (resources: readonly string[], catalogue: CodeModeCatalogue): s
     ? " Pass the repository as `directory` where the tool takes one."
     : "";
 
-  return `${commands} would ask for approval in the shell. Code Mode covers it: call ${names} through \`execute\` instead. The tool still asks the user before it writes anything.${directory}`;
+  const writes = covered.some(({ tools }) => tools.some((tool) => tool.write))
+    ? " The tool still asks the user before it writes anything."
+    : "";
+
+  return `${commands} would ask for approval in the shell. Code Mode covers it: call ${names} through \`execute\` instead.${writes}${directory}`;
 };
 
 export interface SteerOptions {
@@ -123,8 +129,14 @@ export const shellSteer = (
 ): string | undefined => {
   if (action !== "shell") return undefined;
 
-  const asking = rules === undefined ? [] : resources.filter((resource) => evaluateRules(rules, "shell", resource) === "ask");
-  const scope = asking.length > 0 ? asking : resources;
+  // A request can ask for a reason other than its commands, such as the directory they run in: then no command
+  // is the one to redirect. Without the rules, only a request of one command is known to be what asked.
+  const scope =
+    rules === undefined
+      ? resources.length === 1
+        ? resources
+        : []
+      : resources.filter((resource) => evaluateRules(rules, "shell", resource) === "ask");
 
   for (const resource of scope) {
     const steer = STEERS.find(({ matches }) => matches(resource.trim()));

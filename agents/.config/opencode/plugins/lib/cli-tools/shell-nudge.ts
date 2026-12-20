@@ -1,5 +1,13 @@
-/** Tool names per CLI command, for the commands that have a Code Mode namespace, and whether each takes a directory input. */
-export type CodeModeCatalogue = ReadonlyMap<string, ReadonlyMap<string, boolean>>;
+/** What the catalogue knows about one Code Mode tool. */
+export interface CodeModeTool {
+  /** Whether the tool takes a directory input. */
+  readonly directory: boolean;
+  /** Whether the tool asks the user before it changes anything. */
+  readonly write: boolean;
+}
+
+/** Tool names per CLI command, for the commands that have a Code Mode namespace. */
+export type CodeModeCatalogue = ReadonlyMap<string, ReadonlyMap<string, CodeModeTool>>;
 
 /** One command in a pipeline: its executable, the words after it, the stage's raw text and whether its statement follows `||`. */
 interface Stage {
@@ -106,6 +114,9 @@ const PACKAGE_MANAGER_COMMANDS = new Map([
 const aliasTool = ({ executable, args }: Stage): readonly [string, string] | undefined => {
   const word = args.find((arg) => SUBCOMMAND.test(arg));
 
+  if (executable === "gh" && args.filter((arg) => SUBCOMMAND.test(arg)).slice(0, 2).join(" ") === "api graphql")
+    return ["gh", "graphql"];
+
   if (executable === "systemctl" && args.includes("--user"))
     return ["systemd", word === undefined ? "unit_list" : (SYSTEMCTL.get(word) ?? "")];
 
@@ -156,6 +167,7 @@ const aliasTool = ({ executable, args }: Stage): readonly [string, string] | und
 export interface Covering {
   readonly path: string;
   readonly directory: boolean;
+  readonly write: boolean;
 }
 
 /**
@@ -168,9 +180,9 @@ const codeModeTools = (stages: readonly Stage[], catalogue: CodeModeCatalogue): 
     const alias = aliasTool(stage);
 
     if (alias !== undefined) {
-      const directory = catalogue.get(alias[0])?.get(alias[1]);
+      const found = catalogue.get(alias[0])?.get(alias[1]);
 
-      return directory === undefined ? [] : [{ path: toolPath(...alias), directory }];
+      return found === undefined ? [] : [{ path: toolPath(...alias), ...found }];
     }
 
     const tools = catalogue.get(stage.executable);
@@ -184,9 +196,9 @@ const codeModeTools = (stages: readonly Stage[], catalogue: CodeModeCatalogue): 
 
     for (let length = words.length; length > 0; length--) {
       const name = words.slice(0, length).join("_");
-      const directory = tools.get(name);
+      const found = tools.get(name);
 
-      if (directory !== undefined) return [{ path: toolPath(stage.executable, name), directory }];
+      if (found !== undefined) return [{ path: toolPath(stage.executable, name), ...found }];
     }
 
     return [];
@@ -195,9 +207,42 @@ const codeModeTools = (stages: readonly Stage[], catalogue: CodeModeCatalogue): 
   return [...new Map(found.map((tool) => [tool.path, tool])).values()];
 };
 
+/**
+ * Git options the git tools have no input for: global ones before the subcommand, which change how git itself
+ * runs (`-C` is the tool's `directory`), and `git grep -O`, which opens a pager. A command that uses them
+ * would run differently as the tool, so it isn't redirected.
+ */
+const GIT_GLOBAL_OPTION = /^(?:-c|-p|--paginate|--git-dir(?:=.*)?|--work-tree(?:=.*)?|--exec-path(?:=.*)?)$/;
+const GIT_GREP_PAGER = /^-[A-Za-z]*O|^--open-files-in-pager/;
+
+const takesOptionsTheToolLacks = ({ executable, args }: Stage): boolean => {
+  if (executable !== "git") return false;
+
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? "";
+
+    if (arg === "-C") {
+      index++;
+
+      continue;
+    }
+
+    if (!arg.startsWith("-")) break;
+
+    if (GIT_GLOBAL_OPTION.test(arg)) return true;
+  }
+
+  return args.includes("grep") && args.some((arg) => GIT_GREP_PAGER.test(arg));
+};
+
 /** The Code Mode tools that cover one shell command, for the permission redirect that names them. */
 export const coveringTools = (command: string, catalogue: CodeModeCatalogue): readonly Covering[] =>
-  codeModeTools(parse(command).flat(), catalogue);
+  codeModeTools(
+    parse(command)
+      .flat()
+      .filter((stage) => !takesOptionsTheToolLacks(stage)),
+    catalogue,
+  );
 
 // A redirect to a file, not to another descriptor or /dev/null.
 const FILE_REDIRECT = /(?:^|[^>])>{1,2}(?!&)\s*(?!\/dev\/null)\S/;
