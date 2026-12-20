@@ -41,6 +41,8 @@ type Unwrapped =
       readonly directories: readonly Directory[];
       /** Whether an `env` stood in front, which the rules' own `env *` ask already covers. */
       readonly viaEnv: boolean;
+      /** Whether a command word on the way was written in disguise, as `'cat'` or `\cat`. */
+      readonly hidden: boolean;
     }
   | { readonly kind: "allow" }
   | { readonly kind: "deny"; readonly message: string }
@@ -82,22 +84,35 @@ const NO_COMMAND =
 
 const NULL_DUMP = "`env -0` only exists to dump the environment, which can hold secrets.";
 
-const ENV_WORDS = new Set(["env", "/usr/bin/env", "/bin/env"]);
+const ENV_WORDS = new Set(["env"]);
 const PRECOMMANDS = new Set(["command", "builtin", "exec", "nohup", "time", "noglob", "nocorrect", "!"]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 const LEADS_WRAPPER =
-  /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=|!\s|[\\'"]*(?:\/usr\/bin\/|\/bin\/)?(?:env|command|builtin|exec|nohup|time|noglob|nocorrect)[\\'"]*(?:\s|$))/;
+  /^\s*(?:[A-Za-z_][A-Za-z0-9_]*=|!\s|\S*['"\\]|(?:\/usr\/bin\/|\/bin\/)?(?:env|command|builtin|exec|nohup|time|noglob|nocorrect)(?:\s|$))/;
 
 const SPECIAL = new Set(["$", "`", "*", "?", "[", "{", "<", ">", "|", "&", ";", "(", ")"]);
 const MAX_ENVS = 2;
 const MAX_STEPS = 6;
 
-/** How many words at the start are `VAR=value` assignments. */
+/** A command word without the directory of a real binary behind it, so `/usr/bin/nohup` reads as `nohup`. */
+const commandName = (value: string): string => value.replace(/^(?:\/usr\/bin\/|\/bin\/)/, "");
+
+/** How many words at the start are `VAR=value` assignments, as written: a quoted `"A=1"` is a command name. */
 const leadingAssignments = (words: readonly Word[]): number => {
-  const first = words.findIndex((word) => !ASSIGNMENT.test(word.value) || word.dynamicName);
+  const first = words.findIndex((word) => !ASSIGNMENT.test(word.raw) || word.dynamicName);
 
   return first < 0 ? words.length : first;
+};
+
+/** Whether the word is written with quotes, escapes or `$'...'`: it names something other than what it spells. */
+const disguised = (word: Word | undefined): boolean => word !== undefined && word.raw !== word.value;
+
+/** Whether the command a resource starts with is written in disguise, as `'printenv'`, `\cat` or `$'env'`. */
+const disguisedHead = (resource: string): boolean => {
+  const words = tokenize(resource);
+
+  return words !== undefined && disguised(words[leadingAssignments(words)]);
 };
 
 /** Splits one simple command into words the way the shell would, or undefined when it can't tell. */
@@ -363,7 +378,7 @@ const parseEnv = (input: readonly Word[]): Parsed => {
 
 /** The word a precommand runs, "lookup" for a form that only looks a command up, undefined if unreadable. */
 const skipPrecommand = (words: readonly Word[], at: number): Word | "lookup" | undefined => {
-  const name = words[at]?.value;
+  const name = commandName(words[at]?.value ?? "");
   let i = at + 1;
 
   for (;;) {
@@ -387,7 +402,13 @@ const skipPrecommand = (words: readonly Word[], at: number): Word | "lookup" | u
 
       if (flags === null) return undefined;
 
-      if (flags[2] !== "") i += 1;
+      if (flags[2] !== "") {
+        const argument = words[i + 1];
+
+        if (argument === undefined || argument.dynamic) return undefined;
+
+        i += 1;
+      }
     } else if (name === "nohup") {
       return word.value === "--help" || word.value === "--version" ? "lookup" : undefined;
     } else if (name !== "time" || word.value !== "-p") {
@@ -405,6 +426,7 @@ const unwrap = (resource: string): Unwrapped => {
   let current = resource;
   let changed = false;
   let viaEnv = false;
+  let hidden = false;
   let envs = 0;
   let steps = 0;
   const directories: Directory[] = [];
@@ -426,7 +448,9 @@ const unwrap = (resource: string): Unwrapped => {
     // A command substitution in an assignment runs its own command, which the resource doesn't show.
     if (words.slice(0, assignments).some((word) => word.substitution)) return UNREADABLE;
 
-    if (!head.dynamic && ENV_WORDS.has(head.value)) {
+    hidden ||= disguised(head);
+
+    if (!head.dynamic && ENV_WORDS.has(commandName(head.value))) {
       envs += 1;
 
       if (envs > MAX_ENVS) return UNREADABLE;
@@ -446,10 +470,12 @@ const unwrap = (resource: string): Unwrapped => {
       continue;
     }
 
-    if (!head.dynamic && PRECOMMANDS.has(head.value)) {
+    if (!head.dynamic && PRECOMMANDS.has(commandName(head.value))) {
       const next = skipPrecommand(words, assignments);
 
-      if (next === "lookup") return changed ? { kind: "command", command: current, directories, viaEnv } : { kind: "none" };
+      if (next === "lookup") {
+        return changed ? { kind: "command", command: current, directories, viaEnv, hidden } : { kind: "none" };
+      }
 
       if (next === undefined) return UNREADABLE;
 
@@ -460,14 +486,19 @@ const unwrap = (resource: string): Unwrapped => {
 
     if (head.dynamic && (changed || assignments > 0)) return UNREADABLE;
 
-    if (assignments === 0) return changed ? { kind: "command", command: current, directories, viaEnv } : { kind: "none" };
+    if (assignments === 0) {
+      return changed ? { kind: "command", command: current, directories, viaEnv, hidden } : { kind: "none" };
+    }
 
     current = current.slice(head.start).trim();
     changed = true;
   }
 };
 
-/** Whether a shell resource may wrap a command: it starts with assignments, `env` or a precommand, however it's quoted. */
+/**
+ * Whether a shell resource may need judging past what the rules say: it starts with assignments, `env` or a
+ * precommand, or its first word is written in disguise (`'env'`, `\cat`, `$'env'`), or it can't be read.
+ */
 export const mayWrapCommand = (resource: string): boolean => {
   const words = tokenize(resource);
 
@@ -476,7 +507,13 @@ export const mayWrapCommand = (resource: string): boolean => {
   const assignments = leadingAssignments(words);
   const head = words[assignments];
 
-  return assignments > 0 || (head !== undefined && !head.dynamic && (ENV_WORDS.has(head.value) || PRECOMMANDS.has(head.value)));
+  return (
+    assignments > 0 ||
+    disguised(head) ||
+    (head !== undefined &&
+      !head.dynamic &&
+      (ENV_WORDS.has(commandName(head.value)) || PRECOMMANDS.has(commandName(head.value))))
+  );
 };
 
 /** What a hook should make of a shell request that contains a wrapped command. */
@@ -543,7 +580,10 @@ const judgeWrappers = (
 ): WrapperVerdict | undefined => {
   const unwrapped = resources.map((resource): Unwrapped => (mayWrapCommand(resource) ? unwrap(resource) : { kind: "none" }));
 
-  if (unwrapped.every((item) => item.kind === "none")) return undefined;
+  if (unwrapped.every((item) => item.kind === "none")) {
+    // Nothing wraps a command, but a first word in disguise can name anything, and no rule matches it by name.
+    return incoming === "allow" && resources.some(disguisedHead) ? { effect: "ask" } : undefined;
+  }
 
   const denied = unwrapped.find((item): item is Extract<Unwrapped, { kind: "deny" }> => item.kind === "deny");
 
@@ -601,6 +641,12 @@ const judgeWrappers = (
     const message = shellSteer("shell", commands);
 
     if (message !== undefined) return { effect: "deny", message };
+  }
+
+  // One rule for every spelling: a command word in disguise (`'cat'`, `\cat`, `$'env'`) is never matched by the
+  // rules that name the command, so nothing that came out allow may stay allowed.
+  if (effect === "allow" && (wrapped.some((item) => item.hidden) || plain.some(disguisedHead))) {
+    return { effect: "ask" };
   }
 
   return { effect };
