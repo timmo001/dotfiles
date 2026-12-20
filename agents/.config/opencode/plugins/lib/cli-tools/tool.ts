@@ -296,7 +296,7 @@ export const clientTools =
     /** Asks on every call, never saving an "always" answer. */
     readonly alwaysAsk?: boolean;
     /** A pattern narrowing the permission resource below the tool id. */
-    readonly resource?: (input: S["Type"]) => string;
+    readonly resource?: (input: S["Type"], context: ClientContext) => string;
     /** The call as the permission prompt shows it; the tool name and input when unset. */
     readonly summary?: (input: S["Type"]) => string;
     /** Another namespace's tool that covers this call better, when `run` runs its operation instead. */
@@ -321,7 +321,7 @@ export const clientTools =
         ),
         Effect.map((decoded) => ({
           summary: tool.summary?.(decoded) ?? `${tool.name} ${JSON.stringify(input)}`,
-          resource: tool.resource?.(decoded),
+          resource: tool.resource?.(decoded, context),
           redirect: tool.redirect?.(decoded),
           run: tool.run(decoded, context).pipe(
             Effect.map((output) => (output === undefined ? { ok: true } : plain(output))),

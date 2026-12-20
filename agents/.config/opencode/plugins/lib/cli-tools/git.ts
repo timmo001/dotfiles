@@ -759,7 +759,7 @@ export const gitNamespace: ClientNamespace = {
       description: "Delete a local branch, refusing an unmerged one unless force.",
       access: "write",
       input: Schema.Struct({ directory, branch: Rev, force: Schema.optionalKey(Schema.Boolean) }),
-      resource: (input) => (input.force ? "--force" : input.branch),
+      resource: (input, context) => (input.force ? `--force ${cwd(input, context)} ${input.branch}` : input.branch),
       run: (input, context) => gitChange(["branch", input.force ? "-D" : "-d", input.branch], cwd(input, context)),
     }),
     tool({
