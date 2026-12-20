@@ -12,6 +12,7 @@ import { gitNamespace } from "./lib/cli-tools/git";
 import { hyprctlNamespace, systemBridgeAvailable } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
+import { denialMessage } from "./lib/cli-tools/denial-message";
 import { mayWrapCommand, type Steer, wrapperVerdict } from "./lib/cli-tools/env-permission";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { omarchyNamespace } from "./lib/cli-tools/omarchy";
@@ -374,6 +375,31 @@ export default Plugin.define({
 
           event.effect = "deny";
           event.message = message;
+        }),
+      );
+
+      // A shell command the rules deny only says "Permission denied: shell". When one of the denied commands has a
+      // steer, the agent gets that text instead. Only the message changes: the failure keeps its type and its
+      // underlying denial, and anything unexpected leaves it as it was.
+      yield* context.tool.hook("execute.after", (event) =>
+        Effect.gen(function* () {
+          if (event.tool !== "shell" && event.tool !== "bash") return;
+
+          if (event.status !== "error") return;
+
+          const rules = yield* readRules(event);
+
+          if (rules === undefined) return;
+
+          const message = denialMessage(event.error.error, rules);
+
+          if (message === undefined) return;
+
+          event.error = new Tool.Error({
+            message,
+            error: event.error.error,
+            metadata: event.error.metadata,
+          });
         }),
       );
 
