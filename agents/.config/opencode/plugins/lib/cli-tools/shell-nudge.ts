@@ -153,7 +153,7 @@ const aliasTool = ({ executable, args }: Stage): readonly [string, string] | und
 };
 
 /** One Code Mode tool that covers a shell command. */
-interface Covering {
+export interface Covering {
   readonly path: string;
   readonly directory: boolean;
 }
@@ -194,6 +194,10 @@ const codeModeTools = (stages: readonly Stage[], catalogue: CodeModeCatalogue): 
 
   return [...new Map(found.map((tool) => [tool.path, tool])).values()];
 };
+
+/** The Code Mode tools that cover one shell command, for the permission redirect that names them. */
+export const coveringTools = (command: string, catalogue: CodeModeCatalogue): readonly Covering[] =>
+  codeModeTools(parse(command).flat(), catalogue);
 
 // A redirect to a file, not to another descriptor or /dev/null.
 const FILE_REDIRECT = /(?:^|[^>])>{1,2}(?!&)\s*(?!\/dev\/null)\S/;

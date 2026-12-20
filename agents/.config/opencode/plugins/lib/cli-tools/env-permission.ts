@@ -10,7 +10,7 @@ import {
   strictest,
   wildcardMatch,
 } from "./permission-policy";
-import { shellSteer } from "./shell-steer";
+import { DISGUISED_MESSAGE, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
 
 interface Word {
   readonly raw: string;
@@ -80,9 +80,9 @@ const LONG_OPTIONS = {
 const UNREADABLE = { kind: "unreadable" } as const;
 
 const NO_COMMAND =
-  "`env` with no command prints the whole environment, which can hold secrets. Run the command itself, or `printenv NAME` for one variable.";
+  `\`env\` with no command prints the whole environment, which can hold secrets. Run the command itself, or \`printenv NAME\` for one variable. ${SECRETS_MESSAGE}`;
 
-const NULL_DUMP = "`env -0` only exists to dump the environment, which can hold secrets.";
+const NULL_DUMP = `\`env -0\` only exists to dump the environment, which can hold secrets. ${SECRETS_MESSAGE}`;
 
 const ENV_WORDS = new Set(["env"]);
 const PRECOMMANDS = new Set(["command", "builtin", "exec", "nohup", "time", "noglob", "nocorrect", "!"]);
@@ -549,40 +549,49 @@ const directoryEffect = (directory: Directory, rules: readonly PermissionRule[])
   return holdsDenied ? strictest([effect, "ask"]) : effect;
 };
 
+/** Picks the message for a request that would ask, from the commands it runs and the rules it was judged under. */
+export type Steer = (commands: readonly string[], rules: readonly PermissionRule[] | undefined) => string | undefined;
+
 /**
  * The effect of a shell request whose resources include `env ...` or `VAR=value ...` commands, judged as if
  * each ran its wrapped command directly under `rules`, from the directory `env -C` moves to. Undefined when the
  * request has no such resource, or when it is left to the effect it already had. Anything that can't be read
- * is never allowed: it asks, or stays what it was when that was stricter.
+ * is never allowed: it asks, or stays what it was when that was stricter. A command word written in disguise is
+ * denied with a message to write it plainly.
  *
  * @param resources The parsed commands of the request.
  * @param incoming The effect the rules and saved approvals gave the request as written.
  * @param rules The agent's and session's rules, or undefined when they couldn't be read.
+ * @param steer The message for a request that would ask but has a proper route, which turns the ask into a deny.
  */
 export const wrapperVerdict = (
   resources: readonly string[],
   incoming: PermissionEffect,
   rules: readonly PermissionRule[] | undefined,
+  steer: Steer,
 ): WrapperVerdict | undefined => {
   if (incoming === "deny") return undefined;
 
   try {
-    return judgeWrappers(resources, incoming, rules);
+    return judgeWrappers(resources, incoming, rules, steer);
   } catch {
     return { effect: "ask" };
   }
 };
 
+const DISGUISED = { effect: "deny", message: DISGUISED_MESSAGE } as const;
+
 const judgeWrappers = (
   resources: readonly string[],
   incoming: PermissionEffect,
   rules: readonly PermissionRule[] | undefined,
+  steer: Steer,
 ): WrapperVerdict | undefined => {
   const unwrapped = resources.map((resource): Unwrapped => (mayWrapCommand(resource) ? unwrap(resource) : { kind: "none" }));
 
   if (unwrapped.every((item) => item.kind === "none")) {
     // Nothing wraps a command, but a first word in disguise can name anything, and no rule matches it by name.
-    return incoming === "allow" && resources.some(disguisedHead) ? { effect: "ask" } : undefined;
+    return resources.some(disguisedHead) ? DISGUISED : undefined;
   }
 
   const denied = unwrapped.find((item): item is Extract<Unwrapped, { kind: "deny" }> => item.kind === "deny");
@@ -604,6 +613,10 @@ const judgeWrappers = (
   }
 
   const commands = [...wrapped.map((item) => item.command), ...plain];
+
+  // One rule for every spelling: a command word in disguise (`'cat'`, `\cat`, `$'env'`) is never matched by the
+  // rules that name the command, so nothing with one is run, and the message says how to write it.
+  if (wrapped.some((item) => item.hidden) || plain.some(disguisedHead)) return DISGUISED;
 
   if (rules === undefined && (wrapped.length > 0 || (plain.length > 0 && incoming !== "allow"))) return unjudged;
 
@@ -627,7 +640,14 @@ const judgeWrappers = (
   if (effect === "deny") {
     const command = wrapped.find((item) => commandEffects(item).includes("deny"))?.command;
 
-    if (command !== undefined) return { effect, message: `The command it wraps, \`${command}\`, is denied by the permission rules.` };
+    if (command !== undefined) {
+      const guidance = shellGuidance(command);
+
+      return {
+        effect,
+        message: `The command it wraps, \`${command}\`, is denied by the permission rules.${guidance === undefined ? "" : ` ${guidance}`}`,
+      };
+    }
 
     const directory = wrapped.flatMap((item) => item.directories).find((item) => directoryEffect(item, rules ?? []) === "deny");
 
@@ -638,15 +658,9 @@ const judgeWrappers = (
   }
 
   if (effect === "ask") {
-    const message = shellSteer("shell", commands);
+    const message = steer(commands, rules);
 
     if (message !== undefined) return { effect: "deny", message };
-  }
-
-  // One rule for every spelling: a command word in disguise (`'cat'`, `\cat`, `$'env'`) is never matched by the
-  // rules that name the command, so nothing that came out allow may stay allowed.
-  if (effect === "allow" && (wrapped.some((item) => item.hidden) || plain.some(disguisedHead))) {
-    return { effect: "ask" };
   }
 
   return { effect };

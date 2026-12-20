@@ -12,7 +12,7 @@ import { gitNamespace } from "./lib/cli-tools/git";
 import { hyprctlNamespace, systemBridgeAvailable } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
-import { mayWrapCommand, wrapperVerdict } from "./lib/cli-tools/env-permission";
+import { mayWrapCommand, type Steer, wrapperVerdict } from "./lib/cli-tools/env-permission";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { omarchyNamespace } from "./lib/cli-tools/omarchy";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
@@ -349,11 +349,14 @@ export default Plugin.define({
       // `env ...` and `VAR=value ...` reach the rules as one resource, so the wrapped command's own rules
       // never run on them: judge the command they run instead. A command that would only ask, with a
       // proper route, is denied with that route: the agent retries instead of waiting on a prompt. A rule
-      // that allows the command still wins.
+      // that allows the command still wins. A command word written in disguise is denied with a message to
+      // write it plainly. Requests the rules themselves deny never reach this hook, so they carry no message.
       yield* context.permission.hook("evaluate", (event) =>
         Effect.gen(function* () {
+          const steer: Steer = (commands, rules) => shellSteer(event.action, commands, { rules, catalogue });
+
           if (event.action === "shell" && event.effect !== "deny" && event.resources.some(mayWrapCommand)) {
-            const verdict = wrapperVerdict(event.resources, event.effect, yield* readRules(event));
+            const verdict = wrapperVerdict(event.resources, event.effect, yield* readRules(event), steer);
 
             if (verdict !== undefined) {
               event.effect = verdict.effect;
@@ -365,7 +368,7 @@ export default Plugin.define({
 
           if (event.effect !== "ask") return;
 
-          const message = shellSteer(event.action, event.resources);
+          const message = steer(event.resources, yield* readRules(event));
 
           if (message === undefined) return;
 

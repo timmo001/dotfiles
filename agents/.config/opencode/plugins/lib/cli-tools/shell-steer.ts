@@ -1,29 +1,136 @@
-/** Shell commands that have a proper route: where each is steered, and the message the agent gets. */
-const STEERS: readonly { readonly pattern: RegExp; readonly message: string }[] = [
+import { type PermissionRule, evaluateRules } from "./permission-policy";
+import { type CodeModeCatalogue, coveringTools } from "./shell-nudge";
+
+/** The message for a command written with quotes, escapes or `$'...'` around its name. */
+export const DISGUISED_MESSAGE =
+  "Write the command name plainly (`git`, not `'git'`, `\\git` or `$'git'`): the permission rules match a command by its name, so a quoted or escaped name is refused rather than run.";
+
+/** What to do instead of reading secrets, as the message says for each way of trying. */
+export const SECRETS_MESSAGE =
+  "Secrets aren't readable from the shell. Read `.env.example`, or list the setting names only (names, never values), or ask the coordinator.";
+
+const SECRET_PATH = /\.env(?:rc)?(?:\.(?!example$)[\w.-]+)?$|\.dev\.vars$|\.(?:pem|key|p12|pfx)$|\/\.(?:aws|ssh|gnupg|kube)\//;
+const SECRET_NAME = /AUTH|BEARER|COOKIE|CREDENTIAL|KEY|PASS|PRIVATE|SECRET|SESSION|TOKEN/;
+const READERS = new Set(["cat", "head", "tail", "less", "more", "bat"]);
+const GH_API_METHOD = /(?:^|\s)(?:-X\S*|--method(?:=\S*)?)(?=\s|$)/g;
+
+const words = (resource: string): string[] =>
+  resource
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replaceAll(/^['"]|['"]$/g, ""));
+
+/** Whether a command reads a secrets file, or prints a secret variable or the whole environment. */
+const readsSecret = (resource: string): boolean => {
+  const [first = "", ...rest] = words(resource);
+
+  if (READERS.has(first)) return rest.some((word) => SECRET_PATH.test(word));
+
+  if (first === "printenv") {
+    return (
+      rest.length === 0 ||
+      rest.some((word) => word.startsWith("-") || (SECRET_NAME.test(word) && word !== "OPENCODE_SESSION_ID"))
+    );
+  }
+
+  return false;
+};
+
+interface Steer {
+  readonly matches: (resource: string) => boolean;
+  readonly message: string;
+}
+
+/** Shell commands with a proper route, and the message the agent gets for each. */
+const GUIDANCE: readonly Steer[] = [
+  { matches: readsSecret, message: SECRETS_MESSAGE },
   {
-    pattern: /^timeout\s/,
+    matches: (resource) => /^rg\s.*--pre(?:=|\s|$)/.test(resource),
+    message: "Don't run `rg --pre`: it runs another command over every file. Use the grep tool, or plain `rg`.",
+  },
+  {
+    matches: (resource) => /^gh\s+api\s/.test(resource) && (resource.match(GH_API_METHOD)?.length ?? 0) > 1,
+    message:
+      "Give `gh api` one method only (`-X` or `--method`, once). For writes, use the typed gh tools through `execute`, such as `tools.gh.pr_comment`.",
+  },
+  {
+    matches: (resource) => /^git\s+-C\s+\/tmp\/opencode\/remote-changes\//.test(resource),
+    message:
+      "Follow the remote-change-diff skill's steps exactly: run only the `git -C <dir> ...` forms it lists (add, commit, diff, and `diff --output=<dir>-<n>.diff`) against `/tmp/opencode/remote-changes/<date>-<slug>`, with no extra git options such as `-c`, `--git-dir` or `--exec-path`.",
+  },
+  {
+    matches: (resource) => /^git\s.*\s--output(?:=|\s|$)/.test(resource),
+    message:
+      "Write `git ... --output` files into `/tmp/opencode/<task>/` or `~/.cache/agent-scratch/<task>/`, not anywhere else.",
+  },
+];
+
+const STEERS: readonly Steer[] = [
+  {
+    matches: (resource) => /^timeout\s/.test(resource),
     message:
       "Don't wrap commands in `timeout`. Use the shell tool's `timeout` parameter (milliseconds; a foreground command that outlasts it moves to the background) or `background: true`, or run `dot run --timeout 30s -- <command>` to kill the whole process group at a deadline.",
   },
   {
-    pattern: /^git(\s+-C\s+\S+)?\s+(commit|ci)(\s|$)/,
+    matches: (resource) => /^git(\s+-C\s+\S+)?\s+(commit|ci)(\s|$)/.test(resource),
     message:
       "Don't run `git commit`. Commit with the `dot_git_commit` tool (`dot git commit`), following the dot-git-commit skill, and only when the user has asked for a commit.",
   },
+  ...GUIDANCE,
 ];
 
+/** What to try instead of a command the rules deny, when it is one of the known bad attempts. */
+export const shellGuidance = (command: string): string | undefined =>
+  GUIDANCE.find(({ matches }) => matches(command.trim()))?.message;
+
+const shorten = (text: string): string => (text.length > 80 ? `${text.slice(0, 77)}...` : text);
+
+/** The message that sends a command Code Mode covers to its tool, or undefined when none does. */
+const redirect = (resources: readonly string[], catalogue: CodeModeCatalogue): string | undefined => {
+  const covered = resources.flatMap((resource) => {
+    const tools = coveringTools(resource, catalogue);
+
+    return tools.length > 0 ? [{ resource, tools }] : [];
+  });
+
+  if (covered.length === 0) return undefined;
+
+  const names = [...new Set(covered.flatMap(({ tools }) => tools.map((tool) => `\`${tool.path}\``)))].join(", ");
+  const commands = covered.map(({ resource }) => `\`${shorten(resource.trim())}\``).join(", ");
+
+  const directory = covered.some(({ tools }) => tools.some((tool) => tool.directory))
+    ? " Pass the repository as `directory` where the tool takes one."
+    : "";
+
+  return `${commands} would ask for approval in the shell. Code Mode covers it: call ${names} through \`execute\` instead. The tool still asks the user before it writes anything.${directory}`;
+};
+
+export interface SteerOptions {
+  /** The rules the request was judged under, so only the commands that ask are looked at. */
+  readonly rules?: readonly PermissionRule[];
+  /** The Code Mode tools each CLI has; without it nothing is redirected to a tool. */
+  readonly catalogue?: CodeModeCatalogue;
+}
+
 /**
- * The message for a shell permission request whose command has a proper route, or undefined. The
+ * The message for a shell permission request that asks and has a proper route, or undefined. The
  * resources are the parsed commands of the request, so a pipeline is checked stage by stage.
  */
-export const shellSteer = (action: string, resources: readonly string[]): string | undefined => {
+export const shellSteer = (
+  action: string,
+  resources: readonly string[],
+  { rules, catalogue }: SteerOptions = {},
+): string | undefined => {
   if (action !== "shell") return undefined;
 
-  for (const resource of resources) {
-    const steer = STEERS.find(({ pattern }) => pattern.test(resource.trim()));
+  const asking = rules === undefined ? [] : resources.filter((resource) => evaluateRules(rules, "shell", resource) === "ask");
+  const scope = asking.length > 0 ? asking : resources;
+
+  for (const resource of scope) {
+    const steer = STEERS.find(({ matches }) => matches(resource.trim()));
 
     if (steer !== undefined) return steer.message;
   }
 
-  return undefined;
+  return catalogue === undefined ? undefined : redirect(scope, catalogue);
 };
