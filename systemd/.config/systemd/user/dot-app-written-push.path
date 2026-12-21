@@ -1,0 +1,9 @@
+[Unit]
+Description=Push real settings changes in app-written files, a few minutes after they change
+
+[Path]
+PathChanged=%h/.config/dotfiles-private/plannotator/.plannotator/config.json
+Unit=dot-app-written-push.timer
+
+[Install]
+WantedBy=default.target
