@@ -7,9 +7,9 @@ import { notable, skip, warn } from "./updateSummary.js";
 import type { RecapEntry } from "./updateSummary.js";
 
 /**
- * Units shipped by systemd that the server enables and keeps running. The
- * desktop branch enables its own through `userUnits.ts`, which this branch
- * leaves out.
+ * User units, from systemd or stowed by dot, that the server enables and
+ * keeps running. The desktop branch enables its own through `userUnits.ts`,
+ * which this branch leaves out.
  */
 const SERVER_UNITS: readonly string[] = [
   // Empties /tmp/opencode of scratch older than 2 days, per the stowed
