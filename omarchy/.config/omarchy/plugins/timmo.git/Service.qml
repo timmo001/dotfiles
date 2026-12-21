@@ -301,7 +301,7 @@ Item {
     // read now, and the watch delivers the result.
     if (gitStatusFile.live) {
       if (mode === "scheduled" || gitRefreshProcess.running) return
-      gitRefreshProcess.command = ["dot", "git", "refresh"].concat(mode === "refresh" ? ["--force"] : [])
+      gitRefreshProcess.command = ["dot", "git", "refresh"].concat(mode === "action" ? [] : ["--force"])
       gitRefreshProcess.running = true
       return
     }
