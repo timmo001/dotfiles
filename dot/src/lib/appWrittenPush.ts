@@ -185,10 +185,11 @@ function conflictQuestion(lines: readonly PendingLine[]): string {
  * push that has one. The branch is then fetched, rebased and pushed. One line
  * per push with a real change goes to this machine's standing Inbox thread,
  * none for churn. A rejected push replays the commits onto upstream, taking
- * upstream's values for volatile fields (see {@link settleConflict}); only two
- * real changes to the same setting ask, once per conflict, and keep the local
- * commit. Failures are logged and left for the next run, never raised, so a
- * pull that calls this carries on. Gives back the upstream head it fetched
+ * upstream's values for volatile fields (see {@link settleRebaseConflicts});
+ * only two real changes to the same setting ask, once per conflict, and keep
+ * the local commit; a push that carries no real change never asks. Failures
+ * are logged and left for the next run, never raised, so a pull that calls
+ * this carries on. Gives back the upstream head it fetched
  * before pushing, or an empty string when it didn't get as far as a fetch, so a
  * caller can tell whether the push took in commits made elsewhere.
  */
@@ -324,10 +325,14 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       ? yield* pushBranch({ cwd: repoPath, io: "capture" })
       : null;
 
-    if (
-      pushed?.rebaseFailed === true &&
-      (yield* settleRebaseConflicts(repoPath, list))
-    )
+    // A pull that stopped on a conflict is settled by settings; only that can
+    // tell two real changes clashing from a rebase that couldn't run
+    const settlement =
+      pushed?.rebaseFailed === true
+        ? yield* settleRebaseConflicts(repoPath, list)
+        : null;
+
+    if (settlement === "settled")
       pushed = yield* pushBranch({ cwd: repoPath, io: "capture" });
 
     if (pushed?.ok) {
@@ -379,7 +384,17 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       return upstreamBefore;
     }
 
-    if (pushed === null) {
+    // Not pushed, and nothing to ask: no clash (a dropped connection, a lock,
+    // upstream moving again), or one with no real change of this machine's in
+    // it, which a churn commit never makes; the next run tries again
+    if (settlement !== "clash" || carried.length === 0) {
+      if (pushed !== null)
+        yield* log.warn(
+          settlement === "failed" || settlement === "clash"
+            ? "Settings not pushed yet: couldn't rebase onto the upstream; trying again next time"
+            : (pushed.error ?? "Settings push failed"),
+        );
+
       yield* writePending(repoPath, {
         lines: carried,
         asked: pending?.asked ?? null,
@@ -388,7 +403,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       return upstreamBefore;
     }
 
-    yield* log.warn(pushed.error ?? "Settings push failed");
+    yield* log.warn(pushed?.error ?? "Settings push failed");
 
     const head = yield* gitOutput(["rev-parse", "HEAD"], opts).pipe(
       Effect.orElseSucceed(() => ""),
@@ -400,7 +415,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
 
     const conflict = `${head.trim()}@${upstream.trim()}`;
 
-    const ask = pushed.rebaseFailed === true && conflict !== pending?.asked;
+    const ask = conflict !== pending?.asked;
 
     yield* writePending(repoPath, {
       lines: carried,

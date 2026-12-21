@@ -5,7 +5,7 @@ import {
   mergeSettings,
   parseVolatileList,
 } from "./appWrittenSettings.js";
-import { gitExitCode, gitOutput } from "./git.js";
+import { gitExitCode, gitOutput, rebaseInProgress } from "./git.js";
 
 /** Volatile fields per app-written file, as {@link parseVolatileList} reads them. */
 export type VolatileList = Readonly<Record<string, readonly string[]>>;
@@ -75,9 +75,14 @@ const MAX_REPLAYED_COMMITS = 50;
  * Replay this machine's unpushed commits onto the upstream when a push was
  * rejected because the upstream moved, settling conflicts in app-written files
  * by their settings alone (see {@link mergeSettings}): volatile fields take
- * upstream's values and this machine's real changes are kept. Returns false,
- * with the rebase aborted and the commits as they were, when anything else
- * conflicts or two real changes clash, so the caller asks.
+ * upstream's values and this machine's real changes are kept. A commit that
+ * ends up empty is dropped. When an app rewrote a file while the rebase ran,
+ * its autostash is settled the same way (see {@link settleAutostashConflicts}).
+ * Gives `settled` once the branch is on top of upstream, so the caller pushes
+ * again; `clash`, with the rebase aborted and the commits as they were, when
+ * anything else conflicts or two real changes clash, so the caller can ask;
+ * and `failed` when the rebase couldn't run or stopped for anything but a
+ * conflict (a lock or a hook, say), so the caller tries again later.
  */
 export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
   function* (repoPath: string, list: VolatileList) {
@@ -88,9 +93,23 @@ export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
       opts,
     );
 
-    for (let replayed = 0; code !== 0; replayed += 1) {
+    // A non-zero exit with no rebase left running has finished or never
+    // started; only a stopped rebase has conflicts to settle
+    for (
+      let replayed = 0;
+      code !== 0 && (yield* rebaseInProgress(repoPath));
+      replayed += 1
+    ) {
       const unmerged = yield* unmergedFiles(repoPath);
-      let settled = replayed < MAX_REPLAYED_COMMITS && unmerged.length > 0;
+
+      // Stopped with nothing unmerged (a hook or a lock), or on and on
+      if (unmerged.length === 0 || replayed >= MAX_REPLAYED_COMMITS) {
+        yield* gitExitCode(["rebase", "--abort"], opts);
+
+        return "failed" as const;
+      }
+
+      let settled = true;
 
       for (const file of unmerged) {
         const volatile = list[file];
@@ -104,7 +123,7 @@ export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
       if (!settled) {
         yield* gitExitCode(["rebase", "--abort"], opts);
 
-        return false;
+        return "clash" as const;
       }
 
       code = yield* gitExitCode(
@@ -113,7 +132,19 @@ export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
       );
     }
 
-    return true;
+    if (
+      (yield* gitExitCode(
+        ["merge-base", "--is-ancestor", "@{u}", "HEAD"],
+        opts,
+      )) !== 0
+    )
+      return "failed" as const;
+
+    // The rebase finished, but an autostash that didn't re-apply leaves the
+    // file with conflict markers in it
+    yield* settleAutostashConflicts(repoPath);
+
+    return "settled" as const;
   },
 );
 
