@@ -79,6 +79,9 @@ const URL_KEY = "X-Dot-Game-Url";
  */
 const APP_KEY = "X-Dot-Game-App";
 
+/** Marks a game shortcut that stays in SDR, as if launched with --sdr. */
+const SDR_KEY = "X-Dot-Game-Sdr";
+
 const APP_URL = "app:";
 
 const GAME_URL =
@@ -464,9 +467,10 @@ export const gameLaunch = Effect.fn("Game.launch")(function* (
     });
 
   const appId = steamAppId(steam[1]);
+  const sdr = options.sdr || (yield* shortcutWantsSdr(url));
 
   yield* Effect.acquireUseRelease(
-    enter(process.pid, options),
+    enter(process.pid, { sdr }),
     () =>
       executor
         .run("xdg-open", [url])
@@ -579,6 +583,18 @@ const readGameFiles = Effect.gen(function* () {
     return url ? [{ ...file.value, lines, group, entry, url }] : [];
   });
 }).pipe(Effect.withSpan("Game.readGameFiles"));
+
+/** Whether a game shortcut for `url` is marked to stay in SDR. */
+const shortcutWantsSdr = (url: string) =>
+  readGameFiles.pipe(
+    Effect.map((files) =>
+      files.some(
+        (file) =>
+          file.url === url && desktopValue(file.entry, SDR_KEY) === "true",
+      ),
+    ),
+    Effect.orElseSucceed(() => false),
+  );
 
 /** List the game shortcuts and whether gaming mode is on. */
 export const gameList = Effect.fn("Game.list")(function* (options: {
