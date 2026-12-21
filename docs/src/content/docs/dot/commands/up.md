@@ -398,7 +398,7 @@ dot up gh --json
 
 ## `dot up packages`
 
-Install the apt packages from the public and private lists that aren't installed, with apt-get install -y through sudo. Changed lists the packages installed. Never prompts, so it can run in the background.
+Install the apt packages from the public and private lists that aren't installed, with apt-get install -y through sudo. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand). Never prompts, so it can run in the background.
 
 ```text
 dot up packages [flags] [<repo...>]
