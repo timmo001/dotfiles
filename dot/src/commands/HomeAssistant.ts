@@ -1006,13 +1006,15 @@ const onboardDevInstance = Effect.fn("HomeAssistant.onboardDevInstance")(
  * symlinks as they are, so each relative one, such as those stow makes into the
  * private overlay, is re-pointed at the absolute path it resolves to from the
  * template. Left alone it would dangle from any directory depth other than the
- * template's.
+ * template's. The template is read from its real path, since stow may fold it
+ * into a symlink, which the copy would otherwise keep as one.
  */
 export const seedDevConfig = Effect.fn("HomeAssistant.seedDevConfig")(
   function* (template: string, config: string) {
     const fs = yield* FileSystem.FileSystem;
+    const source = yield* fs.realPath(template);
 
-    yield* fs.copy(template, config);
+    yield* fs.copy(source, config);
 
     for (const entry of yield* fs.readDirectory(config, { recursive: true })) {
       const link = join(config, entry);
@@ -1021,7 +1023,7 @@ export const seedDevConfig = Effect.fn("HomeAssistant.seedDevConfig")(
       if (target === null || isAbsolute(target)) continue;
 
       yield* fs.remove(link);
-      yield* fs.symlink(resolve(dirname(join(template, entry)), target), link);
+      yield* fs.symlink(resolve(dirname(join(source, entry)), target), link);
     }
   },
 );
