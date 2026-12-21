@@ -7,7 +7,7 @@
  */
 
 import { Clock, Duration, Effect, FileSystem, Schedule, Schema } from "effect";
-import { hostname, userInfo } from "os";
+import { userInfo } from "os";
 import { basename, join } from "path";
 import { lines, query } from "./boundedQuery.js";
 import { runElevated } from "./elevatedCommand.js";
@@ -441,9 +441,7 @@ export const upgradeFirstParty = Effect.gen(function* () {
   const actions: RecapEntry[] =
     upgraded.length > 0
       ? upgraded.map(({ name, from, to }) =>
-          notable(
-            `Upgraded ${name} ${from} -> ${to} on ${hostname().split(".")[0] ?? hostname()}`,
-          ),
+          notable(`Upgraded ${name} ${from} -> ${to}`),
         )
       : [skip("First-party packages already up to date")];
 
