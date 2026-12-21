@@ -118,6 +118,7 @@ import {
 } from "../commands/Backup.js";
 import { gitRefresh, gitWatch } from "../git/commands/Watch.js";
 import { fansRun } from "../commands/Fans.js";
+import { appWrittenPush } from "../commands/AppWritten.js";
 import {
   gameLaunch,
   gameList,
@@ -1441,6 +1442,28 @@ const stationCommand = describe(
     "dot station screen game",
     "dot station screen status",
   ],
+);
+
+const appWrittenCommand = describe(
+  Command.make("app-written").pipe(
+    Command.withSubcommands([
+      describe(
+        Command.make("push", {}, () => appWrittenPush),
+        "Commit and push real settings changes in app-written files",
+        ["dot app-written push"],
+        {
+          description:
+            "Looks at the files dotfiles-private marks with the dot-app-written attribute that .dot-app-written.yml lists, such as Plannotator's config.json. A file counts as changed when its working copy differs from HEAD once keys are sorted and its volatile fields (timestamps, counters, machine ids) are removed. The same edit gives the same answer on every machine. A real change is committed whole, so settings sync keeps working, through dot git commit with only that path, then fetched, rebased and pushed. A file that only differs in volatile fields is never committed. One line per push goes to the Settings pushed from <machine> thread in the Plannotator Inbox, and is skipped without Plannotator. A rebase conflict keeps the local commit and asks one Inbox question. dot-app-written-push.path runs it a few minutes after such a file changes, and dot update runs it before pulling the private repository.",
+        },
+      ),
+    ]),
+  ),
+  "Settings the apps on every machine write, pushed without asking",
+  ["dot app-written push"],
+  {
+    description:
+      "Apps such as Plannotator save their settings to a file in dotfiles-private on every machine. dot-app-written in its .gitattributes marks the file, so dot update takes upstream's copy when both sides changed it, and .dot-app-written.yml beside it lists the volatile fields of each marked file, which are ignored when looking for a real change.",
+  },
 );
 
 const gameCommand = describe(
@@ -4774,6 +4797,7 @@ export const dotCommand = describe(
       hdrCommand,
       macropadCommand,
       gameCommand,
+      appWrittenCommand,
       stationCommand,
       tunnelCommand,
       stowCommand,

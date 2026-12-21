@@ -21,6 +21,7 @@
       "/dot/commands/repo",
       "/dot/commands/pr",
       "/dot/commands/private",
+      "/dot/commands/app-written",
       "/dot/commands/homeassistant"
     ]
   },

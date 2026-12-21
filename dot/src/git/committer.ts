@@ -504,6 +504,8 @@ export interface PushOutcome {
   readonly message: string;
   /** Failure message when {@link PushOutcome.ok} is false. */
   readonly error?: string;
+  /** Whether the failure was the rebase onto the upstream, which left the local commit unpushed. */
+  readonly rebaseFailed?: boolean;
 }
 
 /**
@@ -584,7 +586,13 @@ export function pushBranch(
 
       const rebased = yield* rebaseOnUpstream(cwd, io);
 
-      if (!rebased.ok) return { ok: false, message: "", error: rebased.error };
+      if (!rebased.ok)
+        return {
+          ok: false,
+          message: "",
+          error: rebased.error,
+          rebaseFailed: true,
+        };
       const pushed = yield* runStep(cwd, ["push"], io);
 
       return pushed.ok
