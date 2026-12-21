@@ -1,5 +1,10 @@
 import { Option, Schema } from "effect";
-import { decodeJson, isJsonObject, type JsonValue } from "./schema.js";
+import {
+  decodeJson,
+  isJsonObject,
+  isString,
+  type JsonValue,
+} from "./schema.js";
 
 /**
  * The list of volatile fields, kept in the repository root beside the
@@ -136,7 +141,7 @@ function leaves(
 }
 
 const lineSet = (value: JsonValue) =>
-  typeof value === "string" ? value.split("\n").filter(Boolean) : [];
+  isString(value) ? value.split("\n").filter(Boolean) : [];
 
 /** What differs between two normalised settings files, by dotted path. */
 export interface SettingsChange {

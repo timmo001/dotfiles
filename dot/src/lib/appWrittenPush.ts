@@ -41,6 +41,7 @@ interface PendingPush {
 function machineName(): string {
   const raw =
     currentOmarchyHost() ?? hostname().split(".")[0] ?? "this machine";
+
   const name = raw.replace(/^arch-/, "");
 
   return name.charAt(0).toUpperCase() + name.slice(1);
@@ -148,6 +149,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
     const log = yield* OutputLog;
     const executor = yield* CommandExecutor;
     const opts = { cwd: repoPath };
+
     const listText = yield* readTextOrNull(
       join(repoPath, APP_WRITTEN_VOLATILE_FILE),
     );
@@ -270,10 +272,13 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
     const head = yield* gitOutput(["rev-parse", "HEAD"], opts).pipe(
       Effect.orElseSucceed(() => ""),
     );
+
     const upstream = yield* gitOutput(["rev-parse", "@{u}"], opts).pipe(
       Effect.orElseSucceed(() => ""),
     );
+
     const conflict = `${head.trim()}@${upstream.trim()}`;
+
     const ask = pushed.rebaseFailed === true && conflict !== pending?.asked;
 
     yield* writePending(repoPath, {
