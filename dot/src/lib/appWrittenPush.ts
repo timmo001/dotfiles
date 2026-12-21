@@ -22,7 +22,6 @@ import {
   gitRemoteOutput,
   markedAppWrittenFiles,
 } from "./git.js";
-import { currentOmarchyHost } from "./omarchyHost.js";
 import { DOT_BIN, STATE_DIR } from "./paths.js";
 import { formatCause } from "./schema.js";
 
@@ -50,10 +49,7 @@ interface PendingPush {
 
 /** The machine's name as the Inbox line says it, such as `Station` or `Desktop`. */
 function machineName(): string {
-  const raw =
-    currentOmarchyHost() ?? hostname().split(".")[0] ?? "this machine";
-
-  const name = raw.replace(/^arch-/, "");
+  const name = hostname().split(".")[0] ?? "this machine";
 
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
