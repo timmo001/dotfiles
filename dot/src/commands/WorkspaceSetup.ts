@@ -346,16 +346,61 @@ function fieldsMatch(
   ].some((value) => new RegExp(pattern).test(value));
 }
 
-function isUpkeepWindow(
-  client: Pick<
-    WorkspaceSetupLayoutClient,
-    "class" | "initialClass" | "title" | "initialTitle"
-  >,
+function classMatches(
+  client: Pick<WorkspaceSetupLayoutClient, "class" | "initialClass">,
+  pattern: string,
 ): boolean {
+  return [client.class, client.initialClass].some((value) =>
+    new RegExp(pattern).test(value),
+  );
+}
+
+function isChromeApp(
+  client: Pick<WorkspaceSetupLayoutClient, "class" | "initialClass">,
+): boolean {
+  return classMatches(client, PATTERN_CHROME_APP);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/**
+ * Chromium `--app` window class pattern for `url`: `chrome-<host>__<path>-`,
+ * or `undefined` on loopback hosts where Plannotator Inbox shares
+ * `chrome-localhost__-`.
+ */
+function upkeepAppClassPattern(url: string): string | undefined {
+  const parsed = URL.parse(url);
+
+  if (!parsed || !parsed.hostname || LOOPBACK_HOSTS.has(parsed.hostname)) {
+    return undefined;
+  }
+
+  const pathSegment = parsed.pathname
+    .replace(/^\/+|\/+$/g, "")
+    .replaceAll("/", "_");
+
+  return pathSegment === ""
+    ? `^chrome-${escapeRegExp(parsed.hostname)}__-`
+    : `^chrome-${escapeRegExp(parsed.hostname)}__${escapeRegExp(pathSegment)}_?-`;
+}
+
+function isUpkeepWindow(
+  client: WorkspaceSetupLayoutClient,
+  upkeepClassPattern?: string,
+): boolean {
+  if (!isChromeApp(client) || fieldsMatch(client, PATTERN_PLANNOTATOR)) {
+    return false;
+  }
+
   return (
-    (new RegExp(PATTERN_CHROME_APP).test(client.class) ||
-      new RegExp(PATTERN_CHROME_APP).test(client.initialClass)) &&
-    fieldsMatch(client, PATTERN_UPKEEP)
+    client.tags.includes(TAGS.upkeep) ||
+    fieldsMatch(client, PATTERN_UPKEEP) ||
+    (upkeepClassPattern !== undefined &&
+      classMatches(client, upkeepClassPattern))
   );
 }
 
@@ -363,8 +408,7 @@ function clientMatches(client: HyprlandClient, slot: Slot): boolean {
   return (
     fieldsMatch(client, slot.pattern) &&
     (slot.classPattern === undefined ||
-      new RegExp(slot.classPattern).test(client.class) ||
-      new RegExp(slot.classPattern).test(client.initialClass)) &&
+      classMatches(client, slot.classPattern)) &&
     (!slot.skipOpenCode || !client.title.startsWith("OC |")) &&
     (slot.excludePattern === undefined ||
       !fieldsMatch(client, slot.excludePattern))
@@ -404,7 +448,10 @@ function humanizeClassName(className: string): string {
     .join(" ");
 }
 
-function applicationName(client: WorkspaceSetupLayoutClient): string {
+function applicationName(
+  client: WorkspaceSetupLayoutClient,
+  upkeepClassPattern?: string,
+): string {
   if (fieldsMatch(client, PATTERN_SLACK)) return "Slack";
 
   if (fieldsMatch(client, PATTERN_DISCORD)) return "Discord";
@@ -417,15 +464,18 @@ function applicationName(client: WorkspaceSetupLayoutClient): string {
 
   if (fieldsMatch(client, PATTERN_PLANNOTATOR)) return "Plannotator";
 
-  if (isUpkeepWindow(client)) return "Upkeep";
+  if (isUpkeepWindow(client, upkeepClassPattern)) return "Upkeep";
 
   if (fieldsMatch(client, PATTERN_CHROMIUM)) return "Chromium";
 
   return humanizeClassName(client.class || client.initialClass);
 }
 
-function closeFirstName(client: WorkspaceSetupLayoutClient): string {
-  const app = applicationName(client);
+function closeFirstName(
+  client: WorkspaceSetupLayoutClient,
+  upkeepClassPattern?: string,
+): string {
+  const app = applicationName(client, upkeepClassPattern);
   const title = client.title.trim();
 
   if (title === "" || title === app) return app;
@@ -435,13 +485,15 @@ function closeFirstName(client: WorkspaceSetupLayoutClient): string {
 
 function closeFirstWindow(
   client: WorkspaceSetupLayoutClient,
+  upkeepClassPattern?: string,
 ): WorkspaceSetupBlocker {
-  return closeFirst(closeFirstName(client));
+  return closeFirst(closeFirstName(client, upkeepClassPattern));
 }
 
 function leftoverWorkspace1Window(
   clients: readonly WorkspaceSetupLayoutClient[],
   workLayout: boolean,
+  upkeepClassPattern?: string,
 ): WorkspaceSetupLayoutClient | undefined {
   return clients.find(
     (client) =>
@@ -450,7 +502,7 @@ function leftoverWorkspace1Window(
       !fieldsMatch(client, PATTERN_HERDR) &&
       !fieldsMatch(client, PATTERN_CHROMIUM) &&
       !fieldsMatch(client, PATTERN_PLANNOTATOR) &&
-      !isUpkeepWindow(client) &&
+      !isUpkeepWindow(client, upkeepClassPattern) &&
       (!workLayout || !isWorkOnlyWindow(client)),
   );
 }
@@ -465,18 +517,27 @@ function leftoverWorkspace1Window(
 export function findWorkspaceSetupBlocker(
   clients: readonly WorkspaceSetupLayoutClient[],
   workLayout: boolean,
+  upkeepUrl?: string,
 ): WorkspaceSetupBlocker | undefined {
+  const upkeepClassPattern = upkeepUrl
+    ? upkeepAppClassPattern(upkeepUrl)
+    : undefined;
+
   if (!workLayout) {
     for (const pattern of WORK_ONLY_PATTERNS) {
       const workOnly = clients.find((client) => fieldsMatch(client, pattern));
 
-      if (workOnly) return closeFirstWindow(workOnly);
+      if (workOnly) return closeFirstWindow(workOnly, upkeepClassPattern);
     }
   }
 
-  const leftover = leftoverWorkspace1Window(clients, workLayout);
+  const leftover = leftoverWorkspace1Window(
+    clients,
+    workLayout,
+    upkeepClassPattern,
+  );
 
-  if (leftover) return closeFirstWindow(leftover);
+  if (leftover) return closeFirstWindow(leftover, upkeepClassPattern);
 
   return undefined;
 }
@@ -685,7 +746,9 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       (client) =>
         client.tags.includes(slot.tag) &&
         !used.has(client.address) &&
-        clientMatches(client, slot),
+        (slot.tag === TAGS.upkeep
+          ? isChromeApp(client) && !fieldsMatch(client, PATTERN_PLANNOTATOR)
+          : clientMatches(client, slot)),
     )?.address;
 
     if (
@@ -897,7 +960,13 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         ? `Detected ${workTime ? "work-time" : "non-work-time"} mode`
         : `Using ${config.mode} mode`,
     );
-    const blocker = findWorkspaceSetupBlocker(clients, workTime);
+    const upkeepUrl = yield* upkeepDashboardUrl;
+
+    const upkeepClassPattern = upkeepUrl
+      ? upkeepAppClassPattern(upkeepUrl)
+      : undefined;
+
+    const blocker = findWorkspaceSetupBlocker(clients, workTime, upkeepUrl);
 
     if (blocker) {
       yield* logStep(blocker.message);
@@ -914,8 +983,6 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       false,
     );
 
-    const upkeepUrl = yield* upkeepDashboardUrl;
-
     if (!upkeepUrl)
       yield* logStep(
         "Skipping Upkeep (no $UPKEEP_SERVER or timmo.upkeep url setting)",
@@ -924,11 +991,13 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     const upkeep = upkeepUrl
       ? slot(
           TAGS.upkeep,
-          PATTERN_UPKEEP,
+          upkeepClassPattern
+            ? `${upkeepClassPattern}|${PATTERN_UPKEEP}`
+            : PATTERN_UPKEEP,
           `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${upkeepUrl}`,
           2,
           false,
-          undefined,
+          PATTERN_PLANNOTATOR,
           PATTERN_CHROME_APP,
         )
       : undefined;
