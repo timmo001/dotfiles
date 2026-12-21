@@ -29,11 +29,11 @@ BarWidget {
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
   readonly property real openPanelIndicatorWidth: content.implicitWidth
   // Counts cover only the attached Herdr workspace's repository; other repositories
-  // surface when they have local changes, need a pull, need you or have CI or security problems.
+  // surface when they have local changes or need a pull.
   readonly property string activePath: git && git.herdrContext && git.herdrContext.repository
     ? git.herdrContext.repository.path : ""
   // The theme's colors for each count: changes and branch movement as running,
-  // what needs you as ok, alerts as warning, the rest muted
+  // the idle icon as muted
   readonly property StatusColors status: StatusColors {}
   readonly property var displaySegments: {
     var idle = [{ text: "\uF418", color: status.muted }]
@@ -57,26 +57,10 @@ BarWidget {
       add("\u2191", active.ahead, status.running)
       add("\u2193", active.behind, status.running)
     }
-    var notificationRepo = git.notificationRepositories.find(function(entry) { return entry.path === root.activePath })
-    var kinds = notificationRepo && notificationRepo.kinds ? notificationRepo.kinds : {}
-    add("\uF0F3 ", kinds["needs-you"] || 0, status.ok)
-    add("\uF071 ", kinds.alert || 0, status.warning)
-    add("\uF27A ", kinds.people || 0, status.muted)
-    add("\uDB81\uDEA9 ", kinds.quiet || 0, status.muted)
-
-    var activeSlugs = (notificationRepo && notificationRepo.slugs ? notificationRepo.slugs : [])
-      .map(function(slug) { return String(slug).toLowerCase() })
-    var elsewhere = git.threads.filter(function(thread) {
-      return thread.unread && activeSlugs.indexOf(String(thread.repo).toLowerCase()) < 0
-    })
     add("\u2193 ", git.repos.filter(function(repo) { return repo.path !== root.activePath && repo.behind > 0 }).length, status.running)
-    add("\uF0F3 ", elsewhere.filter(function(thread) { return thread.kind === "needs-you" }).length, status.ok)
-    add("\uF071 ", elsewhere.filter(function(thread) { return thread.kind === "alert" }).length, status.warning)
     return segments
   }
-  readonly property string tooltipText: git
-    ? [git.diffTooltip || git.diffError, git.notificationTooltip || git.notificationsError, git.pullRequestTooltip].filter(function(value) { return value !== "" }).join("\n\n")
-    : "Git status unavailable"
+  readonly property string tooltipText: git ? (git.diffTooltip || git.diffError) : "Git status unavailable"
 
   function activeWidget() {
     if (root.activeInstance) return root
@@ -97,17 +81,6 @@ BarWidget {
     var widget = activeWidget()
     if (widget && widget !== root) { widget.openOther(); return }
     if (panelLoader.item) panelLoader.item.open("other")
-  }
-
-  // Opens a repository's issues or pull requests with one selected; kind is "issue" or "pull".
-  // Returns selected, pending while the list loads, or missing when the panel doesn't list it.
-  function openItem(kind, repo, number) {
-    root.open(JSON.stringify({ view: kind === "issue" ? "issues" : "pulls", repo: repo, number: number }))
-    if (!root.git || !(kind === "issue" ? root.git.issuesLoaded : root.git.pullRequestsLoaded)) return "pending"
-    var entry = (kind === "issue" ? root.git.issueRepositories : root.git.pullRequestRepositories)
-      .find(function(candidate) { return candidate.repo.toLowerCase() === repo.toLowerCase() })
-    var items = entry ? (kind === "issue" ? entry.issues : entry.pulls) : []
-    return items.some(function(item) { return item.number === number }) ? "selected" : "missing"
   }
 
   function close() {
@@ -181,35 +154,11 @@ BarWidget {
         target: "timmo.git"
         function refresh(): void { if (root.git) root.git.refresh() }
         function open(): void { root.open() }
-        function pulls(repo: string): void { root.open(JSON.stringify({ view: "pulls", repo: repo })) }
-        function issues(repo: string): void { root.open(JSON.stringify({ view: "issues", repo: repo })) }
-        function issue(repo: string, number: int): string { return root.openItem("issue", repo, number) }
-        function pullRequest(repo: string, number: int): string { return root.openItem("pull", repo, number) }
         function repo(path: string): void { root.open(JSON.stringify({ view: "repo", path: path })) }
         // Opens the repository and pulls it, showing dot update's progress and result in the panel.
         function pull(path: string): void { root.open(JSON.stringify({ view: "repo", path: path, pull: true })) }
         function commit(path: string, sha: string, subject: string, author: string, date: string): void {
           root.open(JSON.stringify({ view: "commit", path: path, sha: sha, subject: subject, author: author, date: date }))
-        }
-        function pullsStatus(): string {
-          var panel = panelLoader.item
-          return JSON.stringify({
-            opened: root.opened, view: panel ? panel.view : "", repo: panel ? panel.selectedPullRequestRepo : "",
-            rows: panel ? panel.panelRows.filter(function(row) { return row.section === "pulls" || row.section === "pulls-empty" }).map(function(row) { return { key: row.key, kind: row.kind, title: row.primaryText } }) : [],
-            cursor: panel ? panel.cursorKey : "", loaded: root.git ? root.git.pullRequestsLoaded : false,
-            busy: root.git ? root.git.pullRequestsBusy : false, error: root.git ? root.git.pullRequestsError : "Service unavailable",
-            count: root.git ? root.git.pullRequestCount : 0, readyCount: root.git ? root.git.readyPullRequestCount : 0
-          })
-        }
-        function issuesStatus(): string {
-          var panel = panelLoader.item
-          return JSON.stringify({
-            opened: root.opened, view: panel ? panel.view : "", repo: panel ? panel.selectedIssueRepo : "",
-            rows: panel ? panel.panelRows.filter(function(row) { return row.section === "issues" || row.section === "issues-empty" }).map(function(row) { return { key: row.key, kind: row.kind, title: row.primaryText } }) : [],
-            cursor: panel ? panel.cursorKey : "", loaded: root.git ? root.git.issuesLoaded : false,
-            busy: root.git ? root.git.issuesBusy : false, error: root.git ? root.git.issuesError : "Service unavailable",
-            count: root.git ? root.git.issueCount : 0
-          })
         }
         function other(): void { root.openOther() }
         function close(): void { root.close() }

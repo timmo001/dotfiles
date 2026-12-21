@@ -29,28 +29,10 @@ Panel {
   readonly property bool contextShown: contextRows.length > 0 || filterController.indexForKey("action:context-refresh") >= 0
   readonly property bool actionsShown: view !== "overview" && filteredActions.length > 0
   readonly property bool repositoriesShown: ["overview", "changed", "other"].indexOf(view) >= 0 && (!filterController.filterText || filteredRepos.length > 0 || filterController.indexForKey("action:repositories-refresh") >= 0 || filterController.indexForKey("action:pull-changed") >= 0)
-  readonly property bool notificationsShown: (view === "overview" || view === "notifications") && (!filterController.filterText || filteredThreads.length > 0 || filteredFooterActions.length > 0 || filterController.indexForKey("action:notifications-refresh") >= 0 || filterController.indexForKey("action:notifications-dismiss") >= 0)
   readonly property bool logShown: ["overview", "repo", "commits"].indexOf(view) >= 0 && (!filterController.filterText || filteredLogRows.length > 0 || filterController.indexForKey("action:log-refresh") >= 0)
   property string view: "overview"
   property var selectedRepo: null
   property string selectedRepoView: "changed"
-  property string selectedPullRequestRepo: ""
-  property string selectedPullRequestView: "overview"
-  property string pullRequestCursorKey: ""
-  readonly property bool pullRequestView: view === "pulls" || view === "pull-repo"
-  readonly property var selectedPullRequests: service ? service.pullRequestRepositories.find(function(repo) { return repo.repo.toLowerCase() === selectedPullRequestRepo.toLowerCase() || repo.name.toLowerCase() === selectedPullRequestRepo.toLowerCase() }) || null : null
-  readonly property var filteredPullRequestRows: filterController.filteredModel.filter(function(row) { return row.section === "pulls" || row.section === "pulls-empty" })
-  property string selectedIssueRepo: ""
-  property string selectedIssueView: "overview"
-  // The pull request or issue the agent picker opens, as { kind, repo, value }.
-  property var selectedAgentItem: null
-  property string issueCursorKey: ""
-  // A pull request or issue a deep link asked for; selected once its row exists.
-  property string targetItemKind: ""
-  property int targetItemNumber: 0
-  readonly property bool issueView: view === "issues" || view === "issue-repo"
-  readonly property var selectedIssues: service ? service.issueRepositories.find(function(repo) { return repo.repo.toLowerCase() === selectedIssueRepo.toLowerCase() || repo.name.toLowerCase() === selectedIssueRepo.toLowerCase() }) || null : null
-  readonly property var filteredIssueRows: filterController.filteredModel.filter(function(row) { return row.section === "issues" || row.section === "issues-empty" })
   property string selectedAgentView: "repo"
   readonly property string cursorKey: filterController.selectedEntry() ? filterController.selectedEntry().key : ""
   readonly property bool selectedRepoCanPull: service !== null && !!service.canPullRepo(selectedRepo)
@@ -65,16 +47,6 @@ Panel {
   readonly property int repoCount: service ? service.repos.length : 0
   readonly property int changedRepoCount: service ? service.changedRepos.length : 0
   readonly property int otherRepoCount: service ? service.otherRepos.length : 0
-  readonly property int threadCount: service ? service.threads.length : 0
-  readonly property int allThreadCount: service ? service.notificationAllCount : 0
-  readonly property bool notificationReviewEnabled: service !== null && !service.notificationLaunching && allThreadCount > 0
-  readonly property int otherThreadCount: Math.max(0, allThreadCount - threadCount)
-  readonly property int hiddenDependencyCount: service ? Math.min(otherThreadCount, service.notificationHiddenBotCount) : 0
-  readonly property string hiddenThreadText: [
-    hiddenDependencyCount ? hiddenDependencyCount + (hiddenDependencyCount === 1 ? " dependency" : " dependencies") : "",
-    otherThreadCount - hiddenDependencyCount ? (otherThreadCount - hiddenDependencyCount) + (otherThreadCount - hiddenDependencyCount === 1 ? " other" : " others") : ""
-  ].filter(Boolean).join(" · ")
-  readonly property string notificationCountText: threadCount + (threadCount === 1 ? " notification" : " notifications") + " (" + (hiddenThreadText || "0 others") + ")"
   readonly property var panelRows: withSectionToggles(buildPanelRows())
   // Rows in collapsed sections stay rendered for their counts but leave keyboard navigation.
   readonly property var navigationRows: filterController.filteredModel.filter(function(row) {
@@ -83,8 +55,6 @@ Panel {
   })
   readonly property var filteredActions: filterRows("action")
   readonly property var filteredRepos: filterRows("repo")
-  readonly property var filteredThreads: filterRows("thread")
-  readonly property var filteredFooterActions: filterRows("footer-action")
   readonly property var workspaceContext: service ? service.herdrContext : null
   readonly property var contextRows: filterRows("context-action")
   property string contextCursorKey: ""
@@ -199,8 +169,7 @@ Panel {
   function sectionId(row) {
     if (row.kind === "toggle" || row.kind === "navigation") return ""
     if (row.kind === "action") return view === "overview" ? "repositories" : "actions"
-    return ({ "pull-status": "pull-status", context: "context", repo: "repositories", thread: "notifications", footer: "notifications",
-      pulls: "pulls", "pulls-empty": "pulls-empty", issues: "issues", "issues-empty": "issues-empty", log: "log" })[row.section] || ""
+    return ({ "pull-status": "pull-status", context: "context", repo: "repositories", log: "log" })[row.section] || ""
   }
 
   function toggleRow(id) {
@@ -250,18 +219,8 @@ Panel {
       rows.push(actionRow("commit-web", "Open on GitHub", ""), diff, direct, plannotator, plannotatorFull, guide)
       return groupActions(rows, ["commit-open", "commit-review"])
     }
-    if (pullRequestView) {
-      rows.push(navigationRow(view === "pulls" || selectedPullRequestView === "overview" ? "Back to Git overview" : "Back to all tracked repositories"))
-      if (view === "pull-repo" && selectedPullRequests) rows.push(actionRow("pulls-web", "Open pull requests on GitHub", ""))
-      return rows.concat(pullRequestRows())
-    }
-    if (issueView) {
-      rows.push(navigationRow(view === "issues" || selectedIssueView === "overview" ? "Back to Git overview" : "Back to all tracked repositories"))
-      if (view === "issue-repo" && selectedIssues) rows.push(actionRow("issues-web", "Open issues on GitHub", ""))
-      return rows.concat(issueRows())
-    }
     if (view === "agent") {
-      rows.push(navigationRow(selectedAgentView === "overview" ? "Back to Git overview" : (selectedAgentView === "commit" ? "Back to commit" : (selectedAgentView === "issue-repo" ? "Back to issues" : (selectedAgentView === "pull-repo" ? "Back to pull requests" : "Back to repository")))))
+      rows.push(navigationRow(selectedAgentView === "overview" ? "Back to Git overview" : (selectedAgentView === "commit" ? "Back to commit" : "Back to repository")))
       var agents = service ? service.installedAgents : []
       for (var i = 0; i < agents.length; i++) {
         var agent = agents[i]
@@ -320,32 +279,8 @@ Panel {
     if (view === "overview") {
       rows.push(actionRow("other", "Other tracked repositories", "󰙅"))
     }
-    var threads = service && (view === "overview" || view === "notifications") ? service.threads : []
-    if (view === "overview" || view === "notifications") {
-      if (notificationReviewEnabled) rows.push(headerActionRow("notifications-dismiss", "Review dependency notifications", "thread"))
-      rows.push(headerActionRow("notifications-refresh", "Refresh notifications", "thread"))
-    }
-    for (var k = 0; k < threads.length; k++) {
-      var thread = threads[k]
-      rows.push({
-        key: "thread:" + String(thread.webUrl || k),
-        kind: "thread",
-        section: "thread",
-        value: thread,
-        primaryText: thread.repo,
-        secondaryText: [thread.title, thread.reason, thread.type].join(" ")
-      })
-    }
-    if (view === "overview" || view === "notifications") {
-      rows.push(footerActionRow(
-        "notifications",
-        "GitHub notifications",
-        notificationCountText,
-        ""
-      ))
-    }
     if (view === "overview") {
-      rows = rows.concat(pullRequestRows(), issueRows(), logRows())
+      rows = rows.concat(logRows())
     }
     return rows
   }
@@ -490,170 +425,10 @@ Panel {
     return preformatted(lines)
   }
 
-  // The overview hides work repositories outside work time; the workspace section and tracking pages still list them.
-  function overviewRepositories(repositories) {
-    return view === "overview" ? repositories.filter(function(repo) { return !repo.offSchedule }) : repositories.slice()
-  }
-
-  function pullRequestRows() {
-    var rows = [headerActionRow("pulls-refresh", "Refresh pull requests", "pulls")]
-    if (view === "pull-repo") {
-      if (selectedPullRequests) selectedPullRequests.pulls.forEach(function(pr) {
-        rows.push({ key: "pull:" + selectedPullRequests.repo + ":" + pr.number, kind: "pull", section: "pulls", value: pr,
-          primaryText: "#" + pr.number + " " + pr.title,
-          secondaryText: pullRequestDetail(pr), ready: pullRequestReady(pr) })
-      })
-      return rows
-    }
-    var repositories = service ? overviewRepositories(service.pullRequestRepositories).sort(function(a, b) { return a.name.localeCompare(b.name) }) : []
-    var withPulls = repositories.filter(function(repo) { return repo.pulls.length > 0 || (view === "pulls" && (repo.error || repo.checkedAt === null)) })
-    var withoutPulls = view === "pulls" ? repositories.filter(function(repo) { return repo.pulls.length === 0 && !repo.error && repo.checkedAt !== null }) : []
-    withPulls.concat(withoutPulls).forEach(function(repo) {
-      var empty = withoutPulls.indexOf(repo) >= 0
-      rows.push({ key: "pull-repo:" + repo.repo, kind: "pull-repo", section: empty ? "pulls-empty" : "pulls", value: repo,
-        primaryText: repo.name + (empty ? "" : "  ›"),
-        secondaryText: pullRepositorySummary(repo), ready: repo.pulls.some(pullRequestReady) })
-    })
-    if (view === "overview") {
-      var all = actionRow("pulls", "All tracked repositories", "󰙅")
-      all.kind = "pull-action"
-      all.section = "pulls"
-      rows.push(all)
-    }
-    return rows
-  }
-
-  function pullRequestReady(pr) {
-    return !pr.draft && pr.checks === "pass"
-  }
-
-  function pullRequestDetail(pr) {
-    var status = pr.draft ? "Draft" : pullRequestReady(pr) ? "Ready" : ({ fail: "Failed", pending: "Pending", cancelled: "Cancelled", none: "No passing checks", unknown: "CI unavailable" })[pr.checks] || "CI unavailable"
-    var failing = pr.failingChecks || []
-    var brief = failing.length ? " · Failed: " + failing.slice(0, 2).join(", ") + (failing.length > 2 ? " +" + (failing.length - 2) : "") : ""
-    return pr.author + " · " + status + brief
-  }
-
-  function pullRepositorySummary(repo) {
-    if (repo.checkedAt === null) return repo.error || "Not checked yet"
-    var readyCount = repo.pulls.filter(pullRequestReady).length
-    var draftCount = repo.pulls.filter(function(pr) { return pr.draft }).length
-    return repo.pulls.length + " open · " + readyCount + " ready" + (draftCount ? " · " + draftCount + " draft" + (draftCount === 1 ? "" : "s") : "") + (repo.error ? " · stale: " + repo.error : "")
-  }
-
-  function pullRequestStatus() {
-    if (!service || !service.pullRequestsLoaded) return "Loading pull requests"
-    var messages = [service.pullRequestsError].filter(function(value) { return value !== "" })
-    var repositories = view === "pull-repo" ? (selectedPullRequests ? [selectedPullRequests] : []) : overviewRepositories(service.pullRequestRepositories)
-    repositories.forEach(function(repo) {
-      if (repo.error) messages.push(repo.name + ": " + repo.error)
-    })
-    if (messages.length) return messages.join("\n")
-    if (view === "pull-repo") return selectedPullRequests
-      ? (selectedPullRequests.pulls.length ? "" : "No open pull requests")
-      : "Repository unavailable or tracking disabled"
-    if (!repositories.length) return "No repositories enabled for pull request tracking"
-    return repositories.some(function(repo) { return repo.pulls.length > 0 }) ? "" : "No open pull requests"
-  }
-
   // reset() lands on the first row after Back, which is now a heading toggle.
   function selectFirstRow() {
     var index = filterController.navigationEntries.findIndex(function(entry) { return entry.navigation !== true && entry.kind !== "toggle" })
     if (index >= 0) filterController.selectIndex(index)
-  }
-
-  // Selects the deep-linked row and drops the target once found, or once its list has loaded without it.
-  function selectTargetItem(kind, repo) {
-    if (targetItemKind !== kind || !repo || !service) return false
-    var key = kind + ":" + repo.repo + ":" + targetItemNumber
-    var index = filterController.indexForKey(key)
-    if (index < 0 && !(kind === "issue" ? service.issuesLoaded : service.pullRequestsLoaded)) return false
-    targetItemKind = ""
-    if (index < 0) return false
-    filterController.selectIndex(index)
-    revealTimer.requestedKey = key
-    revealTimer.restart()
-    return true
-  }
-
-  function selectFirstPullRequest() {
-    if (view !== "pull-repo") return
-    if (selectTargetItem("pull", selectedPullRequests)) return
-    var index = filterController.navigationEntries.findIndex(function(entry) { return entry.kind === "pull" })
-    if (index < 0) index = filterController.indexForKey("action:pulls-web")
-    filterController.selectIndex(index)
-  }
-
-  function issueKey(repo, issue) {
-    return "issue:" + repo.repo + ":" + issue.number
-  }
-
-  function issueRows() {
-    var rows = [headerActionRow("issues-refresh", "Refresh issues", "issues")]
-    if (view === "issue-repo") {
-      if (selectedIssues) selectedIssues.issues.forEach(function(issue) {
-        rows.push({ key: issueKey(selectedIssues, issue), kind: "issue", section: "issues", value: issue,
-          primaryText: "#" + issue.number + " " + issue.title, secondaryText: issueDetail(issue) })
-      })
-      return rows
-    }
-    var repositories = service ? overviewRepositories(service.issueRepositories).sort(function(a, b) { return a.name.localeCompare(b.name) }) : []
-    var withIssues = repositories.filter(function(repo) { return repo.issues.length > 0 || (view === "issues" && (repo.error || repo.checkedAt === null)) })
-    var withoutIssues = view === "issues" ? repositories.filter(function(repo) { return repo.issues.length === 0 && !repo.error && repo.checkedAt !== null }) : []
-    withIssues.concat(withoutIssues).forEach(function(repo) {
-      var empty = withoutIssues.indexOf(repo) >= 0
-      rows.push({ key: "issue-repo:" + repo.repo, kind: "issue-repo", section: empty ? "issues-empty" : "issues", value: repo,
-        primaryText: repo.name + (empty ? "" : "  ›"),
-        secondaryText: issueRepositorySummary(repo) })
-    })
-    if (view === "overview") {
-      var all = actionRow("issues", "All tracked repositories", "󰙅")
-      all.kind = "issue-action"
-      all.section = "issues"
-      rows.push(all)
-    }
-    return rows
-  }
-
-  function issueDetail(issue) {
-    var details = [issue.author].concat(issue.labels.slice(0, 3))
-    if (issue.comments) details.push(issue.comments + (issue.comments === 1 ? " comment" : " comments"))
-    return details.join(" · ")
-  }
-
-  function issueRepositorySummary(repo) {
-    if (repo.checkedAt === null) return repo.error || "Not checked yet"
-    return repo.issues.length + " open" + (repo.error ? " · stale: " + repo.error : "")
-  }
-
-  function issueStatus() {
-    if (!service || !service.issuesLoaded) return "Loading issues"
-    var messages = [service.issuesError].filter(function(value) { return value !== "" })
-    var repositories = view === "issue-repo" ? (selectedIssues ? [selectedIssues] : []) : overviewRepositories(service.issueRepositories)
-    repositories.forEach(function(repo) {
-      if (repo.error) messages.push(repo.name + ": " + repo.error)
-    })
-    if (messages.length) return messages.join("\n")
-    if (view === "issue-repo") return selectedIssues
-      ? (selectedIssues.issues.length ? "" : "No open issues")
-      : "Repository unavailable or tracking disabled"
-    if (!repositories.length) return "No repositories enabled for issue tracking"
-    return repositories.some(function(repo) { return repo.issues.length > 0 }) ? "" : "No open issues"
-  }
-
-  function selectFirstIssue() {
-    if (view !== "issue-repo") return
-    if (selectTargetItem("issue", selectedIssues)) return
-    var index = filterController.navigationEntries.findIndex(function(entry) { return entry.kind === "issue" })
-    if (index < 0) index = filterController.indexForKey("action:issues-web")
-    filterController.selectIndex(index)
-  }
-
-  // Picks an agent for one pull request or issue; kind is "pull" or "issue".
-  function showItemAgentPicker(kind, repo, value) {
-    if (!repo || !value) return
-    showAgentPicker(repo)
-    selectedAgentItem = { kind: kind, repo: repo, value: value }
   }
 
   // Follow-ups once a pull ends. A failed pull can retry here, or in a terminal whose dot update offers recovery.
@@ -707,37 +482,6 @@ Panel {
       actionRow("actions", "Open GitHub Actions", "󰜎")
     )
     rows = groupActions(rows, ["open", "review"])
-    var notificationEntry = service ? service.notificationRepository(repo) : null
-    if (notificationEntry) {
-      var review = actionRow("repo-notifications", "Review notifications…", "")
-      var slugs = (notificationEntry.slugs || []).map(function(slug) { return String(slug).toLowerCase() })
-      var threads = service.threads.filter(function(thread) { return thread.unread !== false && slugs.indexOf(String(thread.repo || "").toLowerCase()) >= 0 })
-      if (threads.length) rows = rows.concat(trackedGroup("repo-notifications", "Notifications", review.icon, service.notificationSummary(repo), threads.map(function(thread) {
-        var row = actionRow("repo-thread:" + thread.id, thread.title, review.icon)
-        row.secondaryText = [thread.reason, thread.type].filter(Boolean).join(" · ")
-        return row
-      }).concat([review])))
-      else if (notificationEntry.count) {
-        review.primaryText = "Notifications"
-        review.secondaryText = service.notificationSummary(repo)
-        review.showSecondary = true
-        rows.push(review)
-      }
-    }
-    var pulls = trackedRepository(service ? service.pullRequestRepositories : [], repo)
-    if (pulls) rows = rows.concat(trackedGroup("repo-pulls", "Pull requests…", "", pullRepositorySummary(pulls), pulls.pulls.map(function(pr) {
-      var row = actionRow("repo-pull:" + pr.number, "#" + pr.number + " " + pr.title, "")
-      row.secondaryText = pullRequestDetail(pr)
-      row.agentItem = { kind: "pull", repo: pulls, value: pr }
-      return row
-    }).concat([actionRow("repo-pulls-web", "Open pull requests on GitHub", "")])))
-    var issues = trackedRepository(service ? service.issueRepositories : [], repo)
-    if (issues) rows = rows.concat(trackedGroup("repo-issues", "Issues…", "", issueRepositorySummary(issues), issues.issues.map(function(issue) {
-      var row = actionRow("repo-issue:" + issue.number, "#" + issue.number + " " + issue.title, "")
-      row.secondaryText = issueDetail(issue)
-      row.agentItem = { kind: "issue", repo: issues, value: issue }
-      return row
-    }).concat([actionRow("repo-issues-web", "Open issues on GitHub", "")])))
     return rows
   }
 
@@ -748,53 +492,15 @@ Panel {
       || { name: current.name, path: current.path, statusKnown: false }
   }
 
-  // Counts for the workspace heading: local changes, unread notifications, open pull requests and issues.
+  // Counts for the workspace heading: modified, ahead and behind.
   function contextSummary() {
     var repo = contextRepository()
     if (!repo) return ""
-    var notifications = service.notificationRepository(repo)
-    var pulls = trackedRepository(service.pullRequestRepositories, repo)
-    var issues = trackedRepository(service.issueRepositories, repo)
     return [
       ["", Number(repo.modified || 0)],
       ["", Number(repo.ahead || 0)],
-      ["", Number(repo.behind || 0)],
-      ["", notifications ? notifications.count : 0],
-      ["", pulls ? pulls.pulls.length : 0],
-      ["", issues ? issues.issues.length : 0]
+      ["", Number(repo.behind || 0)]
     ].filter(function(count) { return count[1] > 0 }).map(function(count) { return count[0] + " " + count[1] }).join("  ")
-  }
-
-  function trackedRepository(repositories, repo) {
-    if (!repo || !repo.path) return null
-    return repositories.find(function(entry) { return entry.path === repo.path }) || null
-  }
-
-  // A collapsible group like groupActions, without the quick button, for a repository's tracked pull requests or issues.
-  function trackedGroup(id, label, icon, summary, members) {
-    var expanded = !!filterController.filterText || !!expandedGroups[id]
-    var header = actionRow("group:" + id, label + (expanded ? "  ▾" : "  ›"), icon)
-    header.secondaryText = summary
-    header.showSecondary = true
-    return [header].concat(expanded ? members.map(function(row) {
-      row.child = true
-      row.showSecondary = !!row.secondaryText
-      return row
-    }) : [])
-  }
-
-  function openTrackedAction(action, modifiers) {
-    var pulls = action.indexOf("repo-pull") === 0
-    var tracked = trackedRepository(pulls ? service.pullRequestRepositories : service.issueRepositories, selectedRepo)
-    if (!tracked) return
-    close()
-    if (action === "repo-pulls-web") return service.openPulls(tracked, modifiers)
-    if (action === "repo-issues-web") return service.openIssues(tracked, modifiers)
-    var number = Number(action.slice(action.indexOf(":") + 1))
-    var items = pulls ? tracked.pulls : tracked.issues
-    var item = items.find(function(entry) { return Number(entry.number) === number })
-    if (pulls) service.openPullRequest(tracked, item, modifiers)
-    else service.openIssue(tracked, item, modifiers)
   }
 
   // Each group lists its actions with the short name its quick button shows.
@@ -872,44 +578,18 @@ Panel {
     return row
   }
 
-  function footerActionRow(action, label, secondaryText, icon) {
-    var row = actionRow(action, label, icon)
-    row.kind = "footer-action"
-    row.section = "footer"
-    row.secondaryText = secondaryText
-    return row
-  }
-
   function filterRows(kind) {
     return filterController.filteredModel.filter(function(entry) { return entry.kind === kind })
   }
 
   function open(payloadJson) {
     var initialView = "overview"
-    selectedPullRequestRepo = ""
-    selectedPullRequestView = "overview"
-    selectedIssueRepo = ""
-    selectedIssueView = "overview"
-    selectedAgentItem = null
-    targetItemKind = ""
     expandedGroups = ({})
     sectionOverrides = ({})
     var target = null
     try {
       var payload = JSON.parse(String(payloadJson || "{}"))
-      var number = Number(payload.number || 0)
-      if (payload.view === "notifications") initialView = payload.view
       if ((payload.view === "repo" || payload.view === "commit") && String(payload.path || "").charAt(0) === "/") target = payload
-      if (payload.view === "pulls") {
-        selectedPullRequestRepo = String(payload.repo || "")
-        initialView = selectedPullRequestRepo ? "pull-repo" : "pulls"
-        if (selectedPullRequestRepo && Number.isInteger(number) && number > 0) { targetItemKind = "pull"; targetItemNumber = number }
-      }
-      if (payload.view === "issues") {
-        selectedIssueRepo = String(payload.repo || "")
-        initialView = selectedIssueRepo ? "issue-repo" : "issues"
-        if (selectedIssueRepo && Number.isInteger(number) && number > 0) { targetItemKind = "issue"; targetItemNumber = number }
-      }
     } catch (error) {
     }
     view = initialView
@@ -919,9 +599,6 @@ Panel {
     var pulling = !!target && (target.pull === true || target.resume === true) && view === "repo"
     if (pulling && target.pull === true && service) service.pullRepositories([selectedRepo], true)
     if (service) service.refreshHerdrContext()
-    if (service) { service.notificationLaunchError = ""; service.refreshNotifications() }
-    if ((pullRequestView || view === "overview" || view === "repo") && service) service.refreshPullRequests("read")
-    if ((issueView || view === "overview" || view === "repo") && service) service.refreshIssues("read")
     if (service) service.refreshLog("read")
     filterController.reset()
     if (target && view === "repo" && !pulling) expandedGroups = { review: true }
@@ -936,8 +613,6 @@ Panel {
       }
       if (target && view === "repo" && !pulling) filterController.selectIndex(filterController.indexForKey("action:plannotator-review"))
       panelFlick.contentY = 0
-      selectFirstPullRequest()
-      selectFirstIssue()
       filterController.forceActiveFocus()
     })
   }
@@ -978,8 +653,6 @@ Panel {
     if (!entry) return null
     if (entry.kind === "navigation") return panelHeader
     if (entry.kind === "toggle") return sectionHeading(entry.sectionId)
-    if (entry.section === "pulls" || entry.section === "pulls-empty") return pullRequestsSection.itemForKey(entry.key)
-    if (entry.section === "issues" || entry.section === "issues-empty") return issuesSection.itemForKey(entry.key)
     if (entry.kind === "pull-status-action") return pullStatusRepeater.itemAt(pullStatusRows.indexOf(entry))
     if (entry.kind === "context-action") return contextRepeater.itemAt(contextRows.indexOf(entry) + (entry.hidden ? 1 : 0))
     if (entry.section === "log") return entry.kind === "header-action" ? logHeading : logRepeater.itemAt(filteredLogRows.indexOf(entry))
@@ -987,15 +660,10 @@ Panel {
       if (entry.action === "context-refresh") return contextHeading
       if (entry.action === "pull-changed") return repositoriesHeading
       if (entry.action === "repositories-refresh") return repositoriesHeading
-      if (entry.action === "notifications-refresh" || entry.action === "notifications-dismiss") return notificationsHeading
       return null
     }
-    var rows = entry.kind === "action" ? filteredActions
-      : (entry.kind === "repo" ? filteredRepos
-        : (entry.kind === "thread" ? filteredThreads : filteredFooterActions))
-    var repeater = entry.kind === "action" ? (view === "overview" ? overviewActionRepeater : actionRepeater)
-      : (entry.kind === "repo" ? repoRepeater
-        : (entry.kind === "thread" ? threadRepeater : footerActionRepeater))
+    var rows = entry.kind === "action" ? filteredActions : filteredRepos
+    var repeater = entry.kind === "action" ? (view === "overview" ? overviewActionRepeater : actionRepeater) : repoRepeater
     return repeater.itemAt(rows.indexOf(entry) + (entry.hidden ? 1 : 0))
   }
 
@@ -1008,10 +676,8 @@ Panel {
       }
       return null
     }
-    if (id.indexOf("pulls") === 0) return pullRequestsSection.itemForKey("toggle:" + id)
-    if (id.indexOf("issues") === 0) return issuesSection.itemForKey("toggle:" + id)
     return ({ "pull-status": pullStatusHeading, context: contextHeading, actions: actionsHeading, repositories: repositoriesHeading,
-      notifications: notificationsHeading, log: logHeading })[id] || null
+      log: logHeading })[id] || null
   }
 
   function scrollCursorIntoView() {
@@ -1032,7 +698,6 @@ Panel {
 
   function showView(nextView, focusKey) {
     revealTimer.stop()
-    targetItemKind = ""
     expandedGroups = ({})
     view = nextView
     filterController.reset()
@@ -1042,8 +707,6 @@ Panel {
       filterController.reset()
       panelFlick.contentY = 0
       selectFirstRow()
-      selectFirstPullRequest()
-      selectFirstIssue()
       var index = focusKey ? filterController.indexForKey(focusKey) : -1
       if (index >= 0) {
         filterController.selectIndex(index)
@@ -1062,7 +725,6 @@ Panel {
   function showAgentPicker(repo) {
     selectedAgentView = view
     selectedRepo = repo
-    selectedAgentItem = null
     service.agentLaunchError = ""
     showView("agent")
   }
@@ -1085,24 +747,8 @@ Panel {
       groups[action.slice(6)] = !groups[action.slice(6)]
       expandedGroups = groups
     }
-    else if (action === "pulls-refresh") service.refreshPullRequests("refresh")
-    else if (action === "pulls") showView("pulls")
-    else if (action === "pulls-web") { close(); service.openPulls(selectedPullRequests, modifiers) }
-    else if (action === "back" && pullRequestView) showView(view === "pulls" ? "overview" : selectedPullRequestView)
-    else if (action === "issues-refresh") service.refreshIssues("refresh")
-    else if (action === "issues") showView("issues")
-    else if (action === "issues-web") { close(); service.openIssues(selectedIssues, modifiers) }
-    else if (action === "back" && issueView) showView(view === "issues" ? "overview" : selectedIssueView)
     else if (action === "context-refresh") service.refreshHerdrContext(true)
     else if (action === "repositories-refresh") service.refreshRepositories()
-    else if (action === "notifications-refresh") service.refreshNotifications()
-    else if (action === "notifications-dismiss" && notificationReviewEnabled) service.openNotificationReview(null, "dependencies")
-    else if (action === "repo-notifications") service.openNotificationReview(selectedRepo, "all")
-    else if (/^repo-(pulls?|issues?)(-web|:)/.test(action)) openTrackedAction(action, modifiers)
-    else if (action.indexOf("repo-thread:") === 0) {
-      var thread = service.threads.find(function(entry) { return String(entry.id) === action.slice(12) })
-      if (thread) { close(); service.openThread(thread, modifiers) }
-    }
     else if (action === "back" && view === "agent") showView(selectedAgentView)
     else if (action === "log-refresh") service.refreshLog("refresh")
     else if (action === "log-web") { close(); service.openCommitsWeb(selectedLogRepo, modifiers) }
@@ -1119,11 +765,8 @@ Panel {
     else if (action === "changed" || action === "other") showView(action)
     else if (action === "agent") showAgentPicker(selectedRepo)
     else if (action === "back") showView(view === "repo" ? selectedRepoView : "overview")
-    else if (action === "notifications") { close(); service.openNotifications(modifiers) }
     else if (action.indexOf("agent:") === 0 && selectedRepo) {
       if (selectedAgentView === "commit" && selectedCommit) service.openCommitAgent(selectedCommit.repo, selectedCommit.commit, selectedCommitAgentTask, action.slice(6), modifiers)
-      else if (selectedAgentItem && selectedAgentItem.kind === "issue") service.openIssueAgent(selectedAgentItem.repo, selectedAgentItem.value, action.slice(6), modifiers)
-      else if (selectedAgentItem && selectedAgentItem.kind === "pull") service.openPullRequestAgent(selectedAgentItem.repo, selectedAgentItem.value, action.slice(6), modifiers)
       else service.openAgent(selectedRepo, action.slice(6), "", modifiers)
     }
     else if (selectedRepo) {
@@ -1136,29 +779,12 @@ Panel {
     }
   }
 
-  function activateThread(thread, modifiers) {
-    if (!service || !thread) return
-    close()
-    service.openThread(thread, modifiers)
-  }
-
   function activateEntry(entry, modifiers) {
     if (entry.kind === "toggle") toggleSection(entry.sectionId)
-    else if (entry.kind === "action" || entry.kind === "navigation" || entry.kind === "footer-action" || entry.kind === "header-action" || entry.kind === "pull-action" || entry.kind === "issue-action" || entry.kind === "log-action" || entry.kind === "pull-status-action") activateAction(entry.action, modifiers)
+    else if (entry.kind === "action" || entry.kind === "navigation" || entry.kind === "header-action" || entry.kind === "log-action" || entry.kind === "pull-status-action") activateAction(entry.action, modifiers)
     else if (entry.kind === "log") activateLog(entry.value)
-    else if (entry.kind === "pull-repo") {
-      if (entry.value.pulls.length === 0 && entry.value.checkedAt !== null && !entry.value.error) { close(); service.openPulls(entry.value, modifiers) }
-      else { selectedPullRequestRepo = entry.value.repo; selectedPullRequestView = view; showView("pull-repo") }
-    }
-    else if (entry.kind === "pull") { close(); service.openPullRequest(selectedPullRequests, entry.value, modifiers) }
-    else if (entry.kind === "issue-repo") {
-      if (entry.value.issues.length === 0 && entry.value.checkedAt !== null && !entry.value.error) { close(); service.openIssues(entry.value, modifiers) }
-      else { selectedIssueRepo = entry.value.repo; selectedIssueView = view; showView("issue-repo") }
-    }
-    else if (entry.kind === "issue") { close(); service.openIssue(selectedIssues, entry.value, modifiers) }
     else if (entry.kind === "context-action") { selectedRepo = entry.value; activateAction(entry.action, modifiers) }
     else if (entry.kind === "repo") showRepoActions(entry.value)
-    else if (entry.kind === "thread") activateThread(entry.value, modifiers)
   }
 
   function repoDetail(repo) {
@@ -1184,18 +810,6 @@ Panel {
     return values.join(" · ") || String(rows.length)
   }
 
-  function threadSummary(rows) {
-    var counts = {}
-    rows.forEach(function(row) { counts[row.value.kind] = (counts[row.value.kind] || 0) + 1 })
-    var labels = [["needs-you", "needs you", "need you"], ["alert", "alert", "alerts"], ["people", "people", "people"], ["quiet", "quiet", "quiet"]]
-    var values = labels.filter(function(label) { return counts[label[0]] }).map(function(label) {
-      return counts[label[0]] + " " + (counts[label[0]] === 1 ? label[1] : label[2])
-    })
-    if (!values.length) values.push(String(rows.length))
-    if (!filterController.filterText && hiddenThreadText) values.push(hiddenThreadText)
-    return values.join(" · ")
-  }
-
   Timer {
     interval: 1000
     running: root.opened && root.service !== null && root.service.pulling
@@ -1214,31 +828,12 @@ Panel {
   Connections {
     target: root.service
     function onAgentOpened() { if (root.view === "agent") root.close() }
-    function onNotificationReviewOpened() { root.close() }
     function onPanelUpdated() {
       var key = root.cursorKey
       root.syncSelectedRepo()
       Qt.callLater(function() {
         var index = filterController.indexForKey(key)
         if (index >= 0) filterController.selectIndex(index)
-      })
-    }
-    function onPullRequestsUpdating() { root.pullRequestCursorKey = root.cursorKey }
-    function onPullRequestsUpdated() {
-      Qt.callLater(function() {
-        if (root.view === "pull-repo" && root.selectTargetItem("pull", root.selectedPullRequests)) return
-        var index = filterController.indexForKey(root.pullRequestCursorKey)
-        if (index >= 0) filterController.selectIndex(index)
-        else root.selectFirstPullRequest()
-      })
-    }
-    function onIssuesUpdating() { root.issueCursorKey = root.cursorKey }
-    function onIssuesUpdated() {
-      Qt.callLater(function() {
-        if (root.view === "issue-repo" && root.selectTargetItem("issue", root.selectedIssues)) return
-        var index = filterController.indexForKey(root.issueCursorKey)
-        if (index >= 0) filterController.selectIndex(index)
-        else root.selectFirstIssue()
       })
     }
     function onContextUpdating() { root.contextCursorKey = root.cursorKey }
@@ -1271,7 +866,7 @@ Panel {
       onBackRequested: if (root.view === "overview") root.close(); else root.activateAction("back")
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
-      onRefreshRequested: if (root.pullRequestView) root.activateAction("pulls-refresh"); else if (root.issueView) root.activateAction("issues-refresh"); else root.service.refresh()
+      onRefreshRequested: root.service.refresh()
 
       PanelFlickable {
         id: panelFlick
@@ -1296,8 +891,8 @@ Panel {
             backHasCursor: root.cursorKey === "action:back"
             onBackHovered: filterController.cursorIndex = filterController.indexForKey("action:back")
             onBackActivated: root.activateAction("back")
-            title: root.view === "commit" ? (root.selectedCommit ? root.selectedCommit.commit.subject : "Commit") : root.pullRequestView ? (root.view === "pulls" ? "All tracked repositories" : (root.selectedPullRequests ? root.selectedPullRequests.name : "Pull requests")) : root.issueView ? (root.view === "issues" ? "All tracked repositories" : (root.selectedIssues ? root.selectedIssues.name : "Issues")) : (root.view === "agent" ? "Open in agent" : (root.view === "repo" && root.selectedRepo ? String(root.selectedRepo.name) : (root.view === "commits" ? (root.logRepoMode && root.selectedRepo ? String(root.selectedRepo.name) : "Recent commits") : (root.view === "overview" ? "Git" : (root.view === "changed" ? "Changed" : (root.view === "notifications" ? "Notifications" : "Other"))))))
-            meta: root.view === "commit" ? (root.selectedCommit ? root.selectedCommit.repo.name + " · " + root.selectedCommit.commit.sha.slice(0, 7) : "") : root.pullRequestView ? (root.view === "pull-repo" ? "Open pull requests · recently updated first" : "Pull request tracking") : root.issueView ? (root.view === "issue-repo" ? "Open issues · recently updated first" : "Issue tracking") : (root.view === "agent" && root.selectedRepo ? String(root.selectedRepo.name) : (root.view === "repo" && root.selectedRepo ? root.repoDetail(root.selectedRepo) : (root.view === "commits" ? "Last " + root.logWindowHours + " hours" + (root.logRepoMode ? "" : " · all repositories") : (root.view === "overview" ? root.changedRepoCount + " changed · " + root.notificationCountText : (root.view === "changed" ? root.changedRepoCount + " repositories" : (root.view === "notifications" ? root.notificationCountText : root.otherRepoCount + " repositories"))))))
+            title: root.view === "commit" ? (root.selectedCommit ? root.selectedCommit.commit.subject : "Commit") : (root.view === "agent" ? "Open in agent" : (root.view === "repo" && root.selectedRepo ? String(root.selectedRepo.name) : (root.view === "commits" ? (root.logRepoMode && root.selectedRepo ? String(root.selectedRepo.name) : "Recent commits") : (root.view === "overview" ? "Git" : (root.view === "changed" ? "Changed" : "Other")))))
+            meta: root.view === "commit" ? (root.selectedCommit ? root.selectedCommit.repo.name + " · " + root.selectedCommit.commit.sha.slice(0, 7) : "") : (root.view === "agent" && root.selectedRepo ? String(root.selectedRepo.name) : (root.view === "repo" && root.selectedRepo ? root.repoDetail(root.selectedRepo) : (root.view === "commits" ? "Last " + root.logWindowHours + " hours" + (root.logRepoMode ? "" : " · all repositories") : (root.view === "overview" ? root.changedRepoCount + " changed" : (root.view === "changed" ? root.changedRepoCount + " repositories" : root.otherRepoCount + " repositories")))))
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
             look: root.look
@@ -1565,7 +1160,7 @@ Panel {
                   Row {
                     id: contextActionRow
                     anchors.left: parent.left
-                    anchors.right: contextItemButtons.visible ? contextItemButtons.left : parent.right
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.margins: Style.space(8)
                     anchors.leftMargin: Style.space(modelData.child ? 28 : 8)
@@ -1599,46 +1194,6 @@ Panel {
                     }
                   }
                   Text { visible: !!modelData.quick; anchors.right: parent.right; anchors.rightMargin: Style.space(16); anchors.verticalCenter: parent.verticalCenter; text: modelData.chevron || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
-                  // Mouse only, like the pull request ignore button; the keyboard opens the row itself.
-                  Row {
-                    id: contextItemButtons
-                    visible: !!modelData.agentItem
-                    anchors.right: parent.right
-                    anchors.rightMargin: Style.space(8)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Style.space(4)
-                    PanelActionButton {
-                      radius: height / 2
-                      iconText: "󱚣"
-                      tooltipText: "Open in agent"
-                      foreground: root.contentForeground
-                      fontFamily: root.contentFontFamily
-                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                      onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
-                    }
-                    PanelActionButton {
-                      radius: height / 2
-                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                      enabled: root.service !== null && !root.service.agentLaunching
-                      iconText: "󰘬"
-                      tooltipText: "Check out pull request"
-                      foreground: root.contentForeground
-                      fontFamily: root.contentFontFamily
-                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                      onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
-                    }
-                    PanelActionButton {
-                      radius: height / 2
-                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                      enabled: root.service !== null && !root.service.pullRequestsBusy
-                      iconText: "󰈉"
-                      tooltipText: "Ignore pull request"
-                      foreground: root.contentForeground
-                      fontFamily: root.contentFontFamily
-                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                      onClicked: root.service.ignorePullRequest(modelData.agentItem.repo, modelData.agentItem.value)
-                    }
-                  }
                 }
               }
             }
@@ -1690,7 +1245,7 @@ Panel {
                   Row {
                     id: actionRow
                     anchors.left: parent.left
-                    anchors.right: actionItemButtons.visible ? actionItemButtons.left : parent.right
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.leftMargin: Style.space(modelData.child ? 28 : 8)
                     anchors.rightMargin: Style.space(8)
@@ -1724,45 +1279,6 @@ Panel {
                     }
                   }
                   Text { visible: !!modelData.quick; anchors.right: parent.right; anchors.rightMargin: Style.space(16); anchors.verticalCenter: parent.verticalCenter; text: modelData.chevron || ""; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body }
-                  Row {
-                    id: actionItemButtons
-                    visible: !!modelData.agentItem
-                    anchors.right: parent.right
-                    anchors.rightMargin: Style.space(8)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Style.space(4)
-                    PanelActionButton {
-                      radius: height / 2
-                      iconText: "󱚣"
-                      tooltipText: "Open in agent"
-                      foreground: root.contentForeground
-                      fontFamily: root.contentFontFamily
-                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                      onClicked: root.showItemAgentPicker(modelData.agentItem.kind, modelData.agentItem.repo, modelData.agentItem.value)
-                    }
-                    PanelActionButton {
-                      radius: height / 2
-                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                      enabled: root.service !== null && !root.service.agentLaunching
-                      iconText: "󰘬"
-                      tooltipText: "Check out pull request"
-                      foreground: root.contentForeground
-                      fontFamily: root.contentFontFamily
-                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                      onClicked: root.service.checkoutPullRequest(modelData.agentItem.repo, modelData.agentItem.value)
-                    }
-                    PanelActionButton {
-                      radius: height / 2
-                      visible: !!modelData.agentItem && modelData.agentItem.kind === "pull"
-                      enabled: root.service !== null && !root.service.pullRequestsBusy
-                      iconText: "󰈉"
-                      tooltipText: "Ignore pull request"
-                      foreground: root.contentForeground
-                      fontFamily: root.contentFontFamily
-                      onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey(modelData.key) }
-                      onClicked: root.service.ignorePullRequest(modelData.agentItem.repo, modelData.agentItem.value)
-                    }
-                  }
                 }
               }
             }
@@ -1786,19 +1302,8 @@ Panel {
             font.pixelSize: Style.font.caption
           }
 
-          Text {
-            visible: root.service !== null && root.service.notificationLaunchError !== ""
-            width: parent.width
-            text: root.service ? root.service.notificationLaunchError : ""
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            color: root.contentForeground
-            font.family: root.contentFontFamily
-            font.pixelSize: Style.font.caption
-          }
-
           PanelCard {
-            visible: root.repositoriesShown || (root.view === "notifications" && root.filteredActions.length > 0 && root.sectionExpanded("repositories"))
+            visible: root.repositoriesShown
             look: root.look
 
             SectionHeading {
@@ -1878,7 +1383,7 @@ Panel {
             }
 
             Column {
-              visible: (root.view === "overview" || root.view === "notifications") && root.sectionExpanded("repositories")
+              visible: root.view === "overview" && root.sectionExpanded("repositories")
               width: parent.width
               spacing: Style.space(2)
               Repeater {
@@ -1913,185 +1418,6 @@ Panel {
                   }
                 }
               }
-            }
-          }
-
-          PanelCard {
-            visible: root.notificationsShown
-            look: root.look
-
-            SectionHeading {
-              id: notificationsHeading
-              visible: root.notificationsShown
-              title: "Notifications · " + root.threadSummary(root.filteredThreads)
-              icon: ""
-              foreground: root.contentForeground
-              fontFamily: root.contentFontFamily
-              refreshable: true
-              refreshing: root.service ? root.service.notificationsBusy : false
-              hasCursor: root.cursorKey === "action:notifications-refresh"
-              collapsible: root.sectionsCollapsible
-              expanded: root.sectionExpanded("notifications")
-              toggleHasCursor: root.cursorKey === "toggle:notifications"
-              onToggleHovered: filterController.cursorIndex = filterController.indexForKey("toggle:notifications")
-              onToggleRequested: root.toggleSection("notifications")
-              onRefreshHovered: filterController.cursorIndex = filterController.indexForKey("action:notifications-refresh")
-              onRefreshRequested: root.activateAction("notifications-refresh")
-              trailingControl: Component {
-                PanelActionButton {
-                  radius: height / 2
-                  enabled: root.notificationReviewEnabled
-                  iconText: "󰄬"
-                  tooltipText: "Review dependency notifications in Dotfiles"
-                  foreground: root.contentForeground
-                  fontFamily: root.contentFontFamily
-                  hasCursor: root.cursorKey === "action:notifications-dismiss"
-                  onHovered: function(hovered) { if (hovered) filterController.cursorIndex = filterController.indexForKey("action:notifications-dismiss") }
-                  onClicked: root.activateAction("notifications-dismiss")
-                }
-              }
-            }
-
-            Column {
-              visible: root.sectionExpanded("notifications")
-              width: parent.width
-              spacing: Style.space(2)
-              Repeater {
-                id: threadRepeater
-                model: root.filteredThreads
-                CursorSurface {
-                  radius: root.look.rowRadius
-                  required property int index
-                  required property var modelData
-                  x: Style.space(8)
-                  width: parent.width - Style.space(16)
-                  implicitHeight: threadColumn.implicitHeight + Style.space(12)
-                  hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                  foreground: root.contentForeground
-                  accent: modelData.value.important === true && root.bar ? root.bar.urgent : root.contentForeground
-                  Column {
-                    id: threadColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: Style.space(8)
-                    anchors.rightMargin: Style.space(8)
-                    spacing: Style.space(2)
-                    Text { width: parent.width; text: String(modelData.value.repo || ""); color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; font.bold: modelData.value.unread === true; elide: Text.ElideRight }
-                    Text { width: parent.width; text: String(modelData.value.title || ""); color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                    Text { width: parent.width; text: (modelData.value.bot === true ? "dependency · " : "") + String(modelData.value.reason || "") + " · " + String(modelData.value.type || ""); color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                  }
-                  MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateThread(modelData.value, mouse.modifiers) } }
-                }
-              }
-            }
-
-            Text {
-              visible: (root.view === "overview" || root.view === "notifications") && !filterController.filterText && root.sectionExpanded("notifications") && root.threadCount === 0 && root.service && (root.service.notificationsError !== "" || !root.service.notificationsLoaded)
-              width: parent.width
-              text: root.service && root.service.notificationsError !== "" ? root.service.notificationsError : "Loading notifications"
-              color: root.dimColor
-              font.family: root.contentFontFamily
-              font.pixelSize: Style.font.body
-              horizontalAlignment: Text.AlignHCenter
-            }
-
-            Column {
-              visible: (root.view === "overview" || root.view === "notifications") && root.sectionExpanded("notifications") && root.filteredFooterActions.length > 0
-              width: parent.width
-              spacing: Style.space(8)
-
-              Repeater {
-                id: footerActionRepeater
-                model: root.filteredFooterActions
-                Column {
-                  required property int index
-                  required property var modelData
-                  width: parent.width
-                  spacing: Style.space(8)
-
-                  CursorSurface {
-                    radius: root.look.rowRadius
-                    x: Style.space(8)
-                    width: parent.width - Style.space(16)
-                    implicitHeight: footerActionRow.implicitHeight + Style.space(12)
-                    hasCursor: filterController.cursorIndex === filterController.indexForKey(modelData.key)
-                    foreground: root.contentForeground
-                    accent: root.contentForeground
-                    Row {
-                      id: footerActionRow
-                      anchors.left: parent.left
-                      anchors.right: parent.right
-                      anchors.verticalCenter: parent.verticalCenter
-                      anchors.leftMargin: Style.space(8)
-                      anchors.rightMargin: Style.space(8)
-                      spacing: Style.space(10)
-                      Text { width: Style.space(22); text: modelData.icon; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.icon; horizontalAlignment: Text.AlignHCenter }
-                      Column {
-                        width: Math.max(0, footerActionRow.width - Style.space(32))
-                        spacing: Style.space(2)
-                        Text { width: parent.width; text: modelData.primaryText; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.body; elide: Text.ElideRight }
-                        Text { width: parent.width; text: modelData.secondaryText; color: root.dimColor; font.family: root.contentFontFamily; font.pixelSize: Style.font.caption; elide: Text.ElideRight }
-                      }
-                    }
-                    MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onEntered: filterController.cursorIndex = filterController.indexForKey(modelData.key); onClicked: function(mouse) { root.activateAction(modelData.action, mouse.modifiers) } }
-                  }
-                }
-              }
-            }
-          }
-
-          PanelCard {
-            visible: root.view === "overview" || root.pullRequestView
-            look: root.look
-
-            PullRequests {
-              id: pullRequestsSection
-              visible: root.view === "overview" || root.pullRequestView
-              width: parent.width
-              rows: root.filteredPullRequestRows
-              view: root.view
-              cursorKey: root.cursorKey
-              foreground: root.contentForeground
-              fontFamily: root.contentFontFamily
-              refreshing: root.service ? root.service.pullRequestsBusy : false
-              status: root.pullRequestStatus()
-              onHovered: function(key) { filterController.cursorIndex = filterController.indexForKey(key) }
-              onActivated: function(entry, modifiers) { root.activateEntry(entry, modifiers) }
-              onRefreshRequested: root.activateAction("pulls-refresh")
-              sectionsCollapsible: root.sectionsCollapsible
-              expanded: ({ pulls: root.sectionExpanded("pulls"), "pulls-empty": root.sectionExpanded("pulls-empty") })
-              onToggleRequested: function(id) { root.toggleSection(id) }
-              onIgnoreRequested: function(entry) { if (root.service) root.service.ignorePullRequest(root.selectedPullRequests, entry.value) }
-              onAgentRequested: function(entry) { root.showItemAgentPicker("pull", root.selectedPullRequests, entry.value) }
-              checkingOut: root.service ? root.service.agentLaunching : false
-              onCheckoutRequested: function(entry) { if (root.service) root.service.checkoutPullRequest(root.selectedPullRequests, entry.value) }
-            }
-          }
-
-          PanelCard {
-            visible: root.view === "overview" || root.issueView
-            look: root.look
-
-            Issues {
-              id: issuesSection
-              visible: root.view === "overview" || root.issueView
-              width: parent.width
-              rows: root.filteredIssueRows
-              view: root.view
-              cursorKey: root.cursorKey
-              foreground: root.contentForeground
-              fontFamily: root.contentFontFamily
-              refreshing: root.service ? root.service.issuesBusy : false
-              status: root.issueStatus()
-              onHovered: function(key) { filterController.cursorIndex = filterController.indexForKey(key) }
-              onActivated: function(entry, modifiers) { root.activateEntry(entry, modifiers) }
-              onRefreshRequested: root.activateAction("issues-refresh")
-              sectionsCollapsible: root.sectionsCollapsible
-              expanded: ({ issues: root.sectionExpanded("issues"), "issues-empty": root.sectionExpanded("issues-empty") })
-              onToggleRequested: function(id) { root.toggleSection(id) }
-              onAgentRequested: function(entry) { root.showItemAgentPicker("issue", root.selectedIssues, entry.value) }
-              onCopyRequested: function(entry) { if (root.service) root.service.copyIssueLink(entry.value) }
             }
           }
 
