@@ -23,8 +23,8 @@ IOSchedulingClass=idle
 Restart=on-failure
 RestartSec=30
 # After a self-update the worker drains, then exits with 75 to start again on
-# the new binary.
-SuccessExitStatus=75
+# the new binary. A stop interrupts it, and it exits with 130.
+SuccessExitStatus=75 130
 RestartForceExitStatus=75 SIGHUP
 
 [Install]
