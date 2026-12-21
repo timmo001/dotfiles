@@ -53,6 +53,7 @@ import {
   ensureInitCompleteMarker,
   initCompleteMarker,
 } from "../lib/initState.js";
+import { pushAppWrittenChanges } from "../lib/appWrittenPush.js";
 import {
   gitHead,
   gitOutput,
@@ -331,6 +332,10 @@ export const safePull = (
     }
 
     const before = yield* gitHead(path).pipe(Effect.orElseSucceed(() => ""));
+
+    // Settings an app saved here that are a real change go upstream first,
+    // so the pull below has nothing of this machine's to set aside
+    yield* pushAppWrittenChanges(path);
 
     yield* log.info(
       `Pulling ${style.accent(name)} ${style.dim(`(${displayPath(path)})`)}...`,
