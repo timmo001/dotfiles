@@ -1,8 +1,7 @@
 /**
- * @file The dot daemon's view of the Git panel: repository state, GitHub
- * notifications, pull requests, issues and the commit log, read every minute
- * and on request. Each part is published as soon as it is read, so a slow
- * GitHub query doesn't hold back the rest.
+ * @file The dot daemon's view of the Git panel: repository state and the
+ * commit log, read every minute and on request. Each part is published as soon
+ * as it is read, so a slow part doesn't hold back the rest.
  */
 
 import {
@@ -15,10 +14,7 @@ import {
   SubscriptionRef,
 } from "effect";
 import { diffBarValue, diffPanelValue } from "../git/commands/Diff.js";
-import { issuesValue } from "../git/commands/Issues.js";
 import { queryGitLog } from "../git/commands/Log.js";
-import { notificationsBarValue } from "../git/commands/Notifications.js";
-import { pullRequestsValue } from "../git/commands/PullRequests.js";
 import { formatCommandError } from "../git/commands/rows.js";
 import type { GitSection, GitSnapshot } from "./Rpcs.js";
 
@@ -60,9 +56,6 @@ const make = Effect.gen(function* () {
         section("diff", diffBarValue()).pipe(
           Effect.andThen(section("panel", diffPanelValue())),
         ),
-        section("notifications", notificationsBarValue()),
-        section("pullRequests", pullRequestsValue({ refresh: force })),
-        section("issues", issuesValue({ refresh: force })),
         section(
           "log",
           queryGitLog(force).pipe(
@@ -96,7 +89,7 @@ const make = Effect.gen(function* () {
   return {
     /** The Git panel's state, then each change. */
     changes: SubscriptionRef.changes(ref),
-    /** Read every part now; `force` skips the PR, issue and log caches. */
+    /** Read every part now; `force` skips the commit log cache. */
     refresh,
   };
 });

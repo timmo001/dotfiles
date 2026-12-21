@@ -118,8 +118,8 @@ The terminal wizard asks for Normal (first and default) or Home Assistant, then 
 | `--notifications-enabled` | Enable notifications; --no-notifications-enabled disables them |
 | `--notifications-schedule` `<string>` | Notification schedule: five-field cron or work |
 | `--ignore-bot-activity` | Filter bot-only activity; --no-ignore-bot-activity shows it |
-| `--pull-requests` | Show open pull requests in the Git panel; --no-pull-requests hides them |
-| `--issues` | Show open issues in the Git panel; --no-issues hides them (default: the preset, for repositories you own with GitHub issues enabled) |
+| `--pull-requests` | Track open pull requests for dot pr list; --no-pull-requests turns them off |
+| `--issues` | Track open issues for dot git issues; --no-issues turns them off (default: the preset, for repositories you own with GitHub issues enabled) |
 | `--browser` `<string>` | Named browser from dot-git.yml; empty for the desktop default |
 | `--herdr-after` `<string>` | Herdr workspace to open after; empty for none (default: last entry with the preset prefix) |
 | `--machines` `<string>` | Space- or comma-separated machines that want the repository; empty for none (default: the preset's) |

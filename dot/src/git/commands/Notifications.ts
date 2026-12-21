@@ -4,95 +4,19 @@ import type {
   GitNotificationState,
   GitNotificationThread,
 } from "../../types.js";
-import { CommandExecutor } from "../../services/CommandExecutor.js";
-import { Config } from "../../services/Config.js";
-import { managedGitHubRepos } from "../../services/GitConfig.js";
-import { managedRepoGitHubSlugs } from "../services/repoRelations.js";
 import { GitNotifications } from "../services/GitNotifications.js";
 import { notificationReasonIsImportant } from "../services/notificationStatus.js";
 import { handleCommandError, writeJsonLine, writeText } from "./rows.js";
 
 const handleNotificationError = handleCommandError("dot git notifications");
 
-/** Open the GitHub notifications view in the Omarchy shell. */
-export const notificationsOpenShell = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
-  yield* executor.run("omarchy-shell", [
-    "shell",
-    "summon",
-    "timmo.git",
-    '{"view":"notifications"}',
-  ]);
-}).pipe(Effect.withSpan("notifications.openShell"), handleNotificationError);
-
 /** Machine output: status bar JSON. */
 export const notificationsBarJson = (opts?: GitNotificationQueryOptions) =>
-  notificationsBarValue(opts).pipe(
+  refreshNotificationState({ ...opts, barFilter: true }).pipe(
+    Effect.map(formatNotificationsBarJson),
     Effect.flatMap(writeJsonLine),
     handleNotificationError,
   );
-
-/** Notification state for the bar and the Git panel, as `--bar-json` prints it. */
-export const notificationsBarValue = Effect.fn("notifications.barJson")(
-  function* (opts?: GitNotificationQueryOptions) {
-    const config = yield* Config;
-    const executor = yield* CommandExecutor;
-
-    const filteredState = yield* refreshNotificationState({
-      ...opts,
-      barFilter: true,
-    });
-
-    const repositories = yield* Effect.forEach(
-      managedGitHubRepos(config.gitConfig),
-      (repo) =>
-        Effect.gen(function* () {
-          const slugs = yield* managedRepoGitHubSlugs(repo, executor);
-
-          const threads = filteredState.inbox.filter(
-            (thread) =>
-              thread.unread &&
-              slugs.some(
-                (slug) => slug.toLowerCase() === thread.repo.toLowerCase(),
-              ),
-          );
-
-          const kinds = filteredState.threads
-            .filter(
-              (thread) =>
-                thread.unread &&
-                slugs.some(
-                  (slug) => slug.toLowerCase() === thread.repo.toLowerCase(),
-                ),
-            )
-            .reduce<Record<NotificationKind, number>>(
-              (counts, thread) => {
-                counts[notificationKind(thread)] += 1;
-
-                return counts;
-              },
-              { "needs-you": 0, alert: 0, people: 0, quiet: 0 },
-            );
-
-          return {
-            path: repo.path,
-            repo: repo.github,
-            slugs,
-            count: threads.length,
-            kinds,
-            titles: threads.slice(0, 3).map((thread) => thread.title),
-          };
-        }),
-      { concurrency: 4 },
-    );
-
-    return {
-      ...formatNotificationsBarJson(filteredState),
-      workspace: { name: "Dotfiles", path: config.publicDotfiles },
-      repositories,
-    };
-  },
-);
 
 /** Mark a notification read when opening it from the panel. */
 export const notificationsMarkRead = (threadId: string) =>

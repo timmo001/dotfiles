@@ -3,11 +3,7 @@ import {
   formatCommandError,
   handleCommandError,
 } from "../git/commands/rows.js";
-import {
-  gitItemGitHubUrl,
-  openGitItemInPanel,
-  parseGitItemLink,
-} from "../git/itemLinks.js";
+import { gitItemGitHubUrl, parseGitItemLink } from "../git/itemLinks.js";
 import {
   launchBrowser,
   LinkBrowserError,
@@ -69,8 +65,7 @@ const showOpeningLink = Effect.fn("showOpeningLink")(function* (link: string) {
  * Open a link in the browser chosen by `links` in dot-git.yml. Anything other
  * than a single HTTP or HTTPS link, such as no arguments or `--incognito`, goes
  * to the personal browser unchanged, so this can stand in as the desktop's
- * default browser. A `dot://git/...` link opens its item in the Git panel when
- * the panel lists it, and its GitHub page otherwise.
+ * default browser. A `dot://git/...` link opens its item's GitHub page.
  */
 export const linkOpen = Effect.fn("linkOpen")(
   function* (args: readonly string[], background = false) {
@@ -92,8 +87,6 @@ export const linkOpen = Effect.fn("linkOpen")(
       return yield* new LinkBrowserError({
         message: `Unsupported dot link: ${link}`,
       });
-
-    if (item && (yield* openGitItemInPanel(item))) return;
 
     const { gitConfig } = yield* Config;
 

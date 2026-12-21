@@ -66,9 +66,6 @@ export type GitSection = typeof GitSection.Type;
 export const GitSnapshot = Schema.Struct({
   diff: Schema.optionalKey(GitSection),
   panel: Schema.optionalKey(GitSection),
-  notifications: Schema.optionalKey(GitSection),
-  pullRequests: Schema.optionalKey(GitSection),
-  issues: Schema.optionalKey(GitSection),
   log: Schema.optionalKey(GitSection),
 });
 
@@ -110,8 +107,8 @@ export class DaemonRpcs extends RpcGroup.make(
   }),
   // The Git panel's state, then again after each part changes.
   Rpc.make("WatchGit", { success: GitSnapshot, stream: true }),
-  // Reads every part of the Git panel again; `force` skips the PR, issue
-  // and commit log caches, as the panel's refresh button does.
+  // Reads every part of the Git panel again; `force` skips the commit log
+  // cache, as the panel's refresh button does.
   Rpc.make("RefreshGit", {
     payload: Schema.Struct({ force: Schema.Boolean }),
     success: GitSnapshot,

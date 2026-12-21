@@ -1,9 +1,4 @@
-import { Effect } from "effect";
-import { CommandExecutor } from "../services/CommandExecutor.js";
-import { GitIssues } from "./services/GitIssues.js";
-import { GitPullRequests } from "./services/GitPullRequests.js";
-
-/** A GitHub issue or pull request the Git panel can open with a `dot://git/...` link. */
+/** A GitHub issue or pull request a `dot://git/...` link points at. */
 export interface GitItem {
   readonly kind: "issue" | "pull";
   /** GitHub `owner/repo` slug. */
@@ -62,103 +57,10 @@ export function pullRequestFromGitHubUrl(link: string): GitItem | undefined {
     : undefined;
 }
 
-/** The `dot://` link that opens an item in the Git panel. */
+/** The `dot://` link for an item; it opens the item's GitHub page. */
 export const gitItemLink = (item: GitItem) =>
   `dot://git/${item.kind}/${item.repo}/${item.number}`;
-
-/** Icon for the link that opens an item in the Git panel, shown after its GitHub link. */
-export const GIT_PANEL_ICON = "🖥️";
-
-/** Markdown icon link that opens an item in the Git panel. */
-export const gitItemPanelMarkdown = (item: GitItem) =>
-  `[${GIT_PANEL_ICON}](${gitItemLink(item)})`;
 
 /** The item's GitHub page. */
 export const gitItemGitHubUrl = (item: GitItem) =>
   `https://github.com/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`;
-
-/** Case-insensitive key for matching items. */
-export const gitItemKey = (item: GitItem) =>
-  `${item.kind}:${item.repo.toLowerCase()}#${item.number}`;
-
-/**
- * Keys of the given items that the Git panel lists, read from the same cache
- * as the panel. Repositories without tracking for that kind list nothing.
- */
-export const listedGitItems = Effect.fn("listedGitItems")(function* (
-  items: readonly GitItem[],
-) {
-  const issues = yield* GitIssues;
-  const pullRequests = yield* GitPullRequests;
-
-  const repos = new Map(
-    items.map((item) => [`${item.kind}:${item.repo.toLowerCase()}`, item]),
-  );
-
-  const listed = yield* Effect.forEach(
-    repos.values(),
-    ({ kind, repo }) =>
-      kind === "issue"
-        ? issues.query({ repo }).pipe(
-            Effect.map((found) =>
-              found.flatMap((entry) =>
-                entry.issues.map((issue) =>
-                  gitItemKey({ kind, repo, number: issue.number }),
-                ),
-              ),
-            ),
-            Effect.orElseSucceed(() => []),
-          )
-        : pullRequests.query({ repo }).pipe(
-            Effect.map((found) =>
-              found.flatMap((entry) =>
-                entry.pulls.map((pull) =>
-                  gitItemKey({ kind, repo, number: pull.number }),
-                ),
-              ),
-            ),
-            Effect.orElseSucceed(() => []),
-          ),
-    { concurrency: 4 },
-  );
-
-  return new Set(listed.flat());
-});
-
-/**
- * Open an item in the Git panel when the panel lists it. Returns false when it
- * doesn't, or the shell can't be reached, so the caller can open GitHub.
- */
-export const openGitItemInPanel = Effect.fn("openGitItemInPanel")(function* (
-  item: GitItem,
-) {
-  const listed = yield* listedGitItems([item]);
-
-  if (!listed.has(gitItemKey(item))) return false;
-
-  const executor = yield* CommandExecutor;
-
-  return yield* executor
-    .run("omarchy-shell", [
-      "shell",
-      "summon",
-      "timmo.git",
-      JSON.stringify({
-        view: item.kind === "issue" ? "issues" : "pulls",
-        repo: item.repo,
-        number: item.number,
-      }),
-    ])
-    .pipe(
-      Effect.andThen(
-        executor.run("omarchy-shell", [
-          "timmo.git",
-          item.kind === "issue" ? "issue" : "pullRequest",
-          item.repo,
-          String(item.number),
-        ]),
-      ),
-      Effect.as(true),
-      Effect.orElseSucceed(() => false),
-    );
-});

@@ -9,10 +9,7 @@ import {
   type GitItem,
   gitItemFromGitHubUrl,
   gitItemGitHubUrl,
-  gitItemKey,
   gitItemLink,
-  listedGitItems,
-  openGitItemInPanel,
   pullRequestFromGitHubUrl,
 } from "../git/itemLinks.js";
 import { HOME_DIR } from "../lib/paths.js";
@@ -246,24 +243,25 @@ const answer = Effect.gen(function* () {
     if (!item)
       return { ok: true, link: null, listed: false } satisfies NativeReply;
 
-    const listed = yield* listedGitItems([item]);
     const checkout = yield* itemCheckout(item);
 
     return {
       ok: true,
       link: gitItemLink(item),
-      listed: listed.has(gitItemKey(item)),
+      listed: false,
       checkout: checkout?.name ?? null,
     } satisfies NativeReply;
   }
 
   if (!item)
     return yield* new NativeHostError({
-      message: "No Git panel link for this page",
+      message: "Not an issue or pull request",
     });
 
-  if (!(yield* openGitItemInPanel(item)))
-    return yield* new NativeHostError({ message: "Not in the Git panel" });
+  yield* startApp(
+    ["dot", "link", "open", gitItemGitHubUrl(item)],
+    "Could not open the link",
+  );
 
   return { ok: true } satisfies NativeReply;
 });
@@ -271,8 +269,9 @@ const answer = Effect.gen(function* () {
 /**
  * `dot link native-host`: the dot links Chromium extension's native messaging
  * host. Answers one request on stdin, in Chromium's length-prefixed JSON:
- * `resolve` reports a page's `dot://` link and whether the Git panel lists it,
- * and `open` opens it in the Git panel, never falling back to the browser.
+ * `resolve` reports a page's `dot://` link (the Git panel no longer lists
+ * items, so never as listed), and `open` opens its GitHub page through
+ * `dot link open`.
  * `review` opens a pull request in a Plannotator review, from any of its tabs,
  * and `agent` starts an OpenCode agent on an issue or pull request in its
  * tracked checkout. `clear-deps` queues a run of upkeep's `notifications` job

@@ -236,7 +236,7 @@ dot git shepherd
 
 ## `dot git notifications`
 
-Open the authenticated GitHub notification inbox. Without output, query or action flags, this opens the Omarchy shell panel. --all and --participating return filtered bar JSON.
+Print the authenticated GitHub notification inbox as filtered bar JSON. --all and --participating widen the query; --mark-read marks a thread as read.
 
 ```text
 dot git notifications <subcommand> [flags]
@@ -245,15 +245,15 @@ dot git notifications <subcommand> [flags]
 **Modes**
 
 ```text
-(default)       Open the shell notification panel
---bar-json      Status-bar JSON
+(default)       Status-bar JSON
+--mark-read      Mark a thread as read
 ```
 
 **Options**
 
 | Option | Description |
 | --- | --- |
-| `--bar-json` | JSON output for status bars and shell modules |
+| `--bar-json` | JSON output for status bars (the default) |
 | `--all` | Include read notifications |
 | `--participating` | Only participating threads |
 | `--mark-read` `<string>` | Mark a thread as read |
@@ -344,7 +344,6 @@ Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requ
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
 | `--refresh` | Fetch now instead of using the 15-minute cache |
-| `--open` | Open the tracked issue page in the Git panel |
 | `--panel-json` | Return enabled repositories and their open issues as JSON |
 | `--help` `-h` | Show help information |
 
@@ -353,7 +352,6 @@ Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requ
 ```bash
 dot git issues --panel-json
 dot git issues --refresh
-dot git issues --open
 ```
 
 ## `dot git watch`
@@ -364,7 +362,7 @@ Print the Git panel's state from the dot daemon as JSON, then again after each p
 dot git watch [flags]
 ```
 
-The daemon reads the Git panel's parts every minute: diff (as dot git diff --bar-json prints it), panel (dot git diff --panel-json), notifications (dot git notifications --bar-json), pullRequests (dot pr list --panel-json), issues (dot git issues --panel-json) and log (dot git log --panel-json). Each is { value } or { error }, and is missing until it has been read once. Each part is published as soon as it is read, and the daemon also keeps the whole snapshot in $XDG_RUNTIME_DIR/dot/status/git.json for the Git panel. Exits 1 when the daemon can't be reached or stops.
+The daemon reads the Git panel's parts every minute: diff (as dot git diff --bar-json prints it), panel (dot git diff --panel-json) and log (dot git log --panel-json). Each is { value } or { error }, and is missing until it has been read once. Each part is published as soon as it is read, and the daemon also keeps the whole snapshot in $XDG_RUNTIME_DIR/dot/status/git.json for the Git panel. Exits 1 when the daemon can't be reached or stops.
 
 **Options**
 

@@ -205,15 +205,11 @@ import { gitCommitRaw } from "../git/commands/Commit.js";
 import { addToShepherd } from "../git/shepherdHandoff.js";
 import { gitWeb } from "../git/commands/Web.js";
 import { gitLog, gitLogShow } from "../git/commands/Log.js";
-import {
-  pullRequestsOpenShell,
-  pullRequestsQuery,
-} from "../git/commands/PullRequests.js";
-import { issuesOpenShell, issuesQuery } from "../git/commands/Issues.js";
+import { pullRequestsQuery } from "../git/commands/PullRequests.js";
+import { issuesQuery } from "../git/commands/Issues.js";
 import {
   notificationsBarJson,
   notificationsMarkRead,
-  notificationsOpenShell,
 } from "../git/commands/Notifications.js";
 import { notificationsDismiss } from "../git/commands/NotificationDismiss.js";
 import type { GitNotificationQueryOptions } from "../types.js";
@@ -1812,7 +1808,7 @@ const linkCommand = describe(
           },
           ({ args, background }) => linkOpen(args, background),
         ),
-        "Open a link in the work or personal browser, or a dot:// link in the Git panel",
+        "Open a link in the work or personal browser, or a dot:// link on its GitHub page",
         [
           "dot link open https://github.com/home-assistant/frontend",
           "dot link open --background http://localhost:38080/",
@@ -1821,7 +1817,7 @@ const linkCommand = describe(
         ],
         {
           description:
-            "Routes a single HTTP or HTTPS link using links in dot-git.yml: the first matching links.sites rule, then the browser of the tracked repository a GitHub link belongs to, otherwise links.personal. A site rule or repository can select work-time, which opens links.work during work time outside calendar leave and links.personal otherwise. A site rule can be limited to some OMARCHY_HOST values with hosts, and can set a Hyprland workspace: the link opens in the browser's window there that was focused last, found by its links.window_classes pattern, or in a new window moved there. With --background, a link placed on a workspace leaves focus and the cursor where they were; link-open-background runs this for PLANNOTATOR_BROWSER, so reviews Plannotator opens by itself don't pull focus. Anything else, including no arguments, goes to links.personal unchanged. The link-browser desktop entry runs this as the default web browser, so xdg-open and Omarchy's browser launcher use it. A dot://git/issue/<owner>/<repo>/<number> or dot://git/pull/... link opens that item in the Git panel when the panel lists it, and its GitHub page through the same routing otherwise; the dot-link desktop entry handles the dot:// scheme. Failures are also sent as a desktop notification.",
+            "Routes a single HTTP or HTTPS link using links in dot-git.yml: the first matching links.sites rule, then the browser of the tracked repository a GitHub link belongs to, otherwise links.personal. A site rule or repository can select work-time, which opens links.work during work time outside calendar leave and links.personal otherwise. A site rule can be limited to some OMARCHY_HOST values with hosts, and can set a Hyprland workspace: the link opens in the browser's window there that was focused last, found by its links.window_classes pattern, or in a new window moved there. With --background, a link placed on a workspace leaves focus and the cursor where they were; link-open-background runs this for PLANNOTATOR_BROWSER, so reviews Plannotator opens by itself don't pull focus. Anything else, including no arguments, goes to links.personal unchanged. The link-browser desktop entry runs this as the default web browser, so xdg-open and Omarchy's browser launcher use it. A dot://git/issue/<owner>/<repo>/<number> or dot://git/pull/... link opens that item's GitHub page through the same routing; the dot-link desktop entry handles the dot:// scheme. Failures are also sent as a desktop notification.",
         },
       ),
       describe(
@@ -1836,14 +1832,14 @@ const linkCommand = describe(
           },
           ({ urls, json }) => linkGit({ urls, json }),
         ),
-        "Print the dot:// links that open GitHub issues and pull requests in the Git panel",
+        "Print the dot:// links for GitHub issues and pull requests",
         [
           "dot link git https://github.com/timmo001/dotfiles/issues/1079",
           "dot link git https://github.com/timmo001/dotfiles/pull/1080 --json",
         ],
         {
           description:
-            "Read-only. For each URL, reports the dot://git/<issue|pull>/<owner>/<repo>/<number> link (null when the URL isn't a GitHub issue or pull request), whether the Git panel lists the item, read from the panel's cache, and, when it does, a Markdown icon link to put after the GitHub link. Agents add that icon link wherever they share GitHub issue and pull request links. Prints JSON with --json or when run under an AI agent, otherwise one line per URL.",
+            "Read-only. For each URL, reports the dot://git/<issue|pull>/<owner>/<repo>/<number> link (null when the URL isn't a GitHub issue or pull request). The Git panel no longer lists issues or pull requests, so listed is always false and markdown always null. Prints JSON with --json or when run under an AI agent, otherwise one line per URL.",
         },
       ),
       describe(
@@ -1863,12 +1859,12 @@ const linkCommand = describe(
         [],
         {
           description:
-            "Chromium runs this through the link-native-host wrapper; it isn't for running by hand. Reads one length-prefixed JSON request on stdin: resolve {url} replies with the page's dot:// link, whether the Git panel lists it, counting a pull request's tabs such as /changes, and the name of its tracked checkout, open {url} opens it in the Git panel and fails rather than opening the browser when the panel doesn't list it, review {url} opens a pull request, from any of its tabs, in a Plannotator review through uwsm-app, agent {url} starts an OpenCode agent on an issue or pull request in its tracked checkout through dot herdr repo open, with a prompt that loads the repository's matching skills and differs for items you opened, are assigned or (for issues) own the repository of, and clear-deps queues a run of upkeep's notifications job now instead of waiting for its schedule, and route {url} opens any web link through dot link open, for links clicked in web app windows. dot stow builds the extension in chromium-extension/ and writes the host manifest into each browser in links.extension.user_data_dirs in dot-git.yml.",
+            "Chromium runs this through the link-native-host wrapper; it isn't for running by hand. Reads one length-prefixed JSON request on stdin: resolve {url} replies with the page's dot:// link, listed (always false now that the Git panel doesn't list issues or pull requests), counting a pull request's tabs such as /changes, and the name of its tracked checkout, open {url} opens its GitHub page through dot link open, review {url} opens a pull request, from any of its tabs, in a Plannotator review through uwsm-app, agent {url} starts an OpenCode agent on an issue or pull request in its tracked checkout through dot herdr repo open, with a prompt that loads the repository's matching skills and differs for items you opened, are assigned or (for issues) own the repository of, and clear-deps queues a run of upkeep's notifications job now instead of waiting for its schedule, and route {url} opens any web link through dot link open, for links clicked in web app windows. dot stow builds the extension in chromium-extension/ and writes the host manifest into each browser in links.extension.user_data_dirs in dot-git.yml.",
         },
       ),
     ]),
   ),
-  "Route links to the work or personal browser, or to the Git panel",
+  "Route links to the work or personal browser",
 );
 
 const gitDiffCommand = describe(
@@ -1982,10 +1978,9 @@ const gitPullRequestsCommand = describe(
         "refresh",
         "Fetch now instead of using the 15-minute cache",
       ),
-      open: bool("open", "Open the tracked pull request page in the Git panel"),
       ignore: Flag.Int("ignore").pipe(
         Flag.withDescription(
-          "Hide a PR locally from the panel and counters; requires --repo",
+          "Hide a PR locally from the list and counters; requires --repo",
         ),
         Flag.optional,
       ),
@@ -1994,22 +1989,17 @@ const gitPullRequestsCommand = describe(
         "Return enabled repositories and their open pull requests as JSON",
       ),
     },
-    ({ repo, refresh, open, ignore, panelJson }) =>
-      Effect.gen(function* () {
-        if (open && Option.isNone(ignore))
-          return yield* pullRequestsOpenShell(optional(repo));
-
-        return yield* pullRequestsQuery(
-          { repo: optional(repo), refresh, ignore: optional(ignore) },
-          panelJson,
-        );
-      }),
+    ({ repo, refresh, ignore, panelJson }) =>
+      pullRequestsQuery(
+        { repo: optional(repo), refresh, ignore: optional(ignore) },
+        panelJson,
+      ),
   ),
   "Track open pull requests for enabled repositories, independently of GitHub notifications",
-  ["dot pr list --panel-json", "dot pr list --refresh", "dot pr list --open"],
+  ["dot pr list --panel-json", "dot pr list --refresh"],
   {
     description:
-      "Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the panel and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are shown in the panel. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.",
+      "Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the list and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are included. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.",
   },
 );
 
@@ -2022,25 +2012,16 @@ const gitIssuesCommand = describe(
         "refresh",
         "Fetch now instead of using the 15-minute cache",
       ),
-      open: bool("open", "Open the tracked issue page in the Git panel"),
       panelJson: bool(
         "panel-json",
         "Return enabled repositories and their open issues as JSON",
       ),
     },
-    ({ repo, refresh, open, panelJson }) =>
-      Effect.gen(function* () {
-        if (open) return yield* issuesOpenShell(optional(repo));
-
-        return yield* issuesQuery({ repo: optional(repo), refresh }, panelJson);
-      }),
+    ({ repo, refresh, panelJson }) =>
+      issuesQuery({ repo: optional(repo), refresh }, panelJson),
   ),
   "Track open issues for enabled repositories, independently of GitHub notifications",
-  [
-    "dot git issues --panel-json",
-    "dot git issues --refresh",
-    "dot git issues --open",
-  ],
+  ["dot git issues --panel-json", "dot git issues --refresh"],
   {
     description:
       "Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requests and are ordered by latest update. Rules under the top-level issues.exclude list hide matching issues, such as a Dependency Dashboard; each rule matches when every field it sets (title, author, label and optional repo) matches, case-insensitively. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and report an error.",
@@ -2190,10 +2171,7 @@ const gitNotificationsCommand = describe(
   Command.make(
     "notifications",
     {
-      barJson: bool(
-        "bar-json",
-        "JSON output for status bars and shell modules",
-      ),
+      barJson: bool("bar-json", "JSON output for status bars (the default)"),
       all: bool("all", "Include read notifications"),
       participating: bool("participating", "Only participating threads"),
       markRead: text("mark-read", "Mark a thread as read"),
@@ -2211,13 +2189,10 @@ const gitNotificationsCommand = describe(
         if (Option.isSome(input.markRead))
           return yield* notificationsMarkRead(input.markRead.value);
 
-        if (input.barJson || options)
-          return yield* notificationsBarJson(options);
-
-        return yield* notificationsOpenShell;
+        return yield* notificationsBarJson(options);
       }),
   ).pipe(Command.withSubcommands([notificationDismissCommand])),
-  "Open the authenticated GitHub notification inbox. Without output, query or action flags, this opens the Omarchy shell panel. --all and --participating return filtered bar JSON.",
+  "Print the authenticated GitHub notification inbox as filtered bar JSON. --all and --participating widen the query; --mark-read marks a thread as read.",
   [
     "dot git notifications",
     "dot git notifications --bar-json",
@@ -2227,8 +2202,8 @@ const gitNotificationsCommand = describe(
   ],
   {
     modes: [
-      "(default)       Open the shell notification panel",
-      "--bar-json      Status-bar JSON",
+      "(default)       Status-bar JSON",
+      "--mark-read      Mark a thread as read",
     ],
   },
 );
@@ -2257,7 +2232,7 @@ const gitCommand = describe(
         ["dot git watch"],
         {
           description:
-            "The daemon reads the Git panel's parts every minute: diff (as dot git diff --bar-json prints it), panel (dot git diff --panel-json), notifications (dot git notifications --bar-json), pullRequests (dot pr list --panel-json), issues (dot git issues --panel-json) and log (dot git log --panel-json). Each is { value } or { error }, and is missing until it has been read once. Each part is published as soon as it is read, and the daemon also keeps the whole snapshot in $XDG_RUNTIME_DIR/dot/status/git.json for the Git panel. Exits 1 when the daemon can't be reached or stops.",
+            "The daemon reads the Git panel's parts every minute: diff (as dot git diff --bar-json prints it), panel (dot git diff --panel-json) and log (dot git log --panel-json). Each is { value } or { error }, and is missing until it has been read once. Each part is published as soon as it is read, and the daemon also keeps the whole snapshot in $XDG_RUNTIME_DIR/dot/status/git.json for the Git panel. Exits 1 when the daemon can't be reached or stops.",
         },
       ),
       describe(
@@ -2952,11 +2927,11 @@ const repoInductCommand = describe(
       ),
       pullRequests: optionalBool(
         "pull-requests",
-        "Show open pull requests in the Git panel; --no-pull-requests hides them",
+        "Track open pull requests for dot pr list; --no-pull-requests turns them off",
       ),
       issues: optionalBool(
         "issues",
-        "Show open issues in the Git panel; --no-issues hides them (default: the preset, for repositories you own with GitHub issues enabled)",
+        "Track open issues for dot git issues; --no-issues turns them off (default: the preset, for repositories you own with GitHub issues enabled)",
       ),
       browser: text(
         "browser",
