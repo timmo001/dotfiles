@@ -5,6 +5,17 @@ import { ENV, envString } from "./env.js";
 
 let sudoKeepAliveActive = false;
 
+let unattendedElevation = false;
+
+/**
+ * Make every later elevated command run as `sudo -n`, so a stage with no
+ * terminal fails fast instead of opening a polkit prompt or asking for a
+ * password. The stage checks `sudo -n true` first.
+ */
+export function requireUnattendedElevation(): void {
+  unattendedElevation = true;
+}
+
 function isRoot(): boolean {
   return process.getuid?.() === 0;
 }
@@ -108,6 +119,8 @@ export function elevatedCommand(
     const executor = yield* CommandExecutor;
 
     if (isRoot()) return [command, args] as const;
+
+    if (unattendedElevation) return ["sudo", ["-n", command, ...args]] as const;
 
     const hasPkexec = (yield* executor.exitCode("which", ["pkexec"])) === 0;
     const hasSudo = (yield* executor.exitCode("which", ["sudo"])) === 0;

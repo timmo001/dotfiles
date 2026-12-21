@@ -351,9 +351,9 @@ const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
   shell: "Refresh shell modules, start the doctor check and refresh the bar",
   gh: "Install missing gh extensions and upgrade the installed ones",
   packages:
-    "Install the packages from the public and private lists that aren't installed, with pacman and yay --noconfirm. Changed lists the packages installed",
+    "Install the packages from the public and private lists that aren't installed, with pacman and yay --noconfirm. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand)",
   system:
-    "Upgrade Station headless: apply its system settings (passwordless sudo, lid, login manager, boot target, lingering and the rest), the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. Without passwordless sudo it fails rather than prompting, and on an Omarchy machine it refuses, since omarchy update runs from dot up's System group. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group still lets pacman ask",
+    "Upgrade headless: the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. It skips, rather than fail or prompt, on an Omarchy machine, where omarchy update runs from dot up's System group, and without passwordless sudo. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group still lets pacman ask",
   clean:
     "Free space without sudo: mise prune --yes, then remove files unchanged for 30 days from ~/.cache and the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed, and any disk over 95% full is a warning",
 };

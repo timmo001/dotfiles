@@ -28,6 +28,7 @@ import { gitCurrentBranch, gitOutput } from "../lib/git.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
 import { installMissingArchPackages } from "../lib/packageSetup.js";
+import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
 import {
   CACHE_DIR,
   CONFIG_DIR,
@@ -35,7 +36,6 @@ import {
   displayPath,
   expandHomePath,
 } from "../lib/paths.js";
-import { syncStationSystem } from "../lib/stationSystem.js";
 import { ensureInitCompleteMarker } from "../lib/initState.js";
 import { printJson } from "../lib/jsonStdout.js";
 import {
@@ -138,6 +138,11 @@ export interface UpStageOptions {
   readonly reload?: boolean;
   /** Whether the shell stage refreshes the update status; `dot up` does a full one after. */
   readonly refreshStatus?: boolean;
+  /**
+   * Whether nobody is there to answer a prompt, as under `--json` or without a
+   * terminal. The packages stage then skips without passwordless sudo.
+   */
+  readonly unattended?: boolean;
 }
 
 const changedBy = (actions: readonly RecapEntry[]) =>
@@ -535,24 +540,44 @@ const ghStage = Effect.gen(function* () {
 
 /**
  * Install the packages from the public and private lists that aren't
- * installed. pacman and yay run with --noconfirm, through sudo.
+ * installed. pacman and yay run with --noconfirm, through sudo. Unattended,
+ * without passwordless sudo, it skips rather than open a password or polkit
+ * prompt nobody can answer, and with it every elevated step runs as `sudo -n`.
  */
-const packagesStage = Effect.gen(function* () {
-  const installed = [
-    ...(yield* installMissingArchPackages({ scope: "public" })),
-  ];
+const packagesStage = (unattended: boolean) =>
+  Effect.gen(function* () {
+    if (unattended) {
+      const executor = yield* CommandExecutor;
 
-  yield* ensurePrivateRepo;
-  installed.push(...(yield* installMissingArchPackages({ scope: "private" })));
+      if ((yield* executor.exitCode("sudo", ["-n", "true"])) !== 0)
+        return {
+          actions: [
+            skip(
+              "sudo needs a password here, so packages can't install unattended, run dot up packages by hand",
+            ),
+          ],
+        } satisfies StageOutcome;
 
-  return {
-    actions: [
-      installed.length > 0
-        ? notable(`Installed ${installed.join(", ")}`)
-        : skip("Every listed package is installed"),
-    ],
-  } satisfies StageOutcome;
-});
+      requireUnattendedElevation();
+    }
+
+    const installed = [
+      ...(yield* installMissingArchPackages({ scope: "public" })),
+    ];
+
+    yield* ensurePrivateRepo;
+    installed.push(
+      ...(yield* installMissingArchPackages({ scope: "private" })),
+    );
+
+    return {
+      actions: [
+        installed.length > 0
+          ? notable(`Installed ${installed.join(", ")}`)
+          : skip("Every listed package is installed"),
+      ],
+    } satisfies StageOutcome;
+  });
 
 /** A root sync's outcome as a recap entry. */
 const rootSyncEntry = (synced: boolean | null, label: string) =>
@@ -565,11 +590,12 @@ const rootSyncEntry = (synced: boolean | null, label: string) =>
         );
 
 /**
- * Station's System group, headless: apply its system settings, the
- * first-party and LAN-direct units, then upgrade every package with
- * `pacman -Syu --noconfirm`. Everything goes through `sudo -n`, so without
- * passwordless sudo it fails instead of prompting. An Omarchy machine updates
- * through `omarchy update`, which needs `dot up`, so the stage refuses there.
+ * The System group, headless: upgrade every package with
+ * `pacman -Syu --noconfirm`, after the first-party and LAN-direct units.
+ * Everything goes through `sudo -n`. An Omarchy machine updates through
+ * `omarchy update`, which snapshots, runs migrations and can restart the
+ * session and prompt, and a machine without passwordless sudo can't ask, so
+ * the stage skips on either, leaving it to `dot up`'s System group.
  */
 const systemStage = Effect.gen(function* () {
   const config = yield* Config;
@@ -578,18 +604,26 @@ const systemStage = Effect.gen(function* () {
   const log = yield* OutputLog;
 
   if (config.omarchy.enabled)
-    return yield* new StageError({
-      message:
-        "Omarchy updates through omarchy update, so run dot up and tick System",
-    });
+    return {
+      actions: [
+        skip(
+          "Omarchy updates through omarchy update, which can't run unattended, run dot up and tick System by hand",
+        ),
+      ],
+    } satisfies StageOutcome;
 
   if ((yield* executor.exitCode("sudo", ["-n", "true"])) !== 0)
-    return yield* new StageError({
-      message:
-        "sudo needs a password here; dot up's System group installs Station's passwordless sudo rule",
-    });
+    return {
+      actions: [
+        skip(
+          "sudo needs a password here, so the system can't upgrade unattended, run dot up and tick System by hand",
+        ),
+      ],
+    } satisfies StageOutcome;
 
-  const actions: RecapEntry[] = [...(yield* syncStationSystem)];
+  requireUnattendedElevation();
+
+  const actions: RecapEntry[] = [];
 
   actions.push(
     rootSyncEntry(yield* syncRootFirstParty(), "the first-party upgrade unit"),
@@ -876,7 +910,7 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
       case "gh":
         return yield* ghStage;
       case "packages":
-        return yield* packagesStage;
+        return yield* packagesStage(opts.unattended ?? false);
       case "system":
         return yield* systemStage;
       case "clean":
@@ -936,6 +970,10 @@ export const upStage = Effect.fn("UpStage.command")(function* (
   const result = yield* runUpStage(stage, {
     ...opts,
     refreshStatus: opts.json,
+    unattended:
+      opts.json ||
+      process.stdin.isTTY !== true ||
+      process.stdout.isTTY !== true,
   });
 
   if (result.failed) process.exitCode = 1;

@@ -970,14 +970,18 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
       if (group === "first-party") actions.push(yield* firstPartyRootSync);
 
       // Stages never prompt, so a spinner can hold the bottom line throughout.
-      const result: UpStageResult = yield* log.withSpinner(
-        GROUP_INFO[group].title,
-        runUpStage(group, {
-          repos: group === "repos" ? pulls.map((repo) => repo.path) : [],
-          reload: opts.reload !== false && agentsNeedReload,
-          refreshStatus: false,
-        }),
-      );
+      // Packages asks for a password and prints the installers' output, so it
+      // runs without one.
+      const stage = runUpStage(group, {
+        repos: group === "repos" ? pulls.map((repo) => repo.path) : [],
+        reload: opts.reload !== false && agentsNeedReload,
+        refreshStatus: false,
+      });
+
+      const result: UpStageResult =
+        group === "packages"
+          ? yield* stage
+          : yield* log.withSpinner(GROUP_INFO[group].title, stage);
 
       updatedRepos.push(...result.updatedRepos);
       miseToolChanges.push(...result.miseTools);
