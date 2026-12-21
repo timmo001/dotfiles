@@ -709,8 +709,12 @@ const gitFileExists = Effect.fn("Git.gitFileExists")(function* (
   return path.length > 0 && (yield* pathExists(path));
 });
 
-/** Whether a rebase was left in progress. */
-const rebaseInProgress = Effect.fn("Git.rebaseInProgress")(function* (
+/**
+ * Whether a rebase was left in progress, stopped part way. Not REBASE_HEAD:
+ * git leaves that behind after a rebase whose last commit was dropped as
+ * empty, so it can't tell a finished rebase from a stopped one.
+ */
+export const rebaseInProgress = Effect.fn("Git.rebaseInProgress")(function* (
   repoPath: string,
 ) {
   return (

@@ -16,6 +16,7 @@ import {
   gitInheritExitCode,
   gitOutput,
   gitRequired,
+  rebaseInProgress,
 } from "../lib/git.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { resolveDefaultRemote } from "./remotes.js";
@@ -544,13 +545,10 @@ function rebaseOnUpstream(
       return { ok: true, text: "" };
     }
 
-    // A rebase that stopped on a conflict leaves REBASE_HEAD; a pull that
-    // couldn't reach the remote never started one
-    const conflict =
-      (yield* gitExitCode(
-        ["rev-parse", "--verify", "--quiet", "REBASE_HEAD"],
-        opts,
-      )) === 0;
+    // A rebase that stopped on a conflict is still in progress; a pull that
+    // couldn't reach the remote never started one. REBASE_HEAD can be left
+    // over from an earlier rebase that finished, so it doesn't tell them apart
+    const conflict = yield* rebaseInProgress(cwd ?? process.cwd());
 
     yield* run(["rebase", "--abort"], opts);
 
