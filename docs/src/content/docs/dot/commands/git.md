@@ -336,14 +336,14 @@ Track open issues for enabled repositories, independently of GitHub notification
 dot git issues [flags]
 ```
 
-Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requests and are ordered by latest update. Rules under the top-level issues.exclude list hide matching issues, such as a Dependency Dashboard; each rule matches when every field it sets (title, author, label and optional repo) matches, case-insensitively. Queries fetch at most every five minutes unless --refresh is supplied. Failed fetches retain the last successful list and report an error.
+Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requests and are ordered by latest update. Rules under the top-level issues.exclude list hide matching issues, such as a Dependency Dashboard; each rule matches when every field it sets (title, author, label and optional repo) matches, case-insensitively. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and report an error.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
-| `--refresh` | Fetch now instead of using the five-minute cache |
+| `--refresh` | Fetch now instead of using the 15-minute cache |
 | `--open` | Open the tracked issue page in the Git panel |
 | `--panel-json` | Return enabled repositories and their open issues as JSON |
 | `--help` `-h` | Show help information |

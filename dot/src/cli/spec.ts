@@ -1980,7 +1980,7 @@ const gitPullRequestsCommand = describe(
       repo: text("repo", "Select an enabled repository by name or GitHub slug"),
       refresh: bool(
         "refresh",
-        "Fetch now instead of using the five-minute cache",
+        "Fetch now instead of using the 15-minute cache",
       ),
       open: bool("open", "Open the tracked pull request page in the Git panel"),
       ignore: Flag.Int("ignore").pipe(
@@ -2009,7 +2009,7 @@ const gitPullRequestsCommand = describe(
   ["dot pr list --panel-json", "dot pr list --refresh", "dot pr list --open"],
   {
     description:
-      "Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the panel and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are shown in the panel. Queries fetch at most every five minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.",
+      "Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the panel and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are shown in the panel. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.",
   },
 );
 
@@ -2020,7 +2020,7 @@ const gitIssuesCommand = describe(
       repo: text("repo", "Select an enabled repository by name or GitHub slug"),
       refresh: bool(
         "refresh",
-        "Fetch now instead of using the five-minute cache",
+        "Fetch now instead of using the 15-minute cache",
       ),
       open: bool("open", "Open the tracked issue page in the Git panel"),
       panelJson: bool(
@@ -2043,7 +2043,7 @@ const gitIssuesCommand = describe(
   ],
   {
     description:
-      "Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requests and are ordered by latest update. Rules under the top-level issues.exclude list hide matching issues, such as a Dependency Dashboard; each rule matches when every field it sets (title, author, label and optional repo) matches, case-insensitively. Queries fetch at most every five minutes unless --refresh is supplied. Failed fetches retain the last successful list and report an error.",
+      "Opt in with issues.enabled in private dot-git.yml. Open issues exclude pull requests and are ordered by latest update. Rules under the top-level issues.exclude list hide matching issues, such as a Dependency Dashboard; each rule matches when every field it sets (title, author, label and optional repo) matches, case-insensitively. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and report an error.",
   },
 );
 

@@ -25,7 +25,7 @@ import {
   authorLogin,
 } from "./repositorySearch.js";
 
-const REFRESH_MS = 5 * 60 * 1000;
+const REFRESH_MS = 15 * 60 * 1000;
 
 const TrackedIssue = Schema.Struct({
   number: Schema.Int,
@@ -92,7 +92,7 @@ export interface IssueRepository {
 export interface IssueQuery {
   /** Select an enabled repository by name or GitHub slug. */
   readonly repo?: string;
-  /** Fetch immediately instead of using the five-minute cache. */
+  /** Fetch immediately instead of using the 15-minute cache. */
   readonly refresh?: boolean;
 }
 

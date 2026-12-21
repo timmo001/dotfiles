@@ -101,14 +101,14 @@ Track open pull requests for enabled repositories, independently of GitHub notif
 dot pr list [flags]
 ```
 
-Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the panel and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are shown in the panel. Queries fetch at most every five minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.
+Opt in with pull_requests.enabled in private dot-git.yml. Open PRs include drafts and automation, ordered by latest update. Use --repo <repository> --ignore <number> to hide a PR locally from the panel and all PR counters. Successful refreshes remove ignored entries once they close, merge or disappear. A non-draft PR is ready when at least one CI check passes and none fail, remain pending or are cancelled; failed check names are shown in the panel. Queries fetch at most every 15 minutes unless --refresh is supplied. Failed fetches retain the last successful list and ignore entries, and report an error.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
 | `--repo` `<string>` | Select an enabled repository by name or GitHub slug |
-| `--refresh` | Fetch now instead of using the five-minute cache |
+| `--refresh` | Fetch now instead of using the 15-minute cache |
 | `--open` | Open the tracked pull request page in the Git panel |
 | `--ignore` `<integer>` | Hide a PR locally from the panel and counters; requires --repo |
 | `--panel-json` | Return enabled repositories and their open pull requests as JSON |
