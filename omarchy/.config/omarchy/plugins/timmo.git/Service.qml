@@ -512,6 +512,55 @@ Item {
     agentLaunchProcess.running = true
   }
 
+  // Upkeep's coordinator for each repository slug, asked for the first time an Upkeep action is used.
+  property var coordinators: ({})
+  property var upkeepRequest: null
+
+  // Opens a repository's coordinator chat, pull requests or commits in Upkeep's dashboard.
+  // view is "chat", "pulls" or "commits"; base is the dashboard's address.
+  function openUpkeep(slug, view, base) {
+    if (!slug || !base || upkeepRouteProcess.running) return
+    var request = { slug: slug, view: view, base: base }
+    if (coordinators[slug]) {
+      launchUpkeep(request, coordinators[slug])
+      return
+    }
+    upkeepRequest = request
+    upkeepRouteProcess.command = ["upkeep", "coordinators", "route", "--json", JSON.stringify({ repo: slug })]
+    upkeepRouteProcess.running = true
+  }
+
+  // A repository nothing routes, or a failed lookup, opens General's chat.
+  function finishUpkeepRoute(exitCode, raw) {
+    var request = upkeepRequest
+    upkeepRequest = null
+    if (!request) return
+    var id = ""
+    if (exitCode === 0) {
+      try { id = String(JSON.parse(String(raw || "").trim()).coordinator || "") } catch (error) {}
+    }
+    if (/^[a-z0-9][a-z0-9-]*$/.test(id)) {
+      var next = Object.assign({}, coordinators)
+      next[request.slug] = id
+      coordinators = next
+    } else id = "general"
+    launchUpkeep(request, id)
+  }
+
+  function launchUpkeep(request, coordinator) {
+    var url = request.base + "/?coordinator=" + encodeURIComponent(coordinator)
+    var repo = encodeURIComponent(request.slug).replace(/%2F/g, "/")
+    if (request.view === "pulls") url += "&sheet=pull-requests&repo=" + repo
+    else if (request.view === "commits") url += "&sheet=commits&repo=" + repo
+    Quickshell.execDetached(["xdg-open", url])
+  }
+
+  Process {
+    id: upkeepRouteProcess
+    stdout: StdioCollector { id: upkeepRouteOutput; waitForEnd: true }
+    onExited: function(exitCode) { root.finishUpkeepRoute(exitCode, upkeepRouteOutput.text) }
+  }
+
   Process {
     id: agentLaunchProcess
     stderr: StdioCollector { id: agentLaunchStderr; waitForEnd: true }

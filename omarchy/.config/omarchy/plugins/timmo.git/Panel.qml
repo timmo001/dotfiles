@@ -56,6 +56,11 @@ Panel {
   readonly property var filteredActions: filterRows("action")
   readonly property var filteredRepos: filterRows("repo")
   readonly property var workspaceContext: service ? service.herdrContext : null
+  // Upkeep's dashboard address, set by the timmo.upkeep bar widget from its url setting.
+  readonly property string upkeepBase: {
+    var upkeep = bar && bar.shell ? bar.shell.serviceFor("timmo.upkeep") : null
+    return upkeep ? String(upkeep.baseUrl || "") : ""
+  }
   readonly property var contextRows: filterRows("context-action")
   property string contextCursorKey: ""
   property var selectedCommit: null
@@ -481,8 +486,18 @@ Panel {
       actionRow("web", "Open on GitHub", ""),
       actionRow("actions", "Open GitHub Actions", "󰜎")
     )
-    rows = groupActions(rows, ["open", "review"])
-    return rows
+    if (repoSlug(repo) !== "" && upkeepBase !== "") rows.push(
+      actionRow("upkeep-chat", "Open the coordinator chat in Upkeep", "\uf086"),
+      actionRow("upkeep-pulls", "Open pull requests in Upkeep", "\uf126"),
+      actionRow("upkeep-commits", "Open commits in Upkeep", "\uf1da")
+    )
+    return groupActions(rows, ["open", "review", "upkeep"])
+  }
+
+  // The repository's GitHub owner/name, from the commit log; empty for repositories not on GitHub.
+  function repoSlug(repo) {
+    var entry = service && repo && repo.path ? service.logRepository(String(repo.path)) : null
+    return entry && entry.repo ? String(entry.repo) : ""
   }
 
   function contextRepository() {
@@ -508,7 +523,8 @@ Panel {
     "commit-open": { label: "Open in…", icon: "\uf08e", actions: { "commit-web": "GitHub", "commit-diff": "Diff viewer" } },
     "commit-review": { label: "Review in Plannotator…", actions: { "commit-plannotator": "Directly", "commit-review-patch": "With an agent", "commit-review-worktree": "Full context", "commit-guide": "Guide" } },
     "open": { label: "Open in…", icon: "\uf08e", actions: { "lazygit": "Lazygit", "editor": "Editor", "agent": "Agent", "terminal": "Terminal", "web": "GitHub", "actions": "GitHub Actions" } },
-    "review": { label: "Review in Plannotator…", actions: { "plannotator-review": "Changes", "plannotator-last": "Last commit", "plannotator-annotate": "Annotate files", "plannotator-tui": "Annotate Markdown (TUI)" } }
+    "review": { label: "Review in Plannotator…", actions: { "plannotator-review": "Changes", "plannotator-last": "Last commit", "plannotator-annotate": "Annotate files", "plannotator-tui": "Annotate Markdown (TUI)" } },
+    "upkeep": { label: "Open in Upkeep…", icon: "\uf0ad", actions: { "upkeep-chat": "Coordinator chat", "upkeep-pulls": "Pull requests", "upkeep-commits": "Commits" } }
   })
 
   // Collapses related actions under a toggle row, placed where the first member was.
@@ -762,6 +778,10 @@ Panel {
     else if (action === "pull-dismiss") service.clearPull()
     else if (action === "refresh") service.refresh()
     else if (action === "pull-changed") service.pullRepositories(service.changedRepos)
+    else if (action.indexOf("upkeep-") === 0 && selectedRepo) {
+      close()
+      service.openUpkeep(repoSlug(selectedRepo), action.slice(7), upkeepBase)
+    }
     else if (action === "changed" || action === "other") showView(action)
     else if (action === "agent") showAgentPicker(selectedRepo)
     else if (action === "back") showView(view === "repo" ? selectedRepoView : "overview")
