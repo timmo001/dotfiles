@@ -470,6 +470,7 @@ interface YieldedAppFile {
   /** The `git stash` message, when {@link YieldedAppFile.action} is `stash`. */
   readonly stashMessage: string;
   /** Worktree bytes before a checkout, or null when the file was absent. */
+  readonly previous: Uint8Array | null;
   /** Whether the change was only to the file's volatile fields, so nothing of this machine's is lost. */
   readonly volatileOnly: boolean;
 }
