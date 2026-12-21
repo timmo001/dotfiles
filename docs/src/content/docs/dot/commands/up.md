@@ -457,7 +457,7 @@ dot up packages --json
 
 ## `dot up system`
 
-Upgrade headless: the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. It skips, rather than fail or prompt, on an Omarchy machine, where omarchy update runs from dot up's System group, and without passwordless sudo. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group still lets pacman ask. Never prompts, so it can run in the background.
+Upgrade headless: apply Station's system settings (lid, boot target, lingering and the rest), the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. It skips, rather than fail or prompt, on an Omarchy machine, where omarchy update runs from dot up's System group, and without passwordless sudo. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group lists the pending packages before its picker, then runs pacman -Syu --noconfirm through sudo, which can still ask for a password. Never prompts, so it can run in the background.
 
 ```text
 dot up system [flags] [<repo...>]
