@@ -1,6 +1,0 @@
-[Unit]
-Description=Push changes in app-written files
-
-[Service]
-Type=oneshot
-ExecStart=%h/.local/bin/dot app-written push
