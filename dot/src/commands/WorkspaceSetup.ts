@@ -111,6 +111,8 @@ interface Slot {
   readonly skipOpenCode: boolean;
   /** jq-compatible regex of windows this slot must not claim. */
   readonly excludePattern?: string;
+  /** Optional regex that class or initialClass must also match. */
+  readonly classPattern?: string;
 }
 
 const PATTERN_SLACK = "^chrome-app\\.slack\\.com__client";
@@ -123,9 +125,10 @@ const PATTERN_CHROMIUM = "^chromium$";
 // the Inbox prefixes with an unread count such as "(1) ".
 const PATTERN_PLANNOTATOR = "Plannotator Inbox$";
 
-// Upkeep's Catch up page as a Chromium web app, whose class is the address's
-// host followed by its path.
-const PATTERN_UPKEEP = "^chrome-.+__catch-up-";
+// Upkeep's dashboard as a Chromium web app, whose class starts with `chrome-`
+// and whose title is "Upkeep".
+const PATTERN_UPKEEP = "^Upkeep$";
+const PATTERN_CHROME_APP = "^chrome-";
 
 const PATTERN_GHOSTTY = "^com\\.mitchellh\\.ghostty$";
 
@@ -343,9 +346,25 @@ function fieldsMatch(
   ].some((value) => new RegExp(pattern).test(value));
 }
 
+function isUpkeepWindow(
+  client: Pick<
+    WorkspaceSetupLayoutClient,
+    "class" | "initialClass" | "title" | "initialTitle"
+  >,
+): boolean {
+  return (
+    (new RegExp(PATTERN_CHROME_APP).test(client.class) ||
+      new RegExp(PATTERN_CHROME_APP).test(client.initialClass)) &&
+    fieldsMatch(client, PATTERN_UPKEEP)
+  );
+}
+
 function clientMatches(client: HyprlandClient, slot: Slot): boolean {
   return (
     fieldsMatch(client, slot.pattern) &&
+    (slot.classPattern === undefined ||
+      new RegExp(slot.classPattern).test(client.class) ||
+      new RegExp(slot.classPattern).test(client.initialClass)) &&
     (!slot.skipOpenCode || !client.title.startsWith("OC |")) &&
     (slot.excludePattern === undefined ||
       !fieldsMatch(client, slot.excludePattern))
@@ -398,6 +417,8 @@ function applicationName(client: WorkspaceSetupLayoutClient): string {
 
   if (fieldsMatch(client, PATTERN_PLANNOTATOR)) return "Plannotator";
 
+  if (isUpkeepWindow(client)) return "Upkeep";
+
   if (fieldsMatch(client, PATTERN_CHROMIUM)) return "Chromium";
 
   return humanizeClassName(client.class || client.initialClass);
@@ -429,7 +450,7 @@ function leftoverWorkspace1Window(
       !fieldsMatch(client, PATTERN_HERDR) &&
       !fieldsMatch(client, PATTERN_CHROMIUM) &&
       !fieldsMatch(client, PATTERN_PLANNOTATOR) &&
-      !fieldsMatch(client, PATTERN_UPKEEP) &&
+      !isUpkeepWindow(client) &&
       (!workLayout || !isWorkOnlyWindow(client)),
   );
 }
@@ -478,11 +499,11 @@ const decodeUpkeepWidget = Schema.decodeUnknownOption(
 );
 
 /**
- * Upkeep's Catch up page: under $UPKEEP_SERVER, or else under the address the
+ * Upkeep's dashboard: under $UPKEEP_SERVER, or else under the address the
  * timmo.upkeep bar widget opens, since the Hyprland session doesn't carry the
  * shell's environment.
  */
-const upkeepCatchUpUrl = Effect.gen(function* () {
+const upkeepDashboardUrl = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   const server =
@@ -501,8 +522,8 @@ const upkeepCatchUpUrl = Effect.gen(function* () {
 
   if (!server || !URL.canParse(server)) return undefined;
 
-  return new URL("catch-up", server.endsWith("/") ? server : `${server}/`).href;
-}).pipe(Effect.withSpan("workspaceSetup.upkeepCatchUpUrl"));
+  return new URL("./", server.endsWith("/") ? server : `${server}/`).href;
+}).pipe(Effect.withSpan("workspaceSetup.upkeepDashboardUrl"));
 
 /** Run the native workspace setup workflow. */
 export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
@@ -795,6 +816,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     workspace: number,
     skipOpenCode: boolean,
     excludePattern?: string,
+    classPattern?: string,
   ): Slot => ({
     tag,
     pattern,
@@ -802,6 +824,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     workspace,
     skipOpenCode,
     excludePattern,
+    classPattern,
   });
 
   if (config.startupDelay > 0) {
@@ -891,20 +914,22 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       false,
     );
 
-    const catchUpUrl = yield* upkeepCatchUpUrl;
+    const upkeepUrl = yield* upkeepDashboardUrl;
 
-    if (!catchUpUrl)
+    if (!upkeepUrl)
       yield* logStep(
         "Skipping Upkeep (no $UPKEEP_SERVER or timmo.upkeep url setting)",
       );
 
-    const upkeep = catchUpUrl
+    const upkeep = upkeepUrl
       ? slot(
           TAGS.upkeep,
           PATTERN_UPKEEP,
-          `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${catchUpUrl}`,
+          `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${upkeepUrl}`,
           2,
           false,
+          undefined,
+          PATTERN_CHROME_APP,
         )
       : undefined;
 
@@ -925,9 +950,9 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         if (!upkeep) return;
         yield* ensureSlot(upkeep);
         const terminal = yield* addressByTag(TAGS.workspace2Terminal);
-        const catchUp = yield* addressByTag(TAGS.upkeep);
+        const upkeepWindow = yield* addressByTag(TAGS.upkeep);
 
-        if (!terminal || !catchUp) {
+        if (!terminal || !upkeepWindow) {
           yield* logStep(
             "Skipping workspace 2 tree rebuild (missing one or more windows)",
           );
@@ -936,12 +961,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         }
 
         yield* logStep("Rebuilding workspace 2 tree");
-        yield* move(config.temporaryWorkspace, catchUp);
+        yield* move(config.temporaryWorkspace, upkeepWindow);
         yield* sleep(0.2);
         yield* focus(terminal);
         yield* preselect("r");
         yield* sleep(0.1);
-        yield* move(2, catchUp);
+        yield* move(2, upkeepWindow);
         yield* sleep(0.2);
         yield* logStep("Applying workspace 2 layout sizes");
         // Half of the 2400-wide main monitor, leaving Upkeep the other half.
@@ -965,7 +990,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
 
     // Before the Inbox window, so it finds pitchfork's Inbox running rather
     // than starting one of its own.
-    yield* startPitchforkDaemon("plannotator/inbox");
+    yield* startPitchforkDaemon("plannotator/server");
 
     if (workTime) {
       yield* logStep("Preparing workspace 1 work apps");
