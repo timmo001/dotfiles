@@ -43,13 +43,22 @@ export function parseVolatileList(
   }
 }
 
-/** A volatile field as one regular expression per key segment. */
-type FieldPattern = readonly RegExp[];
+/** One key segment of a volatile field. */
+interface FieldSegment {
+  readonly pattern: RegExp;
+  /** A segment of plain digits or a lone `*`, which also names a position in a list. */
+  readonly index: boolean;
+}
+
+/** A volatile field as one pattern per key segment. */
+type FieldPattern = readonly FieldSegment[];
 
 /**
  * Turn a dotted field path into segment patterns. A segment matches one key
  * whole, and `*` inside it stands for any run of characters, so `*.stamp`
  * covers the `stamp` of every entry and `inbox*Rev` every revision counter.
+ * A segment of digits or a lone `*` also names a position in a list, so
+ * `*._battery` is the `_battery` of every item of a file that is a list.
  */
 function compileField(field: string): FieldPattern {
   return field.split(".").map((segment) => {
@@ -58,8 +67,36 @@ function compileField(field: string): FieldPattern {
       .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
       .join(".*");
 
-    return new RegExp(`^${escaped}$`, "s");
+    return {
+      pattern: new RegExp(`^${escaped}$`, "s"),
+      index: /^(\d+|\*)$/.test(segment),
+    };
   });
+}
+
+/** What a key means to the volatile fields: whether it is one, and the patterns left below it. */
+interface Descent {
+  readonly volatile: boolean;
+  readonly next: FieldPattern[];
+}
+
+/** Match a key against the volatile fields at one level. */
+function descend(
+  patterns: readonly FieldPattern[],
+  key: string,
+  inList: boolean,
+): Descent {
+  const next: FieldPattern[] = [];
+  let volatile = false;
+
+  for (const [head, ...rest] of patterns) {
+    if (!head || (inList && !head.index) || !head.pattern.test(key)) continue;
+
+    if (rest.length === 0) volatile = true;
+    else next.push(rest);
+  }
+
+  return { volatile, next };
 }
 
 /** Copy a value with its object keys sorted and the volatile fields removed. */
@@ -68,22 +105,18 @@ function canonical(
   patterns: readonly FieldPattern[],
 ): JsonValue {
   if (Array.isArray(value))
-    return value.map((item: JsonValue) => canonical(item, []));
+    return value.flatMap((item: JsonValue, position) => {
+      const { volatile, next } = descend(patterns, String(position), true);
+
+      return volatile ? [] : [canonical(item, next)];
+    });
 
   if (!isJsonObject(value)) return value;
 
   const entries: [string, JsonValue][] = [];
 
   for (const key of Object.keys(value).sort()) {
-    const next: FieldPattern[] = [];
-    let volatile = false;
-
-    for (const [head, ...rest] of patterns) {
-      if (!head?.test(key)) continue;
-
-      if (rest.length === 0) volatile = true;
-      else next.push(rest);
-    }
+    const { volatile, next } = descend(patterns, key, false);
 
     if (volatile) continue;
 
@@ -103,25 +136,170 @@ function canonical(
   return Object.fromEntries(entries);
 }
 
+/** How an app-written file is written: JSON, or YAML for a `.yml` or `.yaml` file. */
+type SettingsFormat = "json" | "yaml";
+
+const settingsFormat = (file: string): SettingsFormat =>
+  /\.ya?ml$/i.test(file) ? "yaml" : "json";
+
+/** Parse a settings file; throws when it isn't valid or isn't plain data. */
+function parseSettings(text: string, file: string): JsonValue {
+  return decodeJson(
+    settingsFormat(file) === "yaml" ? Bun.YAML.parse(text) : JSON.parse(text),
+  );
+}
+
 /**
- * The comparable form of an app-written JSON file: keys sorted at every
- * depth and the volatile fields removed, as `jq -S 'del(...)'` would print it.
- * The same edit gives the same answer on every machine. Returns null when the
- * text isn't JSON, so the caller leaves such a file alone.
+ * The comparable form of an app-written JSON or YAML file: keys sorted at
+ * every depth and the volatile fields removed, as `jq -S 'del(...)'` would
+ * print it. The same edit gives the same answer on every machine. Returns
+ * null when the text isn't valid, so the caller leaves such a file alone.
  */
 export function normaliseSettings(
   text: string,
   volatile: readonly string[],
+  file: string,
 ): string | null {
   let parsed: JsonValue;
 
   try {
-    parsed = decodeJson(JSON.parse(text));
+    parsed = parseSettings(text, file);
   } catch {
     return null;
   }
 
   return JSON.stringify(canonical(parsed, volatile.map(compileField)));
+}
+
+/** Leaf settings by path, as JSON text of the key list; arrays and empty objects are leaves. */
+function leafPaths(
+  value: JsonValue,
+  path: readonly string[],
+  into: Map<string, JsonValue>,
+): Map<string, JsonValue> {
+  if (isJsonObject(value) && Object.keys(value).length > 0) {
+    for (const [key, child] of Object.entries(value))
+      leafPaths(child, [...path, key], into);
+  } else {
+    into.set(JSON.stringify(path), value);
+  }
+
+  return into;
+}
+
+const decodeKeyPath = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+
+/** A copy of `value` with the leaf at `path` set, or removed when `leaf` is undefined. */
+function withLeaf(
+  value: JsonValue,
+  path: readonly string[],
+  leaf: JsonValue | undefined,
+): JsonValue {
+  const [key, ...rest] = path;
+
+  if (key === undefined) return leaf ?? null;
+
+  const entries: Record<string, JsonValue> = isJsonObject(value)
+    ? { ...value }
+    : {};
+
+  if (rest.length === 0 && leaf === undefined) delete entries[key];
+  else entries[key] = withLeaf(entries[key] ?? {}, rest, leaf);
+
+  return entries;
+}
+
+const sameValue = (
+  first: JsonValue | undefined,
+  second: JsonValue | undefined,
+) => JSON.stringify(first) === JSON.stringify(second);
+
+/**
+ * `merged` laid out as the file is, when `text` (the copy it was merged into)
+ * is exactly `value` in that layout, so a merge writes only what changed.
+ */
+function jsonLayout(
+  merged: JsonValue,
+  value: JsonValue,
+  text: string,
+): string | null {
+  return `${JSON.stringify(value, null, 2)}\n` === text
+    ? `${JSON.stringify(merged, null, 2)}\n`
+    : null;
+}
+
+/**
+ * Merge an app-written file that this machine and upstream both changed since
+ * `base`, as a rebase would, but counting only settings: volatile fields never
+ * conflict, and upstream's values for them are kept. Returns the text to
+ * commit, or null when the two sides changed the same setting differently, or
+ * the merge would need the file reformatted (only JSON written two-space is
+ * rewritten), so the caller asks instead. `ours` is upstream's copy and
+ * `theirs` this machine's.
+ */
+export function mergeSettings(input: {
+  readonly base: string;
+  readonly ours: string;
+  readonly theirs: string;
+  readonly volatile: readonly string[];
+  readonly file: string;
+}): string | null {
+  const patterns = input.volatile.map(compileField);
+  let base: JsonValue;
+  let ours: JsonValue;
+  let theirs: JsonValue;
+
+  try {
+    base = parseSettings(input.base, input.file);
+    ours = parseSettings(input.ours, input.file);
+    theirs = parseSettings(input.theirs, input.file);
+  } catch {
+    return null;
+  }
+
+  const settings = (value: JsonValue) =>
+    leafPaths(canonical(value, patterns), [], new Map());
+
+  const [from, upstream, here] = [
+    settings(base),
+    settings(ours),
+    settings(theirs),
+  ];
+
+  let merged = ours;
+  let changes = 0;
+
+  for (const key of new Set([...from.keys(), ...here.keys()])) {
+    const [was, mine, now] = [from.get(key), upstream.get(key), here.get(key)];
+
+    if (sameValue(was, now)) continue;
+
+    if (!sameValue(was, mine)) {
+      if (sameValue(mine, now)) continue;
+
+      return null;
+    }
+
+    merged = withLeaf(merged, decodeKeyPath(key), now);
+    changes += 1;
+  }
+
+  if (changes === 0) return input.ours;
+
+  const rendered =
+    settingsFormat(input.file) === "json"
+      ? jsonLayout(merged, ours, input.ours)
+      : null;
+
+  if (rendered !== null) return rendered;
+
+  // Upstream only moved volatile fields, so this machine's copy holds every
+  // setting; its own volatile values are the only thing that differs
+  return sameValue(canonical(base, patterns), canonical(ours, patterns))
+    ? input.theirs
+    : null;
 }
 
 /** Leaf settings by dotted path; arrays and empty objects are leaves. */
@@ -184,6 +362,10 @@ export function diffSettings(before: string, after: string): SettingsChange {
     changed,
   };
 }
+
+/** How many settings a change touches. */
+export const countSettingsChange = (change: SettingsChange) =>
+  change.changed.length + change.added.length + change.removed.length;
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;

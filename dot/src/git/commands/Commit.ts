@@ -2,9 +2,11 @@ import { relative, resolve } from "node:path";
 import type { GitHub } from "@timmo001/effect-gh";
 import { Effect, FileSystem, Schema } from "effect";
 import { gitOutput } from "../../lib/git.js";
+import { pushAppWrittenChanges } from "../../lib/appWrittenPush.js";
 import { plural } from "../../lib/runSummary.js";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
 import { Config } from "../../services/Config.js";
+import { OutputLog } from "../../services/OutputLog.js";
 import { normalizeGitHubSlug } from "../../services/GitConfig.js";
 import { GitStaging } from "../services/GitStaging.js";
 import { parseDefaultBranch } from "../remotes.js";
@@ -574,6 +576,17 @@ export function gitCommitRaw(
         push: options.push,
         amend: options.amend,
       });
+    }
+
+    // A push pulls first, and an app that wrote a settings file since the last
+    // push would leave that pull conflicting, so push those files before
+    // this commit: its own commit stays the head of what goes out
+    if (options.push && !options.amend) {
+      const top = yield* readGit(["rev-parse", "--show-toplevel"]);
+
+      yield* pushAppWrittenChanges(top.trim()).pipe(
+        Effect.provide(OutputLog.layer),
+      );
     }
 
     if (scoped) {

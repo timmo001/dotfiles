@@ -3,7 +3,7 @@ import { pushAppWrittenChanges } from "../lib/appWrittenPush.js";
 import { Config } from "../services/Config.js";
 import { OutputLog } from "../services/OutputLog.js";
 
-/** Push the real settings changes in the private repository's app-written files. */
+/** Push the changes in the private repository's app-written files. */
 export const appWrittenPush = Effect.gen(function* () {
   const config = yield* Config;
   const log = yield* OutputLog;

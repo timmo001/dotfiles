@@ -27,8 +27,8 @@ interface DefaultUnit {
 const DEFAULT_UNITS: readonly DefaultUnit[] = [
   // Wraps new game shortcuts in gaming mode as launchers write them.
   { unit: "dot-game-sync.path" },
-  // Pushes real settings changes in the private repo's app-written files a
-  // few minutes after an app saves them, such as Plannotator's config.json.
+  // Pushes changes in the private repo's app-written files a few minutes
+  // after an app saves them, such as Plannotator's config.json.
   { unit: "dot-app-written-push.path" },
   // Serves the update status to the bar, OpenCode and the CLI.
   { unit: "dot-daemon.service" },

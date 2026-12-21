@@ -9,7 +9,8 @@
  * structured output that raw git text must not corrupt (the repo-notes JSON).
  */
 
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
+import { settleAutostashConflicts } from "../lib/appWrittenResolve.js";
 import {
   gitExitCode,
   gitInheritExitCode,
@@ -504,7 +505,7 @@ export interface PushOutcome {
   readonly message: string;
   /** Failure message when {@link PushOutcome.ok} is false. */
   readonly error?: string;
-  /** Whether the failure was the rebase onto the upstream, which left the local commit unpushed. */
+  /** Whether the failure was a rebase conflict, which left the local commit unpushed; a pull that couldn't reach the remote isn't. */
   readonly rebaseFailed?: boolean;
 }
 
@@ -521,7 +522,11 @@ export interface PushOutcome {
 function rebaseOnUpstream(
   cwd: string | undefined,
   io: GitIo,
-): Effect.Effect<GitStepResult, never, CommandExecutor> {
+): Effect.Effect<
+  GitStepResult & { readonly conflict?: boolean },
+  never,
+  CommandExecutor | FileSystem.FileSystem
+> {
   const opts = cwd ? { cwd } : undefined;
   const run = io === "inherit" ? gitInheritExitCode : gitExitCode;
 
@@ -531,14 +536,31 @@ function rebaseOnUpstream(
       opts,
     );
 
-    if (code === 0) return { ok: true, text: "" };
+    if (code === 0) {
+      // An autostash that didn't re-apply leaves conflict markers in an
+      // app-written file; settle those by their settings before pushing
+      yield* settleAutostashConflicts(cwd);
+
+      return { ok: true, text: "" };
+    }
+
+    // A rebase that stopped on a conflict leaves REBASE_HEAD; a pull that
+    // couldn't reach the remote never started one
+    const conflict =
+      (yield* gitExitCode(
+        ["rev-parse", "--verify", "--quiet", "REBASE_HEAD"],
+        opts,
+      )) === 0;
+
     yield* run(["rebase", "--abort"], opts);
 
     return {
       ok: false,
       text: "",
-      error:
-        "Could not rebase on the upstream before pushing; aborted the rebase and kept your local commit. Integrate the remote changes manually with git pull --rebase=merges, then push.",
+      conflict,
+      error: conflict
+        ? "Could not rebase on the upstream before pushing; aborted the rebase and kept your local commit. Integrate the remote changes manually with git pull --rebase=merges, then push."
+        : "Could not pull the upstream before pushing; kept your local commit to push another time.",
     };
   });
 }
@@ -554,7 +576,7 @@ function rebaseOnUpstream(
  */
 export function pushBranch(
   options: PushOptions = {},
-): Effect.Effect<PushOutcome, never, CommandExecutor> {
+): Effect.Effect<PushOutcome, never, CommandExecutor | FileSystem.FileSystem> {
   const { cwd, amend = false, io = "inherit" } = options;
 
   return Effect.gen(function* () {
@@ -591,7 +613,7 @@ export function pushBranch(
           ok: false,
           message: "",
           error: rebased.error,
-          rebaseFailed: true,
+          rebaseFailed: rebased.conflict === true,
         };
       const pushed = yield* runStep(cwd, ["push"], io);
 

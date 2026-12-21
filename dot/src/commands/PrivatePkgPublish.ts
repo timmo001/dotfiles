@@ -375,7 +375,11 @@ function installPublishedPackage(
 function commitAndPushPackageRepo(
   repoPath: string,
   packageName: string,
-): Effect.Effect<boolean, never, CommandExecutor | OutputLog> {
+): Effect.Effect<
+  boolean,
+  never,
+  CommandExecutor | FileSystem.FileSystem | OutputLog
+> {
   return Effect.gen(function* () {
     const log = yield* OutputLog;
     yield* log.section("Commit private package repo");

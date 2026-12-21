@@ -6,11 +6,14 @@ import { CommandExecutor } from "../services/CommandExecutor.js";
 import { OutputLog } from "../services/OutputLog.js";
 import {
   APP_WRITTEN_VOLATILE_FILE,
+  countSettingsChange,
   describeSettingsChange,
   diffSettings,
   normaliseSettings,
   parseVolatileList,
+  type SettingsChange,
 } from "./appWrittenSettings.js";
+import { settleRebaseConflicts } from "./appWrittenResolve.js";
 import { readTextOrNull } from "./fsProbe.js";
 import {
   gitExitCode,
@@ -29,10 +32,17 @@ import { formatCause } from "./schema.js";
  */
 const PENDING_FILE = join(STATE_DIR, "dot", "app-written-pending.json");
 
+interface PendingLine {
+  /** `<file>: <what changed>`, as the Inbox line says it. */
+  readonly text: string;
+  /** The file it changed, to tell whether the change reached upstream. */
+  readonly file: string;
+}
+
 /** A push left waiting, as stored in {@link PENDING_FILE}. */
 interface PendingPush {
-  /** One `<file>: <what changed>` entry per committed change. */
-  readonly lines: readonly string[];
+  /** One entry per committed real change. */
+  readonly lines: readonly PendingLine[];
   /** `<local head>@<upstream head>` of the conflict asked about, if any. */
   readonly asked: string | null;
 }
@@ -47,9 +57,14 @@ function machineName(): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** Write one message in this machine's standing Inbox thread; skipped quietly without Plannotator. */
+/**
+ * Write one message in this machine's standing Inbox thread; skipped quietly
+ * without Plannotator, or when DOT_APP_WRITTEN_INBOX is 0 (for tests and reviews).
+ */
 const tellInbox = (repoPath: string, body: string) =>
   Effect.gen(function* () {
+    if (process.env.DOT_APP_WRITTEN_INBOX === "0") return;
+
     const executor = yield* CommandExecutor;
 
     yield* executor.run("plannotator", [
@@ -69,7 +84,9 @@ const PendingStore = Schema.fromJsonString(
   Schema.Record(
     Schema.String,
     Schema.Struct({
-      lines: Schema.Array(Schema.String),
+      lines: Schema.Array(
+        Schema.Struct({ text: Schema.String, file: Schema.String }),
+      ),
       asked: Schema.NullOr(Schema.String),
     }),
   ),
@@ -102,23 +119,48 @@ const writePending = Effect.fn("AppWritten.writePending")(function* (
   );
 });
 
-/** The commit subject for one file's change, kept to one short line. */
-function commitSubject(file: string, summary: string): string {
-  const name = file.includes("/") ? (file.split("/")[0] ?? file) : file;
-  const subject = `Save ${machineName()}'s ${name} changes: ${summary}`;
+/** The name of the app a file belongs to: its top-level directory, without a machine suffix such as `--desktop`. */
+const appName = (file: string) =>
+  (file.includes("/") ? (file.split("/")[0] ?? file) : file).replace(
+    /--.*$/,
+    "",
+  );
 
-  return subject.length > 100 ? `${subject.slice(0, 97)}...` : subject;
+/** Where a subject should stay under, as dot git commit warns above it. */
+const SUBJECT_AIM = 60;
+
+/**
+ * The commit subject for one file's change: its summary when that fits, else
+ * how many settings changed, and never ending in a full stop (the gateway
+ * refuses one). The full list goes in the Inbox line.
+ */
+function commitSubject(file: string, change: SettingsChange): string {
+  const head = `Save ${machineName()}'s ${appName(file)}: `;
+  const summary = describeSettingsChange(change).replace(/[.\s]+$/, "");
+  const count = countSettingsChange(change);
+
+  return head.length + summary.length <= SUBJECT_AIM
+    ? `${head}${summary}`
+    : `${head}${count} ${count === 1 ? "setting" : "settings"} changed`;
 }
 
+/**
+ * The commit subject for a file that only changed in its volatile fields.
+ * GitHub skips CI for a whole push when the newest commit says `[skip ci]`.
+ */
+const churnSubject = (file: string) =>
+  `Save ${machineName()}'s ${appName(file)} sync state [skip ci]`;
+
 /** The one question a conflicting push may ask: both sides are kept until it's answered. */
-function conflictQuestion(lines: readonly string[]): string {
+function conflictQuestion(lines: readonly PendingLine[]): string {
   const machine = machineName();
+  const text = lines.map((line) => line.text).join("; ");
 
   return [
     ":::question",
     `${machine}'s saved settings clash with a newer push from another machine. Which should win?`,
     "",
-    `${machine}'s change is kept as an unpushed commit there and the other machine's is on the remote, so nothing is lost until one is dropped. ${machine}'s change: ${lines.join("; ")}.`,
+    `${machine}'s change is kept as an unpushed commit there and the other machine's is on the remote, so nothing is lost until one is dropped. ${machine}'s change: ${text}.`,
     "",
     "Stakes: the side that loses is gone unless merged by hand.",
     "",
@@ -133,16 +175,20 @@ function conflictQuestion(lines: readonly string[]): string {
 }
 
 /**
- * Commit and push real settings changes in the app-written files a repository
- * lists in {@link APP_WRITTEN_VOLATILE_FILE}. A file counts as changed when its
- * working copy differs from HEAD after sorting keys and removing its volatile
- * fields (see {@link normaliseSettings}); a file that only differs in volatile
- * fields is never committed. The whole file is committed through
- * `dot git commit` with only its path, then the branch is fetched, rebased and
- * pushed. One line per push goes to this machine's standing Inbox thread. A
- * rebase conflict is the one case that asks, once per conflict, and keeps the
- * local commit. Failures are logged and left for the next run, never raised,
- * so a pull that calls this carries on.
+ * Commit and push the changes in the app-written files a repository lists in
+ * {@link APP_WRITTEN_VOLATILE_FILE}. A file's change is real when its working
+ * copy differs from HEAD after sorting keys and removing its volatile fields
+ * (see {@link normaliseSettings}); one that only differs in volatile fields is
+ * churn. Both are committed whole through `dot git commit` with only the
+ * file's path, so the repository stops showing as changed: churn with a
+ * `[skip ci]` subject and committed first, so a real change is the head of a
+ * push that has one. The branch is then fetched, rebased and pushed. One line
+ * per push with a real change goes to this machine's standing Inbox thread,
+ * none for churn. A rejected push replays the commits onto upstream, taking
+ * upstream's values for volatile fields (see {@link settleConflict}); only two
+ * real changes to the same setting ask, once per conflict, and keep the local
+ * commit. Failures are logged and left for the next run, never raised, so a
+ * pull that calls this carries on.
  */
 export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
   function* (repoPath: string) {
@@ -166,7 +212,13 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       return;
     }
 
-    const lines: string[] = [];
+    const lines: PendingLine[] = [];
+
+    const changes: {
+      readonly file: string;
+      readonly subject: string;
+      readonly summary: string | null;
+    }[] = [];
 
     for (const file of yield* markedAppWrittenFiles(
       repoPath,
@@ -187,32 +239,43 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       if (working === null || committed === null) continue;
 
       const volatile = list[file] ?? [];
-      const after = normaliseSettings(working, volatile);
-      const before = normaliseSettings(committed, volatile);
+      const after = normaliseSettings(working, volatile, file);
+      const before = normaliseSettings(committed, volatile, file);
 
       if (after === null || before === null) {
         yield* log.warn(
-          `${file}: not JSON, so its changes can't be told apart; not pushing`,
+          `${file}: not valid, so its changes can't be told apart; not pushing`,
         );
 
         continue;
       }
 
-      if (after === before) continue;
+      if (after === before) {
+        changes.push({ file, subject: churnSubject(file), summary: null });
 
-      const summary = describeSettingsChange(diffSettings(before, after));
+        continue;
+      }
 
+      const change = diffSettings(before, after);
+      const summary = describeSettingsChange(change);
+
+      changes.push({ file, subject: commitSubject(file, change), summary });
+    }
+
+    // Churn goes first: a push whose last commit says [skip ci] skips CI for
+    // the whole push, so a real change has to be the head of one that mixes both
+    changes.sort(
+      (first, second) =>
+        Number(first.summary !== null) - Number(second.summary !== null),
+    );
+
+    let committedAny = false;
+
+    for (const { file, subject, summary } of changes) {
       const saved = yield* executor
         .run(
           DOT_BIN,
-          [
-            "git",
-            "commit",
-            "--message",
-            commitSubject(file, summary),
-            "--path",
-            file,
-          ],
+          ["git", "commit", "--message", subject, "--path", file],
           opts,
         )
         .pipe(
@@ -226,12 +289,16 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
           ),
         );
 
-      if (saved) lines.push(`${file}: ${summary}`);
+      if (!saved) continue;
+
+      committedAny = true;
+
+      if (summary !== null) lines.push({ text: `${file}: ${summary}`, file });
     }
 
     const pending = (yield* readPendingStore())[repoPath] ?? null;
 
-    if (lines.length === 0 && pending === null) return;
+    if (!committedAny && pending === null) return;
 
     const carried = [...(pending?.lines ?? []), ...lines];
 
@@ -244,16 +311,68 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       ),
     );
 
-    const pushed = fetched
+    const upstreamBefore = fetched
+      ? yield* gitOutput(["rev-parse", "@{u}"], opts).pipe(
+          Effect.map((output) => output.trim()),
+          Effect.orElseSucceed(() => ""),
+        )
+      : "";
+
+    let pushed = fetched
       ? yield* pushBranch({ cwd: repoPath, io: "capture" })
       : null;
 
+    if (
+      pushed?.rebaseFailed === true &&
+      (yield* settleRebaseConflicts(repoPath, list))
+    )
+      pushed = yield* pushBranch({ cwd: repoPath, io: "capture" });
+
     if (pushed?.ok) {
       yield* writePending(repoPath, null);
-      yield* log.success(
-        `Pushed this machine's settings: ${carried.join("; ")}`,
-      );
-      yield* tellInbox(repoPath, `${machineName()}: ${carried.join("; ")}`);
+
+      if (carried.length === 0) {
+        yield* log.success(
+          "Pushed this machine's timestamp and counter changes",
+        );
+
+        return;
+      }
+
+      // A conflict someone settled by dropping this machine's commit leaves a
+      // pending line for a change that never went upstream, so only report the
+      // files whose settings now differ from what upstream had before the push
+      const reached: PendingLine[] = [];
+
+      for (const line of carried) {
+        const volatile = list[line.file] ?? [];
+
+        const settings = (revision: string) =>
+          gitOutput(["show", `${revision}:${line.file}`], opts).pipe(
+            Effect.map((text) => normaliseSettings(text, volatile, line.file)),
+            Effect.orElseSucceed((): string | null => null),
+          );
+
+        const [now, was] = [
+          yield* settings("HEAD"),
+          upstreamBefore === "" ? null : yield* settings(upstreamBefore),
+        ];
+
+        if (now === null || was === null || now !== was) reached.push(line);
+      }
+
+      if (reached.length === 0) {
+        yield* log.info(
+          "This machine's settings change was dropped, not pushed",
+        );
+
+        return;
+      }
+
+      const text = reached.map((line) => line.text).join("; ");
+
+      yield* log.success(`Pushed this machine's settings: ${text}`);
+      yield* tellInbox(repoPath, `${machineName()}: ${text}`);
 
       return;
     }

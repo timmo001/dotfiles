@@ -8,7 +8,10 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { expect } from "bun:test";
-import { normaliseSettings } from "../../src/lib/appWrittenSettings.js";
+import {
+  mergeSettings,
+  normaliseSettings,
+} from "../../src/lib/appWrittenSettings.js";
 
 const volatile = ["stamp", "bases.*.own", "*Rev"];
 
@@ -62,8 +65,8 @@ propTest(
       peer: first.peer,
     };
 
-    expect(normaliseSettings(render(first), volatile)).toBe(
-      normaliseSettings(render(same), volatile),
+    expect(normaliseSettings(render(first), volatile, "a.json")).toBe(
+      normaliseSettings(render(same), volatile, "a.json"),
     );
   }),
 );
@@ -77,8 +80,87 @@ propTest(
       reversed: !input.reversed,
     };
 
-    expect(normaliseSettings(render(input), volatile)).not.toBe(
-      normaliseSettings(render(changed), volatile),
+    expect(normaliseSettings(render(input), volatile, "a.json")).not.toBe(
+      normaliseSettings(render(changed), volatile, "a.json"),
     );
+  }),
+);
+
+const solaar = (cookie: number, battery: number, dpi: number) =>
+  `- 1.1.20\n- _NAME: Mouse\n  _battery: ${battery}\n  _config_cookie: [${cookie}, 55]\n  dpi: ${dpi}\n`;
+
+propTest(
+  "normaliseSettings ignores volatile list positions in YAML and sees a setting",
+  property(count, count, count, count, (cookie, battery, dpi, other) => {
+    const paths = ["0", "*._battery", "*._config_cookie"];
+
+    expect(
+      normaliseSettings(solaar(cookie, battery, dpi), paths, "c.yaml"),
+    ).toBe(normaliseSettings(solaar(other, other + 1, dpi), paths, "c.yaml"));
+    expect(
+      normaliseSettings(solaar(cookie, battery, dpi), paths, "c.yaml"),
+    ).not.toBe(
+      normaliseSettings(solaar(cookie, battery, dpi + 1), paths, "c.yaml"),
+    );
+  }),
+);
+
+const merged = (stamp: number, theme: string, rules: string[]) =>
+  `${JSON.stringify({ rules, stamp, theme }, null, 2)}\n`;
+
+propTest(
+  "mergeSettings keeps upstream's volatile fields and this machine's setting",
+  property(count, count, word, (upstreamStamp, localStamp, theme) => {
+    const base = merged(1, "dark", []);
+    const ours = merged(upstreamStamp + 2, "dark", []);
+    const theirs = merged(localStamp + 2, `${theme}x`, []);
+
+    expect(
+      mergeSettings({
+        base,
+        ours,
+        theirs,
+        volatile: ["stamp"],
+        file: "a.json",
+      }),
+    ).toBe(merged(upstreamStamp + 2, `${theme}x`, []));
+  }),
+);
+
+propTest(
+  "mergeSettings takes upstream whole when this machine only moved volatile fields",
+  property(count, count, (upstreamStamp, localStamp) => {
+    const base = merged(1, "dark", []);
+    const ours = merged(upstreamStamp, "light", []);
+    const theirs = merged(localStamp, "dark", []);
+
+    expect(
+      mergeSettings({
+        base,
+        ours,
+        theirs,
+        volatile: ["stamp"],
+        file: "a.json",
+      }),
+    ).toBe(ours);
+  }),
+);
+
+propTest(
+  "mergeSettings gives up when both sides changed the same setting",
+  property(count, word, (stamp, theme) => {
+    const base = merged(1, "dark", []);
+    const ours = merged(stamp, `${theme}a`, []);
+    const theirs = merged(stamp, `${theme}b`, []);
+
+    expect(
+      mergeSettings({
+        base,
+        ours,
+        theirs,
+        volatile: ["stamp"],
+        file: "a.json",
+      }),
+    ).toBeNull();
   }),
 );

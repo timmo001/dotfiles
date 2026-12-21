@@ -502,9 +502,11 @@ const onlyVolatileChanged = Effect.fn("Git.onlyVolatileChanged")(function* (
 
   if (working === null || committed === null) return false;
 
-  const after = normaliseSettings(working, volatile);
+  const after = normaliseSettings(working, volatile, file);
 
-  return after !== null && after === normaliseSettings(committed, volatile);
+  return (
+    after !== null && after === normaliseSettings(committed, volatile, file)
+  );
 });
 
 /** The stash message for one app-written file, stable so a failed pull can find it again. */
