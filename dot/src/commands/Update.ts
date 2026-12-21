@@ -55,6 +55,7 @@ import {
 } from "../lib/initState.js";
 import { pushAppWrittenChanges } from "../lib/appWrittenPush.js";
 import {
+  gitExitCode,
   gitHead,
   gitOutput,
   gitPullFastForward,
@@ -331,11 +332,33 @@ export const safePull = (
       yield* fs.remove(lockFile).pipe(Effect.ignore);
     }
 
-    const before = yield* gitHead(path).pipe(Effect.orElseSucceed(() => ""));
+    const pushedFrom = yield* gitHead(path).pipe(
+      Effect.orElseSucceed(() => ""),
+    );
 
-    // Settings an app saved here that are a real change go upstream first,
-    // so the pull below has nothing of this machine's to set aside
+    // Settings an app saved here go upstream first, so the pull below has
+    // nothing of this machine's to set aside
     yield* pushAppWrittenChanges(path);
+
+    const pushedTo = yield* gitHead(path).pipe(Effect.orElseSucceed(() => ""));
+
+    // A commit made here isn't something the pull moved, but a push that
+    // rebased onto a moved upstream did take in new commits, which rewrites
+    // the ones made here, so the old head is no longer an ancestor
+    const before =
+      pushedFrom === "" ||
+      pushedTo === "" ||
+      (yield* gitExitCode(
+        ["merge-base", "--is-ancestor", pushedFrom, pushedTo],
+        { cwd: path },
+      )) === 0
+        ? pushedTo
+        : yield* gitOutput(["merge-base", pushedFrom, pushedTo], {
+            cwd: path,
+          }).pipe(
+            Effect.map((output) => output.trim()),
+            Effect.orElseSucceed(() => pushedFrom),
+          );
 
     yield* log.info(
       `Pulling ${style.accent(name)} ${style.dim(`(${displayPath(path)})`)}...`,
