@@ -380,6 +380,16 @@ const untilSignalled = Effect.gen(function* () {
   yield* Deferred.await(signalled);
 });
 
+/**
+ * The app ID Steam's reaper runs a rungameid under. A non-Steam shortcut's
+ * 64-bit game ID carries its app ID in the upper 32 bits.
+ */
+function steamAppId(gameId: string): string {
+  const id = BigInt(gameId);
+
+  return String(id > 0xffffffffn ? id >> 32n : id);
+}
+
 const waitForSteamGame = Effect.fn("Game.waitForSteamGame")(function* (
   appId: string,
 ) {
@@ -453,7 +463,7 @@ export const gameLaunch = Effect.fn("Game.launch")(function* (
       message: `Not a game URL dot can launch: ${url}`,
     });
 
-  const appId = steam[1];
+  const appId = steamAppId(steam[1]);
 
   yield* Effect.acquireUseRelease(
     enter(process.pid, options),
