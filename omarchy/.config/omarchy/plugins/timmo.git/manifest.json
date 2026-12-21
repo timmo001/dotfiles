@@ -4,7 +4,7 @@
   "name": "Git",
   "version": "1.0.0",
   "author": "Timmo",
-  "description": "Repository state and GitHub notifications",
+  "description": "Repository state and links into Upkeep",
   "kinds": [
     "service",
     "bar-widget"
@@ -16,7 +16,7 @@
   },
   "barWidget": {
     "displayName": "Git",
-    "description": "Shows repository state and GitHub notifications",
+    "description": "Shows local repository state and opens repositories in Upkeep",
     "category": "Info",
     "allowMultiple": false,
     "defaultSection": "center"

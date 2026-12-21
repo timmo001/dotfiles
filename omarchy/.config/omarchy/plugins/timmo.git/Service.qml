@@ -557,8 +557,11 @@ Item {
 
   Process {
     id: upkeepRouteProcess
+    property bool startedSuccessfully: false
     stdout: StdioCollector { id: upkeepRouteOutput; waitForEnd: true }
+    onStarted: startedSuccessfully = true
     onExited: function(exitCode) { root.finishUpkeepRoute(exitCode, upkeepRouteOutput.text) }
+    onRunningChanged: if (!running && !startedSuccessfully) root.finishUpkeepRoute(1, "")
   }
 
   Process {

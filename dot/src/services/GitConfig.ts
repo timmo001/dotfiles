@@ -114,7 +114,7 @@ export const AgentLintSettings = Schema.Struct({
 /** Decoded {@link AgentLintSettings}. */
 export type AgentLintSettings = typeof AgentLintSettings.Type;
 
-/** Hides matching issues from the Git panel; every field set must match, case-insensitively. */
+/** Hides matching issues from dot git issues; every field set must match, case-insensitively. */
 export const IssueExclusion = Schema.Struct({
   /** Exact issue title. */
   title: Schema.optionalKey(Schema.NonEmptyString),
@@ -198,7 +198,7 @@ export const LinkSettings = Schema.Struct({
 /** Decoded {@link LinkSettings}. */
 export type LinkSettings = typeof LinkSettings.Type;
 
-/** Git panel pull request or issue tracking for one repository. */
+/** Pull request or issue tracking for one repository. */
 const TrackingSettings = Schema.Struct({
   /** Include this repository in polling and panel pages. */
   enabled: Schema.Boolean,
@@ -243,9 +243,9 @@ export interface GitManagedRepo {
   readonly activity: GitRepoCheckConfig;
   /** GitHub notification check and status-bar filters. */
   readonly notifications: GitRepoNotificationConfig;
-  /** Whether open pull requests appear in the Git panel; omitted means disabled. */
+  /** Whether open pull requests are tracked for dot pr list; omitted means disabled. */
   readonly pullRequests?: TrackingSettings;
-  /** Whether open issues appear in the Git panel; omitted means disabled. */
+  /** Whether open issues are tracked for dot git issues; omitted means disabled. */
   readonly issues?: TrackingSettings;
 }
 
@@ -265,7 +265,7 @@ export interface DotGitConfig {
   readonly browsers: Readonly<Record<string, readonly string[]>>;
   /** Link browser routing; omitted when links are not routed by dot. */
   readonly links?: LinkSettings;
-  /** Issues hidden from the Git panel across tracked repositories. */
+  /** Issues hidden from dot git issues across tracked repositories. */
   readonly issueExclusions: readonly IssueExclusion[];
   /** Validation diagnostics for missing or malformed config. */
   readonly diagnostics: readonly string[];

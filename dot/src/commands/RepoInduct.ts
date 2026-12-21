@@ -81,9 +81,9 @@ export interface RepoInductOptions {
   readonly notificationsSchedule?: string;
   /** Filter bot-only notification activity. */
   readonly ignoreBotActivity?: boolean;
-  /** Show open pull requests in the Git panel. */
+  /** Track open pull requests for dot pr list. */
   readonly pullRequests?: boolean;
-  /** Show open issues in the Git panel; defaults to the preset for your own repositories with GitHub issues enabled. */
+  /** Track open issues for dot git issues; defaults to the preset for your own repositories with GitHub issues enabled. */
   readonly issues?: boolean;
   /** Named browser for web actions; an empty string means the desktop default. */
   readonly browser?: string;
@@ -425,12 +425,12 @@ export const inductRepository = Effect.fn("repoInduct.run")(
         );
 
         const pullRequests = yield* askBoolean(
-          "Show open pull requests in the Git panel?",
+          "Track open pull requests for dot pr list?",
           answers.pullRequests?.enabled ?? false,
         );
 
         const issues = yield* askBoolean(
-          "Show open issues in the Git panel?",
+          "Track open issues for dot git issues?",
           answers.issues?.enabled ?? false,
         );
 
