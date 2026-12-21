@@ -106,7 +106,7 @@ BarWidget {
     if (root.monitor) root.monitor.openDashboard()
   }
   function openCapture() {
-    if (root.monitor) root.monitor.openPath("capture")
+    if (root.monitor) root.monitor.openPath("?coordinator=general")
   }
   function injectPanel() {
     var panel = panelLoader.item
