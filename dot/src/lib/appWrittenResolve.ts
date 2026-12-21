@@ -80,9 +80,10 @@ const MAX_REPLAYED_COMMITS = 50;
  * its autostash is settled the same way (see {@link settleAutostashConflicts}).
  * Gives `settled` once the branch is on top of upstream, so the caller pushes
  * again; `clash`, with the rebase aborted and the commits as they were, when
- * anything else conflicts or two real changes clash, so the caller can ask;
- * and `failed` when the rebase couldn't run or stopped for anything but a
- * conflict (a lock or a hook, say), so the caller tries again later. Either
+ * two real changes to an app-written file clash, so the caller can ask; and
+ * `failed` when the rebase couldn't run, stopped for anything but a conflict
+ * (a lock or a hook, say) or stopped on a file that isn't app-written, so the
+ * caller leaves it and tries again later. Either
  * way the working tree is left as it was, with no autostash kept (see
  * {@link restoreLeftAutostash}).
  */
@@ -123,8 +124,13 @@ const replayOntoUpstream = Effect.fn("AppWritten.replayOntoUpstream")(
     ) {
       const unmerged = yield* unmergedFiles(repoPath);
 
-      // Stopped with nothing unmerged (a hook or a lock), or on and on
-      if (unmerged.length === 0 || replayed >= MAX_REPLAYED_COMMITS) {
+      // Stopped with nothing unmerged (a hook or a lock), on and on, or on a
+      // file that isn't app-written, which is the user's to settle
+      if (
+        unmerged.length === 0 ||
+        replayed >= MAX_REPLAYED_COMMITS ||
+        unmerged.some((file) => list[file] === undefined)
+      ) {
         yield* gitExitCode(["rebase", "--abort"], opts);
 
         return "failed" as const;

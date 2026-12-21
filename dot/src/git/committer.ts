@@ -557,7 +557,7 @@ function rebaseOnUpstream(
     // over from an earlier rebase that finished, so it doesn't tell them apart
     const conflict = yield* rebaseInProgress(cwd ?? process.cwd());
 
-    yield* run(["rebase", "--abort"], opts);
+    if (conflict) yield* run(["rebase", "--abort"], opts);
 
     // A pull that stashed and then couldn't start its rebase keeps the stash
     yield* restoreLeftAutostash(cwd, stashBefore);
