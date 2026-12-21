@@ -1,5 +1,5 @@
 [Unit]
-Description=Wait a few minutes before pushing app-written settings changes
+Description=Wait a few minutes before pushing app-written file changes
 
 [Timer]
 # Started by dot-app-written-push.path on the first change, so an app that

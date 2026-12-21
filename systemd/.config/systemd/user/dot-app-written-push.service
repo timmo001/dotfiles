@@ -1,5 +1,5 @@
 [Unit]
-Description=Push real settings changes in app-written files
+Description=Push changes in app-written files
 
 [Service]
 Type=oneshot
