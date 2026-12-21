@@ -1,0 +1,11 @@
+#!/bin/sh
+# Phoenix runs straight from ~/.config/discord/phoenix-<build>/ and doesn't
+# update itself, so use the newest build there and fall back to the packaged
+# Discord when there is none.
+phoenix="$(ls -d "$HOME"/.config/discord/phoenix-*/Discord 2>/dev/null | sort -V | tail -n 1)"
+
+if [ -n "$phoenix" ] && [ -x "$phoenix" ]; then
+  exec "$phoenix" "$@"
+fi
+
+exec /usr/bin/discord "$@"
