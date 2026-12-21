@@ -351,7 +351,7 @@ const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
   shell: "Refresh shell modules, start the doctor check and refresh the bar",
   gh: "Install missing gh extensions and upgrade the installed ones",
   packages:
-    "Install the packages from the public and private lists that aren't installed, with pacman and yay --noconfirm. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand)",
+    "Install the packages from the public and private lists that aren't installed: public ones with omarchy-pkg-aur-add (yay --noconfirm), private ones with pacman --noconfirm. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand)",
   system:
     "Upgrade headless: the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. It skips, rather than fail or prompt, on an Omarchy machine, where omarchy update runs from dot up's System group, and without passwordless sudo. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group still lets pacman ask",
   clean:

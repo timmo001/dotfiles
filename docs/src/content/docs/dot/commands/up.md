@@ -427,7 +427,7 @@ dot up gh --json
 
 ## `dot up packages`
 
-Install the packages from the public and private lists that aren't installed, with pacman and yay --noconfirm. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand). Never prompts, so it can run in the background.
+Install the packages from the public and private lists that aren't installed: public ones with omarchy-pkg-aur-add (yay --noconfirm), private ones with pacman --noconfirm. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand). Never prompts, so it can run in the background.
 
 ```text
 dot up packages [flags] [<repo...>]
