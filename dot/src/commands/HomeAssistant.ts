@@ -1,8 +1,9 @@
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Console, Effect, FileSystem, Schema } from "effect";
 import { isAgent } from "../lib/agent.js";
 import { writeFileAtomic } from "../lib/atomicWrite.js";
 import { ENV, envString } from "../lib/env.js";
+import { readLinkOrNull } from "../lib/fsProbe.js";
 import { herdrAppDo, herdrAppList } from "../lib/hc.js";
 import { CONFIG_DIR, STATE_DIR, expandHomePath } from "../lib/paths.js";
 import { formatCause } from "../lib/schema.js";
@@ -1001,6 +1002,31 @@ const onboardDevInstance = Effect.fn("HomeAssistant.onboardDevInstance")(
 );
 
 /**
+ * Copy the dev config template to a worktree's `.ha-dev/config`. The copy keeps
+ * symlinks as they are, so each relative one, such as those stow makes into the
+ * private overlay, is re-pointed at the absolute path it resolves to from the
+ * template. Left alone it would dangle from any directory depth other than the
+ * template's.
+ */
+export const seedDevConfig = Effect.fn("HomeAssistant.seedDevConfig")(
+  function* (template: string, config: string) {
+    const fs = yield* FileSystem.FileSystem;
+
+    yield* fs.copy(template, config);
+
+    for (const entry of yield* fs.readDirectory(config, { recursive: true })) {
+      const link = join(config, entry);
+      const target = yield* readLinkOrNull(link);
+
+      if (target === null || isAbsolute(target)) continue;
+
+      yield* fs.remove(link);
+      yield* fs.symlink(resolve(dirname(join(template, entry)), target), link);
+    }
+  },
+);
+
+/**
  * Start a worktree's throwaway Core dev instance, which serves the worktree's
  * own watch build from its own config in `.ha-dev/config`.
  */
@@ -1054,7 +1080,7 @@ const worktreeCoreDev = Effect.fn("HomeAssistant.worktreeCoreDev")(function* (
 
   if (!(yield* fs.exists(join(instance, "config")))) {
     yield* fs.makeDirectory(instance, { recursive: true });
-    yield* fs.copy(template, join(instance, "config"));
+    yield* seedDevConfig(template, join(instance, "config"));
   }
 
   yield* startDaemonAsAgent(
