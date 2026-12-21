@@ -15,6 +15,9 @@ const SERVER_UNITS: readonly string[] = [
   // Empties /tmp/opencode of scratch older than 2 days, per the stowed
   // user-tmpfiles.d rule.
   "systemd-tmpfiles-clean.timer",
+  // Pushes changes in app-written files such as Plannotator's config.json a
+  // few minutes after they change.
+  "dot-app-written-push.path",
 ];
 
 /** Failure to enable a server unit. */

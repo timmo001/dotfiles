@@ -32,6 +32,7 @@ The branch rebases onto `origin/distro/arch-omarchy-quattro`. Look ahead before 
 2. Sort each incoming change:
    - Wanted: shared `dot` core, terminal tools, agent and OpenCode config, Herdr, services, docs framework, CI. Anything that would also work headless on Ubuntu.
    - Not wanted: anything for Omarchy, Hyprland, UWSM, Ghostty, Quickshell, pacman, AUR, browsers, Plannotator or a graphical session, and changes to code this branch removed.
+   - Not desktop-only: the `dot-app-written-push` units stay on the server, which stows the private `plannotator` package and needs them to push its app-written config.
 3. Rebase with `git rebase origin/distro/arch-omarchy-quattro` (enable `rerere` so repeat resolutions replay).
 4. Resolve wanted changes properly, adapting them to apt and systemd where needed.
 5. Resolve everything else blindly without reading it: keep the server side. In a rebase the server commits are "theirs", so use `git checkout --theirs <path>`, and `git rm <path>` when the desktop changed a file this branch deleted.
