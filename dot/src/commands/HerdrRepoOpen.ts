@@ -321,7 +321,7 @@ export const openHerdrRepo = Effect.fn("herdrRepoOpen")(function* (
 
   // A server has no desktop to open herdr-app on, so without a reachable app
   // the terminal starts in the background through hc.
-  if (!appReachable && argv) {
+  if (!appReachable && command !== undefined) {
     const started = yield* hcRunBackground({
       cwd: directory,
       argv: argv ?? [],
