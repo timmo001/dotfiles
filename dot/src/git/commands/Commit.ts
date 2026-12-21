@@ -12,6 +12,7 @@ import { GitStaging } from "../services/GitStaging.js";
 import { parseDefaultBranch } from "../remotes.js";
 import { describePushTarget, pushBranch } from "../committer.js";
 import { handToShepherd } from "../shepherdHandoff.js";
+import { keepingIndex } from "../keepIndex.js";
 import { handleCommandError, formatCommandError, writeText } from "./rows.js";
 import {
   agentOxlintChangedFindings,
@@ -292,6 +293,23 @@ function readGit(
     Effect.map((output) => output.trim()),
     Effect.orElseSucceed(() => ""),
   );
+}
+
+/**
+ * Push the settings files an app wrote, then put the index back as it was, as
+ * the pull inside that push would otherwise unstage what the caller had staged
+ * for the commit that follows (see {@link keepingIndex}).
+ */
+function pushSettingsKeepingIndex(top: string) {
+  return Effect.gen(function* () {
+    const log = yield* OutputLog;
+    const { restored } = yield* keepingIndex(pushAppWrittenChanges(top));
+
+    if (!restored)
+      yield* log.warn(
+        "Couldn't restage your staged changes after pushing the app-written settings; stage them again before committing",
+      );
+  });
 }
 
 /** Read a multi-valued git config key into trimmed, non-empty values. */
@@ -584,7 +602,7 @@ export function gitCommitRaw(
     if (options.push && !options.amend) {
       const top = yield* readGit(["rev-parse", "--show-toplevel"]);
 
-      yield* pushAppWrittenChanges(top.trim()).pipe(
+      yield* pushSettingsKeepingIndex(top.trim()).pipe(
         Effect.provide(OutputLog.layer),
       );
     }
