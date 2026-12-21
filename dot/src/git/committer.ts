@@ -10,7 +10,11 @@
  */
 
 import { Effect, FileSystem } from "effect";
-import { settleAutostashConflicts } from "../lib/appWrittenResolve.js";
+import {
+  restoreLeftAutostash,
+  settleAutostashConflicts,
+  stashHead,
+} from "../lib/appWrittenResolve.js";
 import {
   gitExitCode,
   gitInheritExitCode,
@@ -517,8 +521,9 @@ export interface PushOutcome {
  * branch into rewritten copies of every merged commit, even when the remote
  * hasn't moved. Autostashes so a
  * scoped commit that left other edits behind still rebases. On any failure it
- * aborts the rebase to restore the pre-pull state and reports an error, keeping
- * the local commit for manual integration. Never force-pushes.
+ * aborts the rebase and puts back an autostash the pull kept (see
+ * {@link restoreLeftAutostash}) to restore the pre-pull state, and reports an
+ * error, keeping the local commit for manual integration. Never force-pushes.
  */
 function rebaseOnUpstream(
   cwd: string | undefined,
@@ -532,6 +537,8 @@ function rebaseOnUpstream(
   const run = io === "inherit" ? gitInheritExitCode : gitExitCode;
 
   return Effect.gen(function* () {
+    const stashBefore = yield* stashHead(cwd);
+
     const code = yield* run(
       ["pull", "--rebase=merges", "--autostash", "--no-edit"],
       opts,
@@ -551,6 +558,9 @@ function rebaseOnUpstream(
     const conflict = yield* rebaseInProgress(cwd ?? process.cwd());
 
     yield* run(["rebase", "--abort"], opts);
+
+    // A pull that stashed and then couldn't start its rebase keeps the stash
+    yield* restoreLeftAutostash(cwd, stashBefore);
 
     return {
       ok: false,

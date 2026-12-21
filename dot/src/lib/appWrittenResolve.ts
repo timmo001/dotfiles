@@ -82,14 +82,35 @@ const MAX_REPLAYED_COMMITS = 50;
  * again; `clash`, with the rebase aborted and the commits as they were, when
  * anything else conflicts or two real changes clash, so the caller can ask;
  * and `failed` when the rebase couldn't run or stopped for anything but a
- * conflict (a lock or a hook, say), so the caller tries again later.
+ * conflict (a lock or a hook, say), so the caller tries again later. Either
+ * way the working tree is left as it was, with no autostash kept (see
+ * {@link restoreLeftAutostash}).
  */
 export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
+  function* (repoPath: string, list: VolatileList) {
+    const stashBefore = yield* stashHead(repoPath);
+    const settlement = yield* replayOntoUpstream(repoPath, list);
+
+    // A rebase that didn't finish may have kept its autostash
+    if (settlement !== "settled")
+      yield* restoreLeftAutostash(repoPath, stashBefore);
+
+    return settlement;
+  },
+);
+
+/**
+ * Rerere stays off while replaying: a resolution recorded for an earlier,
+ * different conflict in the same lines would otherwise stage an old copy.
+ */
+const NO_RERERE = ["-c", "rerere.enabled=false"];
+
+const replayOntoUpstream = Effect.fn("AppWritten.replayOntoUpstream")(
   function* (repoPath: string, list: VolatileList) {
     const opts = { cwd: repoPath };
 
     let code = yield* gitExitCode(
-      ["rebase", "--autostash", "--empty=drop", "@{u}"],
+      [...NO_RERERE, "rebase", "--autostash", "--empty=drop", "@{u}"],
       opts,
     );
 
@@ -127,7 +148,7 @@ export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
       }
 
       code = yield* gitExitCode(
-        ["-c", "core.editor=true", "rebase", "--continue"],
+        [...NO_RERERE, "-c", "core.editor=true", "rebase", "--continue"],
         opts,
       );
     }
@@ -159,12 +180,7 @@ export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
  */
 export const settleAutostashConflicts = Effect.fn("AppWritten.settleAutostash")(
   function* (cwd: string | undefined) {
-    const top = yield* gitOutput(["rev-parse", "--show-toplevel"], {
-      cwd,
-    }).pipe(
-      Effect.map((output) => output.trim()),
-      Effect.orElseSucceed(() => ""),
-    );
+    const top = yield* topLevel(cwd);
 
     if (top === "") return;
 
@@ -197,11 +213,131 @@ export const settleAutostashConflicts = Effect.fn("AppWritten.settleAutostash")(
 
     if (!settled) return;
 
-    const newest = yield* gitOutput(["stash", "list", "--format=%s", "-1"], {
-      cwd: top,
-    }).pipe(Effect.orElseSucceed(() => ""));
-
-    if (/^(On .+: )?autostash$/.test(newest.trim()))
+    if (yield* newestStashIsAutostash(top))
       yield* gitExitCode(["stash", "drop", "--quiet"], { cwd: top });
   },
 );
+
+/** One git value, trimmed, or an empty string when git fails. */
+const gitValue = (args: readonly string[], cwd: string | undefined) =>
+  gitOutput(args, { cwd }).pipe(
+    Effect.map((output) => output.trim()),
+    Effect.orElseSucceed(() => ""),
+  );
+
+const topLevel = (cwd: string | undefined) =>
+  gitValue(["rev-parse", "--show-toplevel"], cwd);
+
+/** The newest stash commit, or an empty string when there's none. */
+export const stashHead = (cwd: string | undefined) =>
+  gitValue(["rev-parse", "--quiet", "--verify", "refs/stash"], cwd);
+
+const newestStashIsAutostash = (top: string) =>
+  gitValue(["stash", "list", "--format=%s", "-1"], top).pipe(
+    Effect.map((subject) => /^(On .+: )?autostash$/.test(subject)),
+  );
+
+/**
+ * Put back an autostash that a pull or rebase kept when it failed before it
+ * started: git stashes the working tree, can't check out (an app wrote a
+ * stashed file again in between, say), then can't re-apply the stash over that
+ * newer write, so it keeps it. Only a new autostash (not `before`) made on the
+ * current HEAD is touched. It pops when nothing in the way; otherwise each
+ * file both sides changed must be app-written, and is merged by its settings
+ * with the newer write as the side whose volatile fields win (see
+ * {@link mergeSettings}). Anything else, or two real changes that clash, keeps
+ * the stash and the working tree as they are, so nothing is lost.
+ */
+export const restoreLeftAutostash = Effect.fn(
+  "AppWritten.restoreLeftAutostash",
+)(function* (cwd: string | undefined, before: string) {
+  const top = yield* topLevel(cwd);
+
+  if (top === "" || (yield* rebaseInProgress(top))) return;
+
+  const stash = yield* stashHead(top);
+
+  if (
+    stash === "" ||
+    stash === before ||
+    !(yield* newestStashIsAutostash(top)) ||
+    (yield* gitValue(["rev-parse", "HEAD"], top)) !==
+      (yield* gitValue(["rev-parse", `${stash}^1`], top))
+  )
+    return;
+
+  const opts = { cwd: top };
+  const pop = gitExitCode(["stash", "pop", "--quiet"], opts);
+
+  if ((yield* pop) === 0) return;
+
+  const stashed = yield* gitOutput(
+    ["diff", "--name-only", `${stash}^1`, stash],
+    opts,
+  ).pipe(
+    Effect.map(lines),
+    Effect.orElseSucceed((): string[] => []),
+  );
+
+  const changed = new Set(
+    yield* gitOutput(["diff", "--name-only", "HEAD"], opts).pipe(
+      Effect.map(lines),
+      Effect.orElseSucceed((): string[] => []),
+    ),
+  );
+
+  const both = stashed.filter((file) => changed.has(file));
+  const list = yield* readVolatileList(top);
+
+  if (both.length === 0 || list === null) return;
+
+  const fs = yield* FileSystem.FileSystem;
+  const merged: { readonly file: string; readonly text: string }[] = [];
+
+  for (const file of both) {
+    const volatile = list[file];
+
+    const [base, stashedCopy, working] = [
+      yield* gitOutput(["show", `${stash}^1:${file}`], opts).pipe(
+        Effect.orElseSucceed((): string | null => null),
+      ),
+      yield* gitOutput(["show", `${stash}:${file}`], opts).pipe(
+        Effect.orElseSucceed((): string | null => null),
+      ),
+      yield* fs
+        .readFileString(join(top, file))
+        .pipe(Effect.orElseSucceed((): string | null => null)),
+    ];
+
+    if (
+      volatile === undefined ||
+      base === null ||
+      stashedCopy === null ||
+      working === null
+    )
+      return;
+
+    const text = mergeSettings({
+      base,
+      ours: working,
+      theirs: stashedCopy,
+      volatile,
+      file,
+    });
+
+    if (text === null) return;
+
+    merged.push({ file, text });
+  }
+
+  // Clear the newer writes out of the stash's way, pop it, then put the
+  // merged copies, which hold both, in their place
+  yield* gitExitCode(
+    ["checkout", "HEAD", "--", ...merged.map(({ file }) => file)],
+    opts,
+  );
+  yield* pop;
+
+  for (const { file, text } of merged)
+    yield* fs.writeFileString(join(top, file), text).pipe(Effect.ignore);
+});
