@@ -1,0 +1,10 @@
+#!/bin/sh
+# The Omarchy hosts' copy of Station's launcher (plasma--station), started by
+# Steam's "Xbox Remote Play" shortcut so the Steam Controller acts as a gamepad.
+# Steam preloads its overlay into what it launches, which Firefox doesn't need.
+unset LD_PRELOAD
+# Steam only sees which X11 window has focus, so on Hyprland it would switch to
+# the desktop layout the moment a Wayland Firefox took focus. Under XWayland it
+# sees the window and keeps the gamepad layout.
+export MOZ_ENABLE_WAYLAND=0
+exec firefox --new-window https://play.xbox.com/remoteplay
