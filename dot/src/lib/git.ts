@@ -6,7 +6,12 @@ import { CommandExecutor } from "../services/CommandExecutor.js";
 import { Launcher } from "../services/Launcher.js";
 import { OutputLog } from "../services/OutputLog.js";
 import { displayPath } from "./paths.js";
-import { pathExists } from "./fsProbe.js";
+import { pathExists, readTextOrNull } from "./fsProbe.js";
+import {
+  APP_WRITTEN_VOLATILE_FILE,
+  normaliseSettings,
+  parseVolatileList,
+} from "./appWrittenSettings.js";
 import { spawnCaptured } from "./spawnText.js";
 import type { CommandError } from "../services/CommandExecutor.js";
 
@@ -431,6 +436,31 @@ const followRewrittenUpstream = Effect.fn("Git.followRewrittenUpstream")(
 /** The git attribute a repository sets on files an app writes, such as its settings. */
 const APP_WRITTEN_ATTRIBUTE = "dot-app-written";
 
+/** The files among `files` that the repository marks with the `dot-app-written` attribute. */
+export const markedAppWrittenFiles = Effect.fn("Git.markedAppWrittenFiles")(
+  function* (repoPath: string, files: readonly string[]) {
+    if (files.length === 0) return [];
+
+    // `git check-attr` prints `<path>: <attribute>: set` for each marked file
+    const suffix = `: ${APP_WRITTEN_ATTRIBUTE}: set`;
+
+    return yield* gitOutput(
+      ["check-attr", APP_WRITTEN_ATTRIBUTE, "--", ...files],
+      { cwd: repoPath },
+    ).pipe(
+      Effect.map((output) =>
+        output
+          .split("\n")
+          .filter(Boolean)
+          .flatMap((line) =>
+            line.endsWith(suffix) ? [line.slice(0, -suffix.length)] : [],
+          ),
+      ),
+      Effect.orElseSucceed((): string[] => []),
+    );
+  },
+);
+
 /** A local app-written change set aside so a fast-forward can proceed. */
 interface YieldedAppFile {
   /** Path relative to the repository, as `git diff` printed it. */
@@ -440,8 +470,41 @@ interface YieldedAppFile {
   /** The `git stash` message, when {@link YieldedAppFile.action} is `stash`. */
   readonly stashMessage: string;
   /** Worktree bytes before a checkout, or null when the file was absent. */
-  readonly previous: Uint8Array | null;
+  /** Whether the change was only to the file's volatile fields, so nothing of this machine's is lost. */
+  readonly volatileOnly: boolean;
 }
+
+/**
+ * Whether an app-written file's working copy differs from HEAD only in the
+ * volatile fields the repository lists for it (see
+ * {@link APP_WRITTEN_VOLATILE_FILE}): the pure churn of timestamps and
+ * counters, which is not worth keeping in a stash.
+ */
+const onlyVolatileChanged = Effect.fn("Git.onlyVolatileChanged")(function* (
+  repoPath: string,
+  file: string,
+) {
+  const listText = yield* readTextOrNull(
+    join(repoPath, APP_WRITTEN_VOLATILE_FILE),
+  );
+
+  const volatile =
+    listText === null ? undefined : parseVolatileList(listText)?.[file];
+
+  if (volatile === undefined) return false;
+
+  const working = yield* readTextOrNull(join(repoPath, file));
+
+  const committed = yield* gitOutput(["show", `HEAD:${file}`], {
+    cwd: repoPath,
+  }).pipe(Effect.orElseSucceed((): string | null => null));
+
+  if (working === null || committed === null) return false;
+
+  const after = normaliseSettings(working, volatile);
+
+  return after !== null && after === normaliseSettings(committed, volatile);
+});
 
 /** The stash message for one app-written file, stable so a failed pull can find it again. */
 const appWrittenStashMessage = (file: string) =>
@@ -452,8 +515,10 @@ const appWrittenStashMessage = (file: string) =>
  * `dot-app-written` attribute in its `.gitattributes`, such as a settings file
  * every machine's copy of an app saves to while another machine commits it.
  * A local change to one that the incoming commits also change would refuse
- * the fast-forward, so it gives way: dropped when it already matches upstream,
- * otherwise stashed. Nothing is logged yet: the caller logs once the pull
+ * the fast-forward, so it gives way: dropped when it already matches upstream
+ * or only differs from HEAD in volatile fields (see
+ * {@link onlyVolatileChanged}), otherwise stashed. Nothing is logged yet: the
+ * caller logs once the pull
  * has actually moved, or puts the files back when it hasn't. Other local
  * work is left for the fast-forward to protect.
  */
@@ -485,26 +550,15 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
 
   if (incoming.size === 0) return yielded;
 
-  // `git check-attr` prints `<path>: <attribute>: set` for each marked file
-  const marked = yield* gitOutput(
-    ["check-attr", APP_WRITTEN_ATTRIBUTE, "--", ...incoming],
-    opts,
-  ).pipe(
-    Effect.map((output) =>
-      lines(output).flatMap((line) => {
-        const suffix = `: ${APP_WRITTEN_ATTRIBUTE}: set`;
-
-        return line.endsWith(suffix) ? [line.slice(0, -suffix.length)] : [];
-      }),
-    ),
-    Effect.orElseSucceed((): string[] => []),
-  );
+  const marked = yield* markedAppWrittenFiles(repoPath, [...incoming]);
 
   for (const file of marked) {
     const same =
       (yield* gitExitCode(["diff", "--quiet", "@{u}", "--", file], opts)) === 0;
 
-    if (same) {
+    const volatileOnly = !same && (yield* onlyVolatileChanged(repoPath, file));
+
+    if (same || volatileOnly) {
       // Only a missing file counts as absent; one that can't be read stays put
       const previous = yield* fs.readFile(join(repoPath, file)).pipe(
         Effect.map((bytes): Uint8Array | null => bytes),
@@ -528,6 +582,7 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
           action: "checkout",
           stashMessage: "",
           previous,
+          volatileOnly,
         });
       } else {
         yield* log.warn(`${file}: couldn't set aside this machine's change`);
@@ -549,6 +604,7 @@ const yieldAppWrittenFiles = Effect.fn("Git.yieldAppWrittenFiles")(function* (
         action: "stash",
         stashMessage,
         previous: null,
+        volatileOnly: false,
       });
     } else {
       yield* log.warn(`${file}: couldn't stash this machine's change`);
@@ -796,7 +852,9 @@ export function gitPullFastForward(
       (change) =>
         change.action === "checkout"
           ? log.info(
-              `${change.file}: this machine's change is already upstream`,
+              change.volatileOnly
+                ? `${change.file}: only volatile fields differed here; took upstream's`
+                : `${change.file}: this machine's change is already upstream`,
             )
           : log.warn(
               `${change.file}: took upstream's; this machine's change is in git stash`,
