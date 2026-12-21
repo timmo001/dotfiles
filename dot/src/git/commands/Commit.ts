@@ -302,13 +302,27 @@ function readGit(
  */
 function pushSettingsKeepingIndex(top: string) {
   return Effect.gen(function* () {
-    const log = yield* OutputLog;
-    const { restored } = yield* keepingIndex(pushAppWrittenChanges(top));
+    const { restored, conflicted, staged } = yield* keepingIndex(
+      pushAppWrittenChanges(top),
+      top,
+    );
 
-    if (!restored)
-      yield* log.warn(
-        "Couldn't restage your staged changes after pushing the app-written settings; stage them again before committing",
+    if (restored) return;
+
+    if (conflicted.length === 0)
+      return yield* failCommit(
+        `Couldn't restage your staged changes after pushing the app-written settings, so nothing was committed. They are kept as tree ${staged.tree} (git diff ${staged.base} ${staged.tree}); stage them again and rerun.`,
       );
+
+    const stash = yield* readGit(["stash", "list", "-1", "--format=%s"]);
+
+    const kept = stash.includes("autostash")
+      ? " Your changes from before the pull are still in stash@{0}."
+      : "";
+
+    return yield* failCommit(
+      `The pull after pushing the app-written settings left conflicts in ${conflicted.join(", ")}, so nothing was committed.${kept} Resolve the conflicts, restage, and rerun.`,
+    );
   });
 }
 
