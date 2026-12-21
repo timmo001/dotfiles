@@ -455,8 +455,10 @@ export const gameLaunch = Effect.fn("Game.launch")(function* (
     return;
   }
 
+  const sdr = options.sdr || (yield* shortcutWantsSdr(url));
+
   if (url.startsWith("lutris:")) {
-    yield* gameRun("env", ["LUTRIS_SKIP_INIT=1", "lutris", url], options);
+    yield* gameRun("env", ["LUTRIS_SKIP_INIT=1", "lutris", url], { sdr });
 
     return;
   }
@@ -467,7 +469,6 @@ export const gameLaunch = Effect.fn("Game.launch")(function* (
     });
 
   const appId = steamAppId(steam[1]);
-  const sdr = options.sdr || (yield* shortcutWantsSdr(url));
 
   yield* Effect.acquireUseRelease(
     enter(process.pid, { sdr }),
