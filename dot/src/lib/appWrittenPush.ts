@@ -188,7 +188,9 @@ function conflictQuestion(lines: readonly PendingLine[]): string {
  * upstream's values for volatile fields (see {@link settleConflict}); only two
  * real changes to the same setting ask, once per conflict, and keep the local
  * commit. Failures are logged and left for the next run, never raised, so a
- * pull that calls this carries on.
+ * pull that calls this carries on. Gives back the upstream head it fetched
+ * before pushing, or an empty string when it didn't get as far as a fetch, so a
+ * caller can tell whether the push took in commits made elsewhere.
  */
 export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
   function* (repoPath: string) {
@@ -200,7 +202,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       join(repoPath, APP_WRITTEN_VOLATILE_FILE),
     );
 
-    if (listText === null) return;
+    if (listText === null) return "";
 
     const list = parseVolatileList(listText);
 
@@ -209,7 +211,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
         `${APP_WRITTEN_VOLATILE_FILE} isn't valid; not pushing settings`,
       );
 
-      return;
+      return "";
     }
 
     const lines: PendingLine[] = [];
@@ -298,7 +300,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
 
     const pending = (yield* readPendingStore())[repoPath] ?? null;
 
-    if (!committedAny && pending === null) return;
+    if (!committedAny && pending === null) return "";
 
     const carried = [...(pending?.lines ?? []), ...lines];
 
@@ -336,7 +338,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
           "Pushed this machine's timestamp and counter changes",
         );
 
-        return;
+        return upstreamBefore;
       }
 
       // A conflict someone settled by dropping this machine's commit leaves a
@@ -366,7 +368,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
           "This machine's settings change was dropped, not pushed",
         );
 
-        return;
+        return upstreamBefore;
       }
 
       const text = reached.map((line) => line.text).join("; ");
@@ -374,7 +376,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       yield* log.success(`Pushed this machine's settings: ${text}`);
       yield* tellInbox(repoPath, `${machineName()}: ${text}`);
 
-      return;
+      return upstreamBefore;
     }
 
     if (pushed === null) {
@@ -383,7 +385,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
         asked: pending?.asked ?? null,
       });
 
-      return;
+      return upstreamBefore;
     }
 
     yield* log.warn(pushed.error ?? "Settings push failed");
@@ -406,12 +408,16 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
     });
 
     if (ask) yield* tellInbox(repoPath, conflictQuestion(carried));
+
+    return upstreamBefore;
   },
   Effect.catch((error) =>
     Effect.gen(function* () {
       const log = yield* OutputLog;
 
       yield* log.warn(`Settings push skipped: ${formatCause(error)}`);
+
+      return "";
     }),
   ),
 );

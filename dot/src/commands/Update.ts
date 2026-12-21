@@ -338,27 +338,37 @@ export const safePull = (
 
     // Settings an app saved here go upstream first, so the pull below has
     // nothing of this machine's to set aside
-    yield* pushAppWrittenChanges(path);
+    const fetchedHead = yield* pushAppWrittenChanges(path);
 
     const pushedTo = yield* gitHead(path).pipe(Effect.orElseSucceed(() => ""));
 
     // A commit made here isn't something the pull moved, but a push that
-    // rebased onto a moved upstream did take in new commits, which rewrites
-    // the ones made here, so the old head is no longer an ancestor
-    const before =
-      pushedFrom === "" ||
-      pushedTo === "" ||
+    // rebased onto a moved upstream took in commits from elsewhere (the
+    // upstream head it fetched isn't in what this had), so those count as
+    // pulled: measure from the old head, or where it and the rewritten one meet
+    // when the rebase rewrote commits that hadn't been pushed
+    const tookIn =
+      fetchedHead !== "" &&
+      pushedFrom !== "" &&
       (yield* gitExitCode(
-        ["merge-base", "--is-ancestor", pushedFrom, pushedTo],
+        ["merge-base", "--is-ancestor", fetchedHead, pushedFrom],
         { cwd: path },
-      )) === 0
+      )) !== 0;
+
+    const before =
+      !tookIn || pushedTo === ""
         ? pushedTo
-        : yield* gitOutput(["merge-base", pushedFrom, pushedTo], {
-            cwd: path,
-          }).pipe(
-            Effect.map((output) => output.trim()),
-            Effect.orElseSucceed(() => pushedFrom),
-          );
+        : (yield* gitExitCode(
+              ["merge-base", "--is-ancestor", pushedFrom, pushedTo],
+              { cwd: path },
+            )) === 0
+          ? pushedFrom
+          : yield* gitOutput(["merge-base", pushedFrom, pushedTo], {
+              cwd: path,
+            }).pipe(
+              Effect.map((output) => output.trim()),
+              Effect.orElseSucceed(() => pushedFrom),
+            );
 
     yield* log.info(
       `Pulling ${style.accent(name)} ${style.dim(`(${displayPath(path)})`)}...`,
