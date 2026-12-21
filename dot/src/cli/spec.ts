@@ -244,7 +244,7 @@ const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
   shell: "Start the doctor check",
   gh: "Install missing gh extensions and upgrade the installed ones",
   packages:
-    "Install the apt packages from the public and private lists that aren't installed, with apt-get install -y through sudo. Changed lists the packages installed",
+    "Install the apt packages from the public and private lists that aren't installed, with apt-get install -y through sudo. Changed lists the packages installed. With --json or no terminal it needs passwordless sudo, and skips without it (run dot up packages by hand)",
 };
 
 const stageJson = bool(

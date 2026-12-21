@@ -25,7 +25,8 @@ import {
   updatePiExtensions,
 } from "../lib/agentRuntime.js";
 import { syncSkills } from "../lib/externalSkills.js";
-import { installGhExtensions } from "../lib/ghExtensions.js";
+import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
+import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
 import { installMissingPackages } from "../lib/packageSetup.js";
 import { ensureInitCompleteMarker } from "../lib/initState.js";
@@ -135,6 +136,11 @@ export interface UpStageOptions {
   readonly reload?: boolean;
   /** Whether the shell stage refreshes the update status; `dot up` does a full one after. */
   readonly refreshStatus?: boolean;
+  /**
+   * Whether nobody is there to answer a prompt, as under `--json` or without a
+   * terminal. The packages stage then skips without passwordless sudo.
+   */
+  readonly unattended?: boolean;
 }
 
 const changedBy = (actions: readonly RecapEntry[]) =>
@@ -460,7 +466,7 @@ const containersStage = Effect.gen(function* () {
  * `--json` stdout stays the result alone.
  */
 const ghStage = Effect.gen(function* () {
-  yield* installGhExtensions;
+  yield* installGhExtensionsUnattended;
 
   const pending = yield* Extension.checkUpgrades({ timeout: null }).pipe(
     Effect.orElseSucceed(() => []),
@@ -507,22 +513,40 @@ const ghStage = Effect.gen(function* () {
 
 /**
  * Install the apt packages from the public and private lists that aren't
- * installed, with `apt-get install -y` through sudo.
+ * installed, with `apt-get install -y` through sudo. Unattended, without
+ * passwordless sudo, it skips rather than wait on a password nobody can
+ * answer, and with it every elevated step runs as `sudo -n`.
  */
-const packagesStage = Effect.gen(function* () {
-  const installed = [
-    ...(yield* installMissingPackages({ scope: "public" })),
-    ...(yield* installMissingPackages({ scope: "private" })),
-  ];
+const packagesStage = (unattended: boolean) =>
+  Effect.gen(function* () {
+    if (unattended) {
+      const executor = yield* CommandExecutor;
 
-  return {
-    actions: [
-      installed.length > 0
-        ? notable(`Installed ${installed.join(", ")}`)
-        : skip("Every listed package is installed"),
-    ],
-  } satisfies StageOutcome;
-});
+      if ((yield* executor.exitCode("sudo", ["-n", "true"])) !== 0)
+        return {
+          actions: [
+            skip(
+              "sudo needs a password here, so packages can't install unattended, run dot up packages by hand",
+            ),
+          ],
+        } satisfies StageOutcome;
+
+      requireUnattendedElevation();
+    }
+
+    const installed = [
+      ...(yield* installMissingPackages({ scope: "public" })),
+      ...(yield* installMissingPackages({ scope: "private" })),
+    ];
+
+    return {
+      actions: [
+        installed.length > 0
+          ? notable(`Installed ${installed.join(", ")}`)
+          : skip("Every listed package is installed"),
+      ],
+    } satisfies StageOutcome;
+  });
 
 /** Where `dot up system` expects the root-owned upgrade script. */
 const SYSTEM_UPGRADE_SCRIPT = "/usr/local/sbin/dot-system-upgrade";
@@ -853,7 +877,7 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
       case "gh":
         return yield* ghStage;
       case "packages":
-        return yield* packagesStage;
+        return yield* packagesStage(opts.unattended ?? false);
       case "system":
         return yield* systemStage;
       case "clean":
@@ -915,6 +939,10 @@ export const upStage = Effect.fn("UpStage.command")(function* (
   const result = yield* runUpStage(stage, {
     ...opts,
     refreshStatus: opts.json,
+    unattended:
+      opts.json ||
+      process.stdin.isTTY !== true ||
+      process.stdout.isTTY !== true,
   });
 
   if (result.failed) process.exitCode = 1;
