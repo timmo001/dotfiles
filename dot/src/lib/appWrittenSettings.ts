@@ -105,10 +105,12 @@ function canonical(
   patterns: readonly FieldPattern[],
 ): JsonValue {
   if (Array.isArray(value))
-    return value.flatMap((item: JsonValue, position) => {
+    // A removed item stays as a null, so the items after it keep the position
+    // the file gives them, which is what a summary names
+    return value.map((item: JsonValue, position) => {
       const { volatile, next } = descend(patterns, String(position), true);
 
-      return volatile ? [] : [canonical(item, next)];
+      return volatile ? null : canonical(item, next);
     });
 
   if (!isJsonObject(value)) return value;
@@ -180,7 +182,9 @@ function leafPaths(
   if (isJsonObject(value) && Object.keys(value).length > 0) {
     for (const [key, child] of Object.entries(value))
       leafPaths(child, [...path, key], into);
-  } else {
+  } else if (path.length > 0 || !isJsonObject(value)) {
+    // A file with no settings is no leaf: its settings are the ones missing,
+    // and replacing the root would take the volatile fields with it
     into.set(JSON.stringify(path), value);
   }
 
@@ -191,24 +195,33 @@ const decodeKeyPath = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
 
-/** A copy of `value` with the leaf at `path` set, or removed when `leaf` is undefined. */
+/**
+ * A copy of `value` with the leaf at `path` set, or removed when `leaf` is
+ * undefined. A parent left without keys by a removal goes too, so a nested
+ * object whose last setting is deleted doesn't stay behind as `{}`.
+ */
 function withLeaf(
   value: JsonValue,
   path: readonly string[],
   leaf: JsonValue | undefined,
-): JsonValue {
+): JsonValue | undefined {
   const [key, ...rest] = path;
 
-  if (key === undefined) return leaf ?? null;
+  if (key === undefined) return leaf;
 
   const entries: Record<string, JsonValue> = isJsonObject(value)
     ? { ...value }
     : {};
 
-  if (rest.length === 0 && leaf === undefined) delete entries[key];
-  else entries[key] = withLeaf(entries[key] ?? {}, rest, leaf);
+  const child =
+    rest.length === 0 && leaf === undefined
+      ? undefined
+      : withLeaf(entries[key] ?? {}, rest, leaf);
 
-  return entries;
+  if (child === undefined) delete entries[key];
+  else entries[key] = child;
+
+  return Object.keys(entries).length === 0 ? undefined : entries;
 }
 
 const sameValue = (
@@ -270,6 +283,7 @@ export function mergeSettings(input: {
 
   let merged = ours;
   let changes = 0;
+  let replacedRoot = false;
 
   for (const key of new Set([...from.keys(), ...here.keys()])) {
     const [was, mine, now] = [from.get(key), upstream.get(key), here.get(key)];
@@ -282,14 +296,21 @@ export function mergeSettings(input: {
       return null;
     }
 
-    merged = withLeaf(merged, decodeKeyPath(key), now);
+    const path = decodeKeyPath(key);
+
+    // A file with no settings in it, or a list, is one leaf: setting it
+    // replaces everything including the volatile fields, so it isn't laid out
+    // from upstream's copy
+    if (path.length === 0) replacedRoot = true;
+
+    merged = withLeaf(merged, path, now) ?? {};
     changes += 1;
   }
 
   if (changes === 0) return input.ours;
 
   const rendered =
-    settingsFormat(input.file) === "json"
+    settingsFormat(input.file) === "json" && !replacedRoot
       ? jsonLayout(merged, ours, input.ours)
       : null;
 
@@ -302,16 +323,34 @@ export function mergeSettings(input: {
     : null;
 }
 
-/** Leaf settings by dotted path; arrays and empty objects are leaves. */
+/** Whether a list holds other lists or objects, so its items are settings of their own. */
+const hasNested = (items: readonly JsonValue[]) =>
+  items.some((item) => isJsonObject(item) || Array.isArray(item));
+
+/**
+ * Leaf settings by dotted path. Objects are walked by key, and a list of
+ * objects (or the whole file, when it is a list) by position, such as
+ * `1.onboard_profiles`; a list of plain values, like an empty object, is one leaf.
+ */
 function leaves(
   value: JsonValue,
   path: string,
   into: Map<string, JsonValue>,
 ): Map<string, JsonValue> {
+  const child = (key: string) => (path === "" ? key : `${path}.${key}`);
+
   if (isJsonObject(value) && Object.keys(value).length > 0) {
-    for (const [key, child] of Object.entries(value))
-      leaves(child, path === "" ? key : `${path}.${key}`, into);
-  } else {
+    for (const [key, item] of Object.entries(value))
+      leaves(item, child(key), into);
+  } else if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    (path === "" || hasNested(value))
+  ) {
+    value.forEach((item, position) =>
+      leaves(item, child(String(position)), into),
+    );
+  } else if (path !== "" || !isJsonObject(value)) {
     into.set(path, value);
   }
 

@@ -7,8 +7,10 @@
  */
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
-import { expect } from "bun:test";
+import { expect, test } from "bun:test";
 import {
+  describeSettingsChange,
+  diffSettings,
   mergeSettings,
   normaliseSettings,
 } from "../../src/lib/appWrittenSettings.js";
@@ -164,3 +166,78 @@ propTest(
     ).toBeNull();
   }),
 );
+
+interface Settings {
+  readonly [key: string]: string | number | Settings;
+}
+
+const summary = (
+  before: string,
+  after: string,
+  paths: string[],
+  file: string,
+) =>
+  describeSettingsChange(
+    diffSettings(
+      normaliseSettings(before, paths, file) ?? "",
+      normaliseSettings(after, paths, file) ?? "",
+    ),
+  );
+
+test("a change in a file that is a list is named by position, as the volatile paths are", () => {
+  const paths = ["0", "*._battery", "*._config_cookie"];
+
+  expect(
+    summary(
+      "- 1.1.20\n- _NAME: A\n  _battery: 1\n  dpi: 800\n- _NAME: B\n  dpi: 400\n",
+      "- 1.1.21\n- _NAME: A\n  _battery: 9\n  dpi: 800\n- _NAME: B\n  dpi: 1600\n",
+      paths,
+      "config.yaml",
+    ),
+  ).toBe("2.dpi changed");
+});
+
+test("a changed item in a list of objects is named by position", () => {
+  expect(
+    summary(
+      "twitch:\n  - name: a\n    open: true\n  - name: b\n    open: true\n",
+      "twitch:\n  - name: a\n    open: true\n  - name: b\n    open: false\n",
+      [],
+      "channels.yml",
+    ),
+  ).toBe("twitch.1.open changed");
+});
+
+test("a list of plain values stays one setting", () => {
+  expect(
+    summary('{"asked":["a","b"]}', '{"asked":["a","b","c"]}', [], "a.json"),
+  ).toBe("asked changed");
+});
+
+test("mergeSettings drops a nested object whose last setting was removed", () => {
+  const text = (value: Settings) => `${JSON.stringify(value, null, 2)}\n`;
+
+  expect(
+    mergeSettings({
+      base: text({ group: { only: 1 }, stamp: 1, theme: "dark" }),
+      ours: text({ group: { only: 1 }, stamp: 5, theme: "dark" }),
+      theirs: text({ stamp: 2, theme: "dark" }),
+      volatile: ["stamp"],
+      file: "a.json",
+    }),
+  ).toBe(text({ stamp: 5, theme: "dark" }));
+});
+
+test("mergeSettings keeps upstream's volatile fields when this machine's file has no settings", () => {
+  const text = (value: Settings) => `${JSON.stringify(value, null, 2)}\n`;
+
+  expect(
+    mergeSettings({
+      base: text({ stamp: 1, theme: "dark" }),
+      ours: text({ stamp: 5, theme: "dark" }),
+      theirs: text({}),
+      volatile: ["stamp"],
+      file: "a.json",
+    }),
+  ).toBe(text({ stamp: 5 }));
+});
