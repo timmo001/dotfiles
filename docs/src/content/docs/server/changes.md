@@ -45,7 +45,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Removed files
 
-185 files removed from folders that stay.
+182 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
@@ -227,9 +227,6 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 | `systemd/.config/dot/services.d/upnext.yml` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/dot/services.d/upnext.yml) |
 | `systemd/.config/systemd/user/app-com.onepassword.OnePassword@autostart.service.d/kill-mode.conf` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/app-com.onepassword.OnePassword@autostart.service.d/kill-mode.conf) |
 | `systemd/.config/systemd/user/background.slice.d/10-oomd.conf` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/background.slice.d/10-oomd.conf) |
-| `systemd/.config/systemd/user/dot-app-written-push.path` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/dot-app-written-push.path) |
-| `systemd/.config/systemd/user/dot-app-written-push.service` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/dot-app-written-push.service) |
-| `systemd/.config/systemd/user/dot-app-written-push.timer` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/dot-app-written-push.timer) |
 | `systemd/.config/systemd/user/dot-daemon.service` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/dot-daemon.service) |
 | `systemd/.config/systemd/user/dot-game-sync.path` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/dot-game-sync.path) |
 | `systemd/.config/systemd/user/dot-game-sync.service` | [desktop](https://github.com/timmo001/dotfiles/blob/646705abb32c181a029d70deb168538ed0c5efee/systemd/.config/systemd/user/dot-game-sync.service) |
