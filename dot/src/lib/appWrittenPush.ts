@@ -3,6 +3,7 @@ import { hostname } from "os";
 import { dirname, join } from "path";
 import { pushBranch } from "../git/committer.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
+import { normalizeGitHubSlug } from "../services/GitConfig.js";
 import { OutputLog } from "../services/OutputLog.js";
 import {
   APP_WRITTEN_VOLATILE_FILE,
@@ -174,6 +175,138 @@ function conflictQuestion(lines: readonly PendingLine[]): string {
   ].join("\n");
 }
 
+/** Two real changes to the same settings, as {@link holdDecision} puts them. */
+interface SettingsClash {
+  readonly head: string;
+  readonly upstream: string;
+  /** This machine's changes, one per committed real change. */
+  readonly ours: readonly PendingLine[];
+  /** What upstream changed in the same files since the two sides parted. */
+  readonly theirs: readonly string[];
+}
+
+/**
+ * What upstream changed in each of `files` since this machine's commits left
+ * it, by settings (see {@link diffSettings}), as `<file>: <what changed>`.
+ */
+const upstreamChanges = Effect.fn("AppWritten.upstreamChanges")(function* (
+  repoPath: string,
+  files: readonly string[],
+  list: Readonly<Record<string, readonly string[]>>,
+) {
+  const opts = { cwd: repoPath };
+
+  const base = yield* gitOutput(["merge-base", "HEAD", "@{u}"], opts).pipe(
+    Effect.map((output) => output.trim()),
+    Effect.orElseSucceed(() => ""),
+  );
+
+  if (base === "") return [];
+
+  const changes: string[] = [];
+
+  for (const file of files) {
+    const volatile = list[file] ?? [];
+
+    const settings = (revision: string) =>
+      gitOutput(["show", `${revision}:${file}`], opts).pipe(
+        Effect.map((text) => normaliseSettings(text, volatile, file)),
+        Effect.orElseSucceed((): string | null => null),
+      );
+
+    const [before, after] = [yield* settings(base), yield* settings("@{u}")];
+
+    if (before !== null && after !== null && before !== after)
+      changes.push(
+        `${file}: ${describeSettingsChange(diffSettings(before, after))}`,
+      );
+  }
+
+  return changes;
+});
+
+/** What `upkeep held hold` prints for the item it holds. */
+const decodeHeld = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ id: Schema.NonEmptyString })),
+);
+
+/** What a held item is about, as `upkeep held hold` takes it. */
+interface HeldAbout {
+  repo?: string;
+  /** A newer open item about the same subject replaces an older one. */
+  readonly subject: string;
+}
+
+/**
+ * Hold a settings clash for the user in Upkeep's Decisions, for the machines
+ * coordinator to carry out once answered. The key names the clash, so a retry
+ * gets the item already held; the subject names the machine, so a newer clash
+ * there replaces an older one still open. False when the upkeep CLI is missing
+ * or the server refuses it, so the caller asks in the Inbox instead.
+ */
+const holdDecision = Effect.fn("AppWritten.holdDecision")(
+  function* (repoPath: string, clash: SettingsClash) {
+    const executor = yield* CommandExecutor;
+    const machine = machineName();
+    const id = machine.toLowerCase();
+    const files = [...new Set(clash.ours.map((line) => line.file))];
+
+    const repo = normalizeGitHubSlug(
+      yield* gitOutput(["config", "--get", "remote.origin.url"], {
+        cwd: repoPath,
+      }).pipe(Effect.orElseSucceed(() => "")),
+    );
+
+    const theirs = clash.theirs.join("; ") || "the same settings, changed";
+
+    const summary = [
+      `${machine}'s saved settings in ${files.join(", ")} clash with a newer push from another machine.`,
+      `${machine}'s change: ${clash.ours.map((line) => line.text).join("; ")}.`,
+      `The other machine's change: ${theirs}.`,
+      `${machine}'s commit is kept unpushed there (local head ${clash.head}) and the other machine's is upstream (${clash.upstream}), so nothing is lost until one side is dropped.`,
+    ].join("\n\n");
+
+    const about: HeldAbout = { subject: `app-written:${id}` };
+
+    if (repo !== null) about.repo = repo;
+
+    const output = yield* executor.run("upkeep", [
+      "held",
+      "hold",
+      "--json",
+      JSON.stringify({
+        key: `app-written:${id}:${clash.head}@${clash.upstream}`,
+        kind: "decision",
+        coordinator: "machines",
+        title: `${machine}'s settings clash in ${repo?.split("/")[1] ?? "dotfiles-private"}`,
+        summary,
+        recommendation: "merge-by-hand",
+        choices: [
+          {
+            id: "merge-by-hand",
+            label: "Merge both by hand",
+            detail: "Each side's settings are kept.",
+          },
+          {
+            id: "local-wins",
+            label: `${machine}'s version wins`,
+            detail: "The other machine's change to the file is replaced.",
+          },
+          {
+            id: "remote-wins",
+            label: "The other machine's version wins",
+            detail: `${machine}'s change is dropped.`,
+          },
+        ],
+        about,
+      }),
+    ]);
+
+    return Option.isSome(decodeHeld(output));
+  },
+  Effect.orElseSucceed(() => false),
+);
+
 /**
  * Commit and push the changes in the app-written files a repository lists in
  * {@link APP_WRITTEN_VOLATILE_FILE}. A file's change is real when its working
@@ -187,7 +320,9 @@ function conflictQuestion(lines: readonly PendingLine[]): string {
  * none for churn. A rejected push replays the commits onto upstream, taking
  * upstream's values for volatile fields (see {@link settleRebaseConflicts});
  * only two real changes to the same setting ask, once per conflict, and keep
- * the local commit; a push that carries no real change never asks. Failures
+ * the local commit: as a decision held in Upkeep's Decisions (see
+ * {@link holdDecision}), else an Inbox question. A push that carries no real
+ * change never asks. Failures
  * are logged and left for the next run, never raised, so a pull that calls
  * this carries on. Gives back the upstream head it fetched
  * before pushing, or an empty string when it didn't get as far as a fetch, so a
@@ -422,7 +557,21 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
       asked: ask ? conflict : (pending?.asked ?? null),
     });
 
-    if (ask) yield* tellInbox(repoPath, conflictQuestion(carried));
+    if (!ask) return upstreamBefore;
+
+    const held = yield* holdDecision(repoPath, {
+      head: head.trim(),
+      upstream: upstream.trim(),
+      ours: carried,
+      theirs: yield* upstreamChanges(
+        repoPath,
+        [...new Set(carried.map((line) => line.file))],
+        list,
+      ),
+    });
+
+    if (held) yield* log.info("Held the settings clash in Upkeep's Decisions");
+    else yield* tellInbox(repoPath, conflictQuestion(carried));
 
     return upstreamBefore;
   },
