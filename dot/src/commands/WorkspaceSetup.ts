@@ -117,7 +117,7 @@ interface Slot {
 
 const PATTERN_SLACK = "^chrome-app\\.slack\\.com__client";
 
-const PATTERN_DISCORD = "^chrome-discord\\.com__app";
+const PATTERN_DISCORD = "^discord$";
 
 const PATTERN_CHROMIUM = "^chromium$";
 
@@ -1094,7 +1094,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
         slot(
           TAGS.discord,
           PATTERN_DISCORD,
-          `${workChrome} --app=https://discord.com/app`,
+          "uwsm app -- launch-discord",
           1,
           false,
         ),

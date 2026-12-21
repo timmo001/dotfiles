@@ -46,8 +46,7 @@ local file_manager = "uwsm app -- thunar"
 local browser_personal =
   [[uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8]]
 local browser_work = "launch-work-browser"
-local discord =
-  [[uwsm app -- google-chrome-stable --new-window --ozone-platform=wayland --force-device-scale-factor=0.8 --profile-directory="Profile 1" --user-data-dir="$HOME/.config/google-chrome-work" --class=work-browser --app=https://discord.com/app]]
+local discord = "uwsm app -- launch-discord"
 local slack =
   [[uwsm app -- google-chrome-stable --new-window --ozone-platform=wayland --force-device-scale-factor=0.8 --profile-directory="Profile 1" --user-data-dir="$HOME/.config/google-chrome-work" --class=work-browser --app=https://app.slack.com/client]]
 
@@ -174,7 +173,7 @@ o.bind("SUPER + ALT + X", "X Notifications", [[omarchy-launch-webapp "https://tw
 o.bind("SUPER + ALT + T", "Twitch", [[omarchy-launch-webapp "https://twitch.tv/directory/following/live"]])
 hl.unbind("SUPER + ALT + G")
 o.bind("SUPER + CTRL + SHIFT + G", "Move active window out of group", hl.dsp.window.move({ out_of_group = true }))
-o.bind("SUPER + D", "Discord", discord)
+o.bind("SUPER + D", "Discord", focus_or_launch("^discord$", discord))
 hl.unbind("SUPER + SHIFT + M") -- Spotify
 o.bind("SUPER + SHIFT + M", "Music Assistant", { launch = "music-assistant-companion", focus = "^music-assistant-companion$" })
 
@@ -266,7 +265,7 @@ o.bind("F17", "Pad: Herdr", focus_or_launch("^herdr-app$", "uwsm app -- herdr-ap
 o.bind("F18", "Pad: Browser, personal or work", "browser-switch '" .. browser_personal .. "'")
 o.bind("F19", "Pad: Doorbell camera", "dot overlay camera reolink-front-door/1")
 o.bind("F20", "Pad: Printer camera", "dot overlay camera bambu/camera")
-o.bind("F21", "Pad: Discord", focus_or_launch("discord.com__app", discord))
+o.bind("F21", "Pad: Discord", focus_or_launch("^discord$", discord))
 o.bind("F22", "Pad: Slack", focus_or_launch("slack.com__client", slack))
 o.bind("F23", "Pad: Full width", hl.dsp.window.fullscreen({ mode = "maximized" }))
 -- Binds run before a key press wakes the screens, so a screen that's off here
