@@ -12,6 +12,8 @@ import { registeredCatalogue } from "./lib/cli-tools/catalogue";
 import { gitNamespace } from "./lib/cli-tools/git";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
+import { denialMessage } from "./lib/cli-tools/denial-message";
+import { mayWrapCommand, type Steer, wrapperVerdict } from "./lib/cli-tools/env-permission";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
 import {
