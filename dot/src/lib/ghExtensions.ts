@@ -47,59 +47,71 @@ export const installedGhExtensions: Effect.Effect<
   Effect.orElseSucceed(() => new Set<string>()),
 );
 
+const installConfiguredGhExtensions = (
+  interactive: boolean,
+): Effect.Effect<void, never, Config | CommandExecutor | OutputLog | Gh> =>
+  Effect.gen(function* () {
+    const config = yield* Config;
+    const executor = yield* CommandExecutor;
+    const log = yield* OutputLog;
+
+    yield* log.section("Install GitHub CLI Extensions");
+
+    const desired = loadGhExtensions(ghExtensionsListPath(config));
+
+    if (desired.length === 0) {
+      yield* log.info(cliStyler().dim("No gh extensions configured"));
+
+      return;
+    }
+
+    if ((yield* executor.exitCode("which", ["gh"])) !== 0) {
+      yield* log.warn("gh is not installed; skipping gh extension setup");
+
+      return;
+    }
+
+    const installed = yield* installedGhExtensions;
+
+    const missing = desired.filter(
+      (repo) => !installed.has(repo.toLowerCase()),
+    );
+
+    if (missing.length === 0) {
+      yield* log.info(
+        cliStyler().dim("All configured gh extensions are installed"),
+      );
+
+      return;
+    }
+
+    for (const repo of missing) {
+      yield* log.info(`Installing gh extension: ${repo}`);
+
+      yield* Extension.install(repo, { interactive, timeout: null }).pipe(
+        Effect.catch((error) => {
+          const failure = toGhCliError("gh extension install", error);
+
+          return log.warn(
+            `gh extension install ${repo} failed: ${failure.stderr || `exit ${failure.exitCode}`}`,
+          );
+        }),
+      );
+    }
+  });
+
 /**
  * Install any configured gh CLI extensions that are not already present.
  * Optional by design: a missing `gh` or a failed single-extension install is
- * logged as a warning and never aborts the caller.
+ * logged as a warning and never aborts the caller. Installs with the terminal
+ * attached, so gh can prompt.
  */
-export const installGhExtensions: Effect.Effect<
-  void,
-  never,
-  Config | CommandExecutor | OutputLog | Gh
-> = Effect.gen(function* () {
-  const config = yield* Config;
-  const executor = yield* CommandExecutor;
-  const log = yield* OutputLog;
+export const installGhExtensions = installConfiguredGhExtensions(true);
 
-  yield* log.section("Install GitHub CLI Extensions");
-
-  const desired = loadGhExtensions(ghExtensionsListPath(config));
-
-  if (desired.length === 0) {
-    yield* log.info(cliStyler().dim("No gh extensions configured"));
-
-    return;
-  }
-
-  if ((yield* executor.exitCode("which", ["gh"])) !== 0) {
-    yield* log.warn("gh is not installed; skipping gh extension setup");
-
-    return;
-  }
-
-  const installed = yield* installedGhExtensions;
-
-  const missing = desired.filter((repo) => !installed.has(repo.toLowerCase()));
-
-  if (missing.length === 0) {
-    yield* log.info(
-      cliStyler().dim("All configured gh extensions are installed"),
-    );
-
-    return;
-  }
-
-  for (const repo of missing) {
-    yield* log.info(`Installing gh extension: ${repo}`);
-
-    yield* Extension.install(repo, { interactive: true, timeout: null }).pipe(
-      Effect.catch((error) => {
-        const failure = toGhCliError("gh extension install", error);
-
-        return log.warn(
-          `gh extension install ${repo} failed: ${failure.stderr || `exit ${failure.exitCode}`}`,
-        );
-      }),
-    );
-  }
-});
+/**
+ * As {@link installGhExtensions}, but with gh's output captured and its
+ * prompts disabled, for stages that run with no one to answer and keep stdout
+ * for a JSON result.
+ */
+export const installGhExtensionsUnattended =
+  installConfiguredGhExtensions(false);

@@ -23,7 +23,7 @@ import {
   syncRootFirstParty,
   upgradeFirstParty,
 } from "../lib/firstPartyPackages.js";
-import { installGhExtensions } from "../lib/ghExtensions.js";
+import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
@@ -493,7 +493,7 @@ const containersStage = Effect.gen(function* () {
  * `--json` stdout stays the result alone.
  */
 const ghStage = Effect.gen(function* () {
-  yield* installGhExtensions;
+  yield* installGhExtensionsUnattended;
 
   const pending = yield* Extension.checkUpgrades({ timeout: null }).pipe(
     Effect.orElseSucceed(() => []),
@@ -540,7 +540,8 @@ const ghStage = Effect.gen(function* () {
 
 /**
  * Install the packages from the public and private lists that aren't
- * installed. pacman and yay run with --noconfirm, through sudo. Unattended,
+ * installed: public ones through omarchy-pkg-aur-add (yay --noconfirm), private
+ * ones through pacman --noconfirm. Unattended,
  * without passwordless sudo, it skips rather than open a password or polkit
  * prompt nobody can answer, and with it every elevated step runs as `sudo -n`.
  */
