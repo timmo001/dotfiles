@@ -47,6 +47,19 @@ const MiseCurrentTools = Schema.fromJsonString(
 
 const DELETED_SUFFIX = " (deleted)";
 
+/**
+ * Whether the OpenCode service is up. `service status` exits 0 either way,
+ * printing `stopped` when it's down and its URL when it's up.
+ */
+const isOpenCodeRunning = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  return yield* executor.run(OPENCODE, ["service", "status"]).pipe(
+    Effect.map((status) => status.trim() !== "stopped"),
+    Effect.orElseSucceed(() => false),
+  );
+}).pipe(Effect.withSpan("agentRuntime.isOpenCodeRunning"));
+
 /** Install directories mise resolves in `cwd`, and the installs root above them. */
 const miseInstalls = Effect.fn("agentRuntime.miseInstalls")(function* (
   cwd: string,
@@ -513,7 +526,7 @@ export const updatePlannotatorPlugins = Effect.gen(function* () {
     else failed.push(name);
   });
 
-  if ((yield* executor.exitCode(OPENCODE, ["service", "status"])) === 0) {
+  if (yield* isOpenCodeRunning) {
     yield* follow(
       PLANNOTATOR_PLUGINS.opencode,
       Effect.gen(function* () {
@@ -660,7 +673,7 @@ export const updateGlobalOpencodePlugins = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
   const log = yield* OutputLog;
 
-  if ((yield* executor.exitCode(OPENCODE, ["service", "status"])) !== 0)
+  if (!(yield* isOpenCodeRunning))
     return skip("OpenCode plugins skipped (service not running)");
 
   const updated: string[] = [];
@@ -822,11 +835,8 @@ const pendingPlannotatorPlugins = Effect.fn(
  * count while its service runs, as updating them needs it.
  */
 export const pendingAgentPlugins = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
   const installs = Bun.which("pi") === null ? [] : yield* piInstalls;
-
-  const opencodeRunning =
-    (yield* executor.exitCode(OPENCODE, ["service", "status"])) === 0;
+  const opencodeRunning = yield* isOpenCodeRunning;
 
   const [pi, opencode, plannotator] = yield* Effect.all(
     [
@@ -864,7 +874,7 @@ const reloadOpenCode = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
   const log = yield* OutputLog;
 
-  if ((yield* executor.exitCode(OPENCODE, ["service", "status"])) !== 0) {
+  if (!(yield* isOpenCodeRunning)) {
     yield* log.info("OpenCode reload skipped (service not running)");
 
     return "skipped" as const;
