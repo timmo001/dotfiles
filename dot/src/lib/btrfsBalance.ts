@@ -3,13 +3,13 @@
  * mostly empty data chunks on /, so their space returns to the unallocated
  * pool. Without it, deletes leave free space scattered inside data chunks,
  * unallocated runs out, metadata can't grow, and writes fail with "no space
- * left" while df still shows plenty free. Alongside it, a reading of how much
- * of / is unallocated, for dot doctor.
+ * left" while df still shows plenty free.
  */
 
-import { Effect, FileSystem, Option } from "effect";
+import { Effect, FileSystem } from "effect";
 import { join } from "path";
 import { query } from "./boundedQuery.js";
+import { readMounts } from "./diskReadings.js";
 import { runElevated } from "./elevatedCommand.js";
 import { Config } from "../services/Config.js";
 
@@ -25,7 +25,7 @@ const ROOT_SERVICE = `/etc/systemd/system/${SERVICE}`;
 /** Where the timer is installed. */
 const ROOT_TIMER = `/etc/systemd/system/${TIMER}`;
 
-/** Seconds a systemctl or btrfs query may take. */
+/** Seconds a systemctl query may take. */
 const QUERY_TIMEOUT = 10;
 
 /** A file in the public dotfiles' btrfs-balance folder. */
@@ -34,20 +34,9 @@ const balanceSource = (publicDotfiles: string, name: string) =>
 
 /** Whether / is a btrfs filesystem. */
 export const rootIsBtrfs = Effect.fn("BtrfsBalance.rootIsBtrfs")(function* () {
-  const fs = yield* FileSystem.FileSystem;
+  const mounts = yield* readMounts.pipe(Effect.orElseSucceed(() => []));
 
-  const mounts = yield* fs
-    .readFileString("/proc/self/mounts")
-    .pipe(Effect.orElseSucceed(() => ""));
-
-  // The last mount on / is the one in effect.
-  const root = mounts
-    .split("\n")
-    .map((line) => line.split(" "))
-    .filter((fields) => fields[1] === "/")
-    .at(-1);
-
-  return root?.[2] === "btrfs";
+  return mounts.find((mount) => mount.path === "/")?.type === "btrfs";
 });
 
 /**
@@ -111,24 +100,5 @@ systemctl enable --now ${TIMER}`,
     ]);
 
     return exitCode === 0 ? true : null;
-  },
-);
-
-/**
- * Bytes of the root btrfs filesystem not allocated to any chunk, or none when
- * it can't be read. Needs no root: btrfs prints the overall figures without
- * it and only warns that the per-device breakdown is missing.
- */
-export const btrfsUnallocatedBytes = Effect.fn("BtrfsBalance.unallocated")(
-  function* () {
-    const result = yield* query(
-      "btrfs",
-      ["filesystem", "usage", "-b", "/"],
-      QUERY_TIMEOUT,
-    );
-
-    const match = /Device unallocated:\s+(\d+)/.exec(result.stdout);
-
-    return match ? Option.some(Number(match[1])) : Option.none<number>();
   },
 );
