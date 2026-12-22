@@ -234,7 +234,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Changed files
 
-128 files in both branches with different contents.
+131 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -298,12 +298,15 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 | `dot/schemas/dot-git.schema.yml` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-846860af793a4f5e51264e0109d7a8ba4dd7551aa0c7d87eb520b52e167f5fc5), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/schemas/dot-git.schema.yml), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/schemas/dot-git.schema.yml) |
 | `dot/src/cli/spec.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-f3fbf206b61561eae411b880c611fd986a8f36f1c23a92193156e4160bcd7f98), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/cli/spec.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/cli/spec.ts) |
 | `dot/src/commands/AgentTools.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-c4db7d1c13ab476b618d4370b9a736bafa88d7be8471b788ac6594226c4edd8b), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/AgentTools.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/AgentTools.ts) |
+| `dot/src/commands/Backup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-ddef0155bea39c5da0755d7a3f0c0721e9332cf933b3158b31aaaac5ae54ae46), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Backup.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Backup.ts) |
 | `dot/src/commands/Clean.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-51b21902547c6b30f52318ce3782577aa174a4ff430590089b502899d820bc76), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Clean.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Clean.ts) |
+| `dot/src/commands/Doctor.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-b2ad18e64aab97d73d2fc1e178a0f378732b0f6b33235787527a606ed8cb872b), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Doctor.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Doctor.ts) |
 | `dot/src/commands/Fans.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-e6a0e2100e9cdcf44e7fe2f5a4a55fd702c6268946f6f24f193a1eab720c81db), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Fans.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Fans.ts) |
 | `dot/src/commands/HerdrRepoOpen.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-d5530c73940046a299fac27a1a0990dc9258ae8d366c11f809bfe0b260ffd675), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/HerdrRepoOpen.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/HerdrRepoOpen.ts) |
 | `dot/src/commands/Init.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-33f1c5e9c356bcf590fda5c6c3894b161936953d0093a5797e090951f6256d9e), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Init.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Init.ts) |
 | `dot/src/commands/Install.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-a9ea6711c8fcac29338842ef900818f9803cb8c1089089e452ffbcf667ab1793), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Install.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Install.ts) |
 | `dot/src/commands/Reload.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-02de2b0ec04a19088910d99a73282acd267db878f11ca430d1c96e7cbc4e062e), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Reload.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Reload.ts) |
+| `dot/src/commands/ServiceProbes.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-e5cfa2a7de569598abf59b821c4b4312e82b9d8d5faa3d16d908b390d29914c3), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/ServiceProbes.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/ServiceProbes.ts) |
 | `dot/src/commands/Services.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-32d3c06067b0a2cd68dfb843b9aaf3822b2ba21af3955f278380ebfb8ea46f01), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Services.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Services.ts) |
 | `dot/src/commands/SessionMove.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-0fdb24c5941f8766a5009f6a341703e5eb44b2a88fe6308e828cb3a558e6e19f), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/SessionMove.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/SessionMove.ts) |
 | `dot/src/commands/Stow.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/ubuntu-server#diff-c6cd27eb50556a19a7a5602d4e5898379da9c7ccfacc8b77e7d958b621b7fe19), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Stow.ts), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/Stow.ts) |
@@ -369,7 +372,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Added files
 
-50 files only on this branch.
+56 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-private.yml)
@@ -382,6 +385,9 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`docs/src/content/docs/server/herdr/index.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/herdr/index.mdx)
 - [`docs/src/content/docs/server/herdr/remote.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/herdr/remote.mdx)
 - [`docs/src/content/docs/server/index.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/index.mdx)
+- [`dot/src/commands/HealthStage.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/commands/HealthStage.ts)
+- [`dot/src/doctor/checks/smartd.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/doctor/checks/smartd.ts)
+- [`dot/src/lib/checkState.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/checkState.ts)
 - [`dot/src/lib/debReleases.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/debReleases.ts)
 - [`dot/src/lib/diskCheck.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/diskCheck.ts)
 - [`dot/src/lib/diskLimits.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/diskLimits.ts)
@@ -390,6 +396,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`dot/src/lib/privateSelection.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/privateSelection.ts)
 - [`dot/src/lib/serverUnits.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/serverUnits.ts)
 - [`dot/src/lib/servicesStatus.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/servicesStatus.ts)
+- [`dot/src/lib/smartd.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/smartd.ts)
 - [`dot/tests/tear/diskLimits.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/tests/tear/diskLimits.test.ts)
 - [`neovim/.config/nvim/.neoconf.json`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/neovim/.config/nvim/.neoconf.json)
 - [`neovim/.config/nvim/init.lua`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/neovim/.config/nvim/init.lua)
@@ -407,6 +414,8 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`neovim/.config/nvim/stylua.toml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/neovim/.config/nvim/stylua.toml)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/pitchfork/.config/pitchfork/config.toml)
 - [`scripts/.local/bin/herdr`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/scripts/.local/bin/herdr)
+- [`smartd/dot-smartd-alert`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/smartd/dot-smartd-alert)
+- [`smartd/smartd.conf`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/smartd/smartd.conf)
 - [`system-upgrade/dot-system-upgrade`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/system-upgrade/dot-system-upgrade)
 - [`systemd/.config/dot/disk.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/disk.yml)
 - [`systemd/.config/dot/services.d/ollama.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/ollama.yml)
