@@ -369,7 +369,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Added files
 
-45 files only on this branch.
+50 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-private.yml)
@@ -383,10 +383,14 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`docs/src/content/docs/server/herdr/remote.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/herdr/remote.mdx)
 - [`docs/src/content/docs/server/index.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/index.mdx)
 - [`dot/src/lib/debReleases.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/debReleases.ts)
+- [`dot/src/lib/diskCheck.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/diskCheck.ts)
+- [`dot/src/lib/diskLimits.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/diskLimits.ts)
+- [`dot/src/lib/diskReadings.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/diskReadings.ts)
 - [`dot/src/lib/notify.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/notify.ts)
 - [`dot/src/lib/privateSelection.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/privateSelection.ts)
 - [`dot/src/lib/serverUnits.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/serverUnits.ts)
 - [`dot/src/lib/servicesStatus.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/src/lib/servicesStatus.ts)
+- [`dot/tests/tear/diskLimits.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/dot/tests/tear/diskLimits.test.ts)
 - [`neovim/.config/nvim/.neoconf.json`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/neovim/.config/nvim/.neoconf.json)
 - [`neovim/.config/nvim/init.lua`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/neovim/.config/nvim/init.lua)
 - [`neovim/.config/nvim/lua/config/autocmds.lua`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/neovim/.config/nvim/lua/config/autocmds.lua)
@@ -404,6 +408,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/pitchfork/.config/pitchfork/config.toml)
 - [`scripts/.local/bin/herdr`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/scripts/.local/bin/herdr)
 - [`system-upgrade/dot-system-upgrade`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/system-upgrade/dot-system-upgrade)
+- [`systemd/.config/dot/disk.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/disk.yml)
 - [`systemd/.config/dot/services.d/ollama.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/ollama.yml)
 - [`systemd/.config/dot/services.d/ollaya.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/ollaya.yml)
 - [`systemd/.config/dot/services.d/system-bridge.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/system-bridge.yml)
