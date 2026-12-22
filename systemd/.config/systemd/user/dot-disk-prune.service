@@ -1,5 +1,5 @@
 [Unit]
-Description=Prune the Nix store, old OpenCode plugin installs and the pacman cache, and check btrfs unallocated space
+Description=Prune the Nix store, old OpenCode plugin installs and the pacman cache
 OnFailure=dot-service-failed@%n.service
 
 [Service]
