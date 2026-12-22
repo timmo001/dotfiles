@@ -39,7 +39,6 @@ import {
 } from "../lib/podman.js";
 import { plural } from "../lib/runSummary.js";
 import {
-  CACHE_DIR,
   CONFIG_DIR,
   DATA_DIR,
   displayPath,
@@ -694,9 +693,9 @@ const formatBytes = (bytes: number) => {
 const DISK_WARN_PERCENT = 95;
 
 /**
- * Free space without sudo: prune mise, remove files unchanged for 30 days
- * from the cache and the folders in `~/.config/dot/clean.yml`, leaving the
- * folders, then warn about any disk over 95% full.
+ * Free space without sudo: prune mise, remove old files from the folders in
+ * `~/.config/dot/clean.yml`, leaving the folders, then warn about any disk
+ * over 95% full.
  */
 const cleanStage = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
@@ -724,10 +723,9 @@ const cleanStage = Effect.gen(function* () {
         : skip("No mise versions to prune"),
   );
 
-  const targets = [
-    { path: CACHE_DIR, olderThan: Duration.days(30) },
-    ...(yield* readCleanConfig),
-  ];
+  // Never the whole of ~/.cache: it holds agent worktrees and scratch, and
+  // pnpm's hard links keep their store's old times, so age alone isn't safe.
+  const targets = yield* readCleanConfig;
 
   for (const target of targets) {
     const path = expandHomePath(target.path);
