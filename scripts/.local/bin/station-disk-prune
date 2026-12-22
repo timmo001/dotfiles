@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prune what Station's always-on churn piles up on /, then warn when btrfs
-# unallocated space runs low. Run daily by dot-disk-prune.timer.
+# Prune what Station's always-on churn piles up on /. Run daily by
+# dot-disk-prune.timer. `dot up disk` watches the space itself.
 #
 # - nix-portable's store: System Bridge's Nix hash updates leave a full copy of
 #   the web client's node_modules per build, and nothing else collects it.
@@ -9,12 +9,7 @@
 #   plus every one from the folder that was current when the oldest running
 #   OpenCode process started, and any a process still has open.
 # - The pacman cache, down to the last two versions of each package.
-#
-# Under 20 GiB unallocated, logs an error, which triage raises as an issue.
 set -euo pipefail
-
-GIB=$((1024 ** 3))
-WARN_BELOW=$((20 * GIB))
 
 # systemd reads a <3> prefix as error priority, which triage collects.
 error() { echo "<3>$*"; }
@@ -95,26 +90,6 @@ prune_pacman() {
   sudo -n paccache -rk2 || error "Couldn't prune the pacman cache"
 }
 
-check_unallocated() {
-  local bytes
-  bytes=$(btrfs filesystem usage -b / 2>/dev/null | awk '/Device unallocated:/ {print $3}' || true)
-
-  if [[ -z $bytes ]]; then
-    echo "Root isn't btrfs, or its unallocated space couldn't be read"
-    return
-  fi
-
-  local gib
-  gib=$(awk -v b="$bytes" -v g="$GIB" 'BEGIN {printf "%.1f", b / g}')
-
-  if [[ $bytes -lt $WARN_BELOW ]]; then
-    error "Only $gib GiB of / is unallocated: once btrfs metadata can't grow, writes fail while df still shows free space. Run sudo btrfs balance start -dusage=30 / and find what grew"
-  else
-    echo "$gib GiB of / is unallocated"
-  fi
-}
-
 prune_nix || error "Couldn't collect the nix-portable store"
 prune_opencode_plugins || error "Couldn't prune old OpenCode plugin installs"
 prune_pacman
-check_unallocated
