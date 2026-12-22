@@ -51,6 +51,8 @@ import { logRunSummary } from "../lib/runSummary.js";
 import { syncRootFirstParty } from "../lib/firstPartyPackages.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
+import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
+import { syncRootSmartd } from "../lib/smartd.js";
 import { syncRootLidSuspend } from "../lib/lidSuspend.js";
 import { syncRootPatches } from "../lib/omarchyPatches.js";
 import type { ConfigService } from "../services/Config.js";
@@ -977,6 +979,32 @@ export function init(
           synced === null
             ? OutputLog.use((log) =>
                 log.warn("Could not install the weekly btrfs balance timer"),
+              )
+            : Effect.void,
+        ),
+      ),
+    );
+    yield* step(
+      "Install Monthly btrfs Scrub",
+      INIT_STEP_TIMEOUT_SECONDS.hooks,
+      syncRootBtrfsScrub().pipe(
+        Effect.flatMap((synced) =>
+          synced === null
+            ? OutputLog.use((log) =>
+                log.warn("Could not install the monthly btrfs scrub timer"),
+              )
+            : Effect.void,
+        ),
+      ),
+    );
+    yield* step(
+      "Set Up SMART Monitoring",
+      INIT_STEP_TIMEOUT_SECONDS.hooks,
+      syncRootSmartd().pipe(
+        Effect.flatMap((synced) =>
+          synced === null
+            ? OutputLog.use((log) =>
+                log.warn("Could not set up SMART monitoring"),
               )
             : Effect.void,
         ),

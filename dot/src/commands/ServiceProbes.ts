@@ -405,14 +405,28 @@ const decodeSnapshots = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Array(KopiaSnapshot)),
 );
 
+/** What `dot services probe kopia` checks a repository for. */
+export interface KopiaProbeOptions {
+  /** A source's newest snapshot older than this is out of date. */
+  readonly maxAge: Duration.Duration;
+  /** Report out of date sources as failed rather than a warning. */
+  readonly failOld: boolean;
+  /**
+   * Source path endings to leave out of the age check, such as a source
+   * that's only snapshotted when it changes.
+   */
+  readonly ignore: ReadonlyArray<string>;
+}
+
 /**
  * Print a Kopia repository's state as a check status: each source's newest
  * snapshot, and the repository's size, which for an off-site repository is
- * what it uses there. Snapshots older than `maxAge` are a warning.
+ * what it uses there. Snapshots older than `maxAge` are a warning, or failed
+ * with `failOld`.
  */
 export const probeKopia = Effect.fn("Probe.kopia")(function* (
   config: string | undefined,
-  maxAge: Duration.Duration,
+  { maxAge, failOld, ignore }: KopiaProbeOptions,
 ) {
   const executor = yield* CommandExecutor;
   const now = yield* Clock.currentTimeMillis;
@@ -455,6 +469,7 @@ export const probeKopia = Effect.fn("Probe.kopia")(function* (
   const sources = snapshots.success
     .map((snapshot) => ({
       label: `${snapshot.source.userName}@${snapshot.source.host}:${snapshot.source.path}`,
+      path: snapshot.source.path,
       time: Date.parse(snapshot.endTime ?? snapshot.startTime),
     }))
     .filter(({ time }) => Number.isFinite(time))
@@ -463,16 +478,23 @@ export const probeKopia = Effect.fn("Probe.kopia")(function* (
   const newest = sources[0]?.time;
 
   const old = sources.filter(
-    ({ time }) => now - time > Duration.toMillis(maxAge),
+    ({ path, time }) =>
+      now - time > Duration.toMillis(maxAge) &&
+      !ignore.some((ending) => path.endsWith(ending)),
   );
 
   yield* printStatus({
-    health: newest === undefined || old.length > 0 ? "warning" : "ok",
+    health:
+      old.length > 0 && failOld
+        ? "failed"
+        : newest === undefined || old.length > 0
+          ? "warning"
+          : "ok",
     summary:
       newest === undefined
         ? "No snapshots yet"
         : old.length > 0
-          ? `${plural(old.length, "source")} older than ${Duration.format(maxAge)}`
+          ? `${plural(old.length, "source")} older than ${Duration.format(maxAge)}: ${old.map(({ label }) => label).join(", ")}`
           : `Newest snapshot ${ago(now - newest)}`,
     stats: [
       ...(newest === undefined

@@ -1,8 +1,8 @@
 /**
  * @file Doctor check for btrfs on /: enough space should stay unallocated for
  * metadata to grow, rated against the same limits as `dot up disk`, and the
- * weekly light balance that keeps it that way should be installed, current and
- * enabled. Machines whose root isn't btrfs pass.
+ * weekly light balance that keeps it that way, and the monthly scrub, should be
+ * installed, current and enabled. Machines whose root isn't btrfs pass.
  */
 import { Effect, Option } from "effect";
 import { btrfsBalanceCurrent, rootIsBtrfs } from "../../lib/btrfsBalance.js";
@@ -14,6 +14,7 @@ import {
   readDiskConfig,
 } from "../../lib/diskLimits.js";
 import { readMount, readMounts } from "../../lib/diskReadings.js";
+import { btrfsScrubCurrent } from "../../lib/btrfsScrub.js";
 import type { CheckResult } from "../types.js";
 
 /** Rate the unallocated space and metadata on /. */
@@ -56,16 +57,17 @@ const spaceResult = Effect.gen(function* () {
   ),
 );
 
-/** Check unallocated space on / and the weekly balance timer. */
+/** Check unallocated space on / and the weekly balance and monthly scrub timers. */
 export const checkBtrfs = Effect.gen(function* () {
   if (!(yield* rootIsBtrfs()))
     return [
       { severity: "ok", message: "Root filesystem isn't btrfs" },
     ] satisfies CheckResult[];
 
-  const [space, current] = yield* Effect.all([
+  const [space, current, scrub] = yield* Effect.all([
     spaceResult,
     btrfsBalanceCurrent(),
+    btrfsScrubCurrent(),
   ]);
 
   return [
@@ -76,6 +78,14 @@ export const checkBtrfs = Effect.gen(function* () {
           severity: "warn",
           message:
             "Weekly btrfs balance timer is missing, out of date or disabled",
+          detail: "Run dot up and tick System, or rerun dot init",
+        },
+    scrub
+      ? { severity: "ok", message: "Monthly btrfs scrub timer is current" }
+      : {
+          severity: "warn",
+          message:
+            "Monthly btrfs scrub timer is missing, out of date or disabled",
           detail: "Run dot up and tick System, or rerun dot init",
         },
   ] satisfies CheckResult[];

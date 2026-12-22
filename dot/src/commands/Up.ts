@@ -22,6 +22,8 @@ import { ensurePrivateRepo } from "./SetupPrivateRepo.js";
 import { syncRootFirstParty } from "../lib/firstPartyPackages.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
+import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
+import { syncRootSmartd } from "../lib/smartd.js";
 import { syncRootLidSuspend } from "../lib/lidSuspend.js";
 import { patchDrift, syncRootPatches } from "../lib/omarchyPatches.js";
 import { autoUpdate, hasPodman } from "../lib/podman.js";
@@ -956,6 +958,26 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
           : btrfsBalance
             ? done("Installed the weekly btrfs balance timer")
             : skip("Weekly btrfs balance timer already current or not needed"),
+      );
+
+      const btrfsScrub = yield* syncRootBtrfsScrub();
+
+      actions.push(
+        btrfsScrub === null
+          ? warn("Could not install the monthly btrfs scrub timer")
+          : btrfsScrub
+            ? done("Installed the monthly btrfs scrub timer")
+            : skip("Monthly btrfs scrub timer already current or not needed"),
+      );
+
+      const smartd = yield* syncRootSmartd();
+
+      actions.push(
+        smartd === null
+          ? warn("Could not set up SMART monitoring")
+          : smartd
+            ? done("Set up SMART monitoring")
+            : skip("SMART monitoring already current or not installed"),
       );
 
       const lidSuspend = yield* syncRootLidSuspend();

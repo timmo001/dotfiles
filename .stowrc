@@ -37,5 +37,7 @@
 --ignore=^/first-party
 --ignore=^/lan-direct
 --ignore=^/btrfs-balance
+--ignore=^/btrfs-scrub
+--ignore=^/smartd
 --ignore=^/lid-suspend
 --ignore=^/avahi

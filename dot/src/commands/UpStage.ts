@@ -1,7 +1,7 @@
 /**
  * @file The stages of `dot up`, each runnable on its own as `dot up <stage>`:
  * dotfiles, skills, repos, stow, tools, plugins, first-party, containers,
- * herdr, agents, shell, gh, packages, system, clean and disk. A
+ * herdr, agents, shell, gh, packages, system, clean, disk and health. A
  * stage never prompts or opens Herdr, so a background runner such as Upkeep can
  * call it, and with `--json` it prints one result saying what changed.
  */
@@ -28,6 +28,8 @@ import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
+import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
+import { syncRootSmartd } from "../lib/smartd.js";
 import { installMissingArchPackages } from "../lib/packageSetup.js";
 import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
 import {
@@ -78,6 +80,7 @@ import type {
 } from "../lib/updateSummary.js";
 import type { DiffRepo } from "../types.js";
 import { agentsSync } from "./AgentsSync.js";
+import { healthStage } from "./HealthStage.js";
 import { syncHcMachines, syncHerdrKnownHosts } from "./SetupHerdrMachines.js";
 import { ensurePrivateRepo } from "./SetupPrivateRepo.js";
 import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
@@ -633,6 +636,8 @@ const systemStage = Effect.gen(function* () {
       yield* syncRootBtrfsBalance(),
       "the weekly btrfs balance timer",
     ),
+    rootSyncEntry(yield* syncRootBtrfsScrub(), "the monthly btrfs scrub timer"),
+    rootSyncEntry(yield* syncRootSmartd(), "SMART monitoring"),
   );
 
   yield* ensurePrivateRepo;
@@ -896,6 +901,8 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
         return yield* cleanStage;
       case "disk":
         return yield* diskStage;
+      case "health":
+        return yield* healthStage;
     }
   });
 

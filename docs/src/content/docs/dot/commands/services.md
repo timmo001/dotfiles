@@ -194,14 +194,16 @@ Print a Kopia repository's snapshots and size as a check status
 dot services probe kopia [flags]
 ```
 
-Lists every source's newest snapshot with kopia snapshot list --all, and the repository's size with kopia blob stats, which for an off-site repository is what it uses there. A warning when a source's newest snapshot is older than --max-age, failed when the repository can't be read. A repository server's clients can't list blobs, so they get no size.
+Lists every source's newest snapshot with kopia snapshot list --all, and the repository's size with kopia blob stats, which for an off-site repository is what it uses there. A warning when a source's newest snapshot is older than --max-age, or failed with --fail-old, and failed when the repository can't be read. A repository server's clients can't list blobs, so they get no size.
 
 **Options**
 
 | Option | Description |
 | --- | --- |
 | `--config` `<string>` | Kopia config file of the repository (default: Kopia's own) |
-| `--max-age` `<string>` | Age of a source's newest snapshot that counts as a warning (default: 2 days) |
+| `--max-age` `<string>` | Age of a source's newest snapshot that counts as out of date (default: 2 days) |
+| `--fail-old` | Report out of date sources as failed rather than a warning |
+| `--ignore` `<string>` | Source path ending to leave out of the age check; repeat for several |
 | `--help` `-h` | Show help information |
 
 **Examples**

@@ -1,0 +1,4 @@
+#!/bin/sh
+# smartd's -M exec (see smartd.conf): log each alert at error priority, where
+# Triage and dot up health read it. Any output would be logged as a failure.
+logger -t dot-smartd -p daemon.err -- "$SMARTD_DEVICE $SMARTD_FAILTYPE: $SMARTD_MESSAGE"

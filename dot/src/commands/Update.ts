@@ -188,8 +188,13 @@ export interface UpdateRun {
   readonly completedActions: readonly RecapEntry[];
 }
 
-/** Stages `dot up` runs, each also on its own as `dot up <stage>`, in order. */
-export const UP_STAGES = [
+/**
+ * What `dot up` can run, in the order it runs them: every stage but health,
+ * which only reports what's newly failing, so running it by hand mustn't use
+ * that up. The interactive System group keeps its own steps, so pacman can
+ * still ask.
+ */
+export const UP_GROUPS = [
   "dotfiles",
   "skills",
   "repos",
@@ -208,11 +213,8 @@ export const UP_STAGES = [
   "disk",
 ] as const;
 
-/**
- * What `dot up` can run, in the order it runs them: every stage. The
- * interactive System group keeps its own steps, so pacman can still ask.
- */
-export const UP_GROUPS = UP_STAGES;
+/** Stages `dot up <stage>` runs headless, each also a `dot up` group but health. */
+export const UP_STAGES = [...UP_GROUPS, "health"] as const;
 
 /** One `dot up` stage. */
 export type UpStage = (typeof UP_STAGES)[number];

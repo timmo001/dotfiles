@@ -1,10 +1,10 @@
-import { Clock, Effect, FileSystem, Option, Semaphore } from "effect";
-import { join } from "path";
+import { Clock, Effect, FileSystem, Option, Schema, Semaphore } from "effect";
+import { dirname, join } from "path";
 import { Config } from "../services/Config.js";
 import { OutputLog } from "../services/OutputLog.js";
 import { runDoctor } from "../doctor/runner.js";
 import { withSpinnerTimeout } from "../lib/workflowStep.js";
-import { displayPath } from "../lib/paths.js";
+import { displayPath, STATE_DIR } from "../lib/paths.js";
 import { ENV, envString } from "../lib/env.js";
 import { cliStyler } from "../lib/ansi.js";
 import { completedIn, logFields, plural } from "../lib/runSummary.js";
@@ -12,6 +12,49 @@ import type { CheckSection, DoctorReport } from "../doctor/types.js";
 
 /** Whole-run backstop for the doctor command. Individual checks are shorter. */
 const DOCTOR_RUN_TIMEOUT_SECONDS = 60;
+
+/** The last run's errors, which `dot up health` reports. */
+const RESULT_FILE = join(STATE_DIR, "dot", "doctor.json");
+
+const DoctorResult = Schema.Struct({
+  timestamp: Schema.Finite,
+  errors: Schema.Array(
+    Schema.Struct({ section: Schema.String, message: Schema.String }),
+  ),
+});
+
+const decodeResult = Schema.decodeOption(Schema.fromJsonString(DoctorResult));
+
+/** The errors the last `dot doctor` run found, if one has run. */
+export const readDoctorResult = Effect.fn("Doctor.readResult")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  return decodeResult(
+    yield* fs.readFileString(RESULT_FILE).pipe(Effect.orElseSucceed(() => "")),
+  );
+});
+
+const writeDoctorResult = Effect.fn("Doctor.writeResult")(function* (
+  report: DoctorReport,
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const result: typeof DoctorResult.Type = {
+    timestamp: report.timestamp,
+    errors: report.sections.flatMap((section) =>
+      section.results.flatMap(({ severity, message }) =>
+        severity === "error" ? [{ section: section.name, message }] : [],
+      ),
+    ),
+  };
+
+  yield* fs
+    .makeDirectory(dirname(RESULT_FILE), { recursive: true })
+    .pipe(
+      Effect.andThen(fs.writeFileString(RESULT_FILE, JSON.stringify(result))),
+      Effect.orDie,
+    );
+});
 
 function timedOutDoctorReport(): DoctorReport {
   return {
@@ -188,6 +231,7 @@ export const doctor = Effect.gen(function* () {
   yield* fs
     .writeFileString(reportPath, formatReport(report))
     .pipe(Effect.orDie);
+  yield* writeDoctorResult(report);
 
   // Final summary
   const passed = report.sections.reduce(

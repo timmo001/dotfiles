@@ -7,6 +7,7 @@ import { resolvedOmarchyHost } from "./omarchyHost.js";
 export const INTERNAL_STOW_FOLDERS = [
   "avahi",
   "btrfs-balance",
+  "btrfs-scrub",
   "chromium-extension",
   "dot",
   "dot-migration",
@@ -16,6 +17,7 @@ export const INTERNAL_STOW_FOLDERS = [
   "lid-suspend",
   "macropad",
   "node_modules",
+  "smartd",
   "tests",
   "udev-rules",
 ] as const;

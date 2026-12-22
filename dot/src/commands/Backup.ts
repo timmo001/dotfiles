@@ -123,8 +123,11 @@ const KOPIA_PROGRESS_INTERVAL = "5s";
 /** The least change in overall progress, from 0 to 1, worth reporting. */
 const PROGRESS_STEP = 0.01;
 
-/** Write the status file when there is one, stamping when it was written. */
-const reporter = (file: string | undefined) =>
+/**
+ * Write the status file when there is one, stamping when it was written and
+ * keeping `lastBackup` unless the report sets it.
+ */
+const reporter = (file: string | undefined, lastBackup?: number) =>
   Effect.fn("Backup.report")(function* (
     status: Omit<ReportedStatus, "updated">,
   ) {
@@ -132,12 +135,31 @@ const reporter = (file: string | undefined) =>
 
     const updated = yield* Clock.currentTimeMillis;
 
-    yield* writeReportedStatus(file, { ...status, updated }).pipe(
+    yield* writeReportedStatus(file, {
+      ...(lastBackup !== undefined && { lastBackup }),
+      ...status,
+      updated,
+    }).pipe(
       Effect.catchCause(() =>
         Effect.logWarning(`Couldn't write the status file ${file}`),
       ),
     );
   });
+
+/** When the sources were last backed up, as the status file records it. */
+const lastBackupIn = Effect.fn("Backup.lastBackup")(function* (file: string) {
+  const previous = Option.getOrUndefined(yield* readReportedStatusFile(file));
+
+  if (previous === undefined) return undefined;
+
+  // Files written before lastBackup was recorded
+  return (
+    previous.lastBackup ??
+    (/^(Backed up|Nothing changed)/.test(previous.summary)
+      ? previous.updated
+      : undefined)
+  );
+});
 
 /** The newest snapshots, one per source, or of one source. */
 const newestSnapshots = Effect.fn("Backup.newestSnapshots")(function* (
@@ -264,6 +286,7 @@ export const backupChanged = Effect.fn("Backup.changed")(function* (
       health: "ok",
       busy: false,
       summary: "Nothing changed since the last backup",
+      lastBackup: yield* Clock.currentTimeMillis,
       ...(previous?.stats && { stats: previous.stats }),
       ...(previous?.lists && { lists: previous.lists }),
     });
@@ -286,14 +309,21 @@ export interface BackupSnapshotOptions {
  * Snapshot each source in turn, reporting which one is running and, at the
  * end, each one's size. Exits 75 when the repository doesn't answer within
  * `wait`, so a unit that only backs up while the NAS is on can count it as
- * skipped, and 1 when any source fails.
+ * skipped, and 1 when any source fails. A skip or failure keeps the status
+ * file's `lastBackup`.
  */
 export const backupSnapshot = Effect.fn("Backup.snapshot")(function* (
   sources: readonly string[],
   options: BackupSnapshotOptions,
 ) {
   const executor = yield* CommandExecutor;
-  const report = reporter(options.statusFile);
+
+  const report = reporter(
+    options.statusFile,
+    options.statusFile === undefined
+      ? undefined
+      : yield* lastBackupIn(options.statusFile),
+  );
 
   if (options.wait !== undefined) {
     yield* report({
@@ -414,6 +444,9 @@ export const backupSnapshot = Effect.fn("Backup.snapshot")(function* (
       failed.length > 0
         ? `${failed.map(({ source }) => source).join(", ")} failed`
         : `Backed up ${plural(results.length, "source")}`,
+    ...(failed.length === 0 && {
+      lastBackup: yield* Clock.currentTimeMillis,
+    }),
     stats: [
       {
         id: "size",
