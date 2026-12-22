@@ -67,7 +67,7 @@ None.
 
 ## Changed files
 
-85 files in both branches with different contents.
+89 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -115,6 +115,8 @@ None.
 | `docs/src/content/docs/stow.mdx` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-159750c1f8298d4995908c2873abd4f23e0fce5019a2042bb60891563386c200), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/docs/src/content/docs/stow.mdx), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/stow.mdx) |
 | `dot/src/cli/spec.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-f3fbf206b61561eae411b880c611fd986a8f36f1c23a92193156e4160bcd7f98), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/cli/spec.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/cli/spec.ts) |
 | `dot/src/commands/AgentTools.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-c4db7d1c13ab476b618d4370b9a736bafa88d7be8471b788ac6594226c4edd8b), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/AgentTools.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentTools.ts) |
+| `dot/src/commands/Backup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-ddef0155bea39c5da0755d7a3f0c0721e9332cf933b3158b31aaaac5ae54ae46), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Backup.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Backup.ts) |
+| `dot/src/commands/Doctor.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-b2ad18e64aab97d73d2fc1e178a0f378732b0f6b33235787527a606ed8cb872b), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Doctor.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Doctor.ts) |
 | `dot/src/commands/Hdr.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-3c782353f37b6c4ad27f480bab36a63813582ee0f9ea3803326f94e27e9328c2), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Hdr.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Hdr.ts) |
 | `dot/src/commands/Init.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-33f1c5e9c356bcf590fda5c6c3894b161936953d0093a5797e090951f6256d9e), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Init.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Init.ts) |
 | `dot/src/commands/Install.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-a9ea6711c8fcac29338842ef900818f9803cb8c1089089e452ffbcf667ab1793), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/commands/Install.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Install.ts) |
@@ -155,17 +157,20 @@ None.
 | `scripts/.local/bin/wait-online-login` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-696f0b2845dc3e87578c0ef94f29258861cc533a6642bf80822dd0e92457251a), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/scripts/.local/bin/wait-online-login), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/wait-online-login) |
 | `systemd--station/.config/dot/services.d/opencode-service.yml` (was `systemd/.config/dot/services.d/opencode-service.yml`) | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-697592a52488c167b3055262a35abb3eeeee23c38142f0f092b8f427e3ee2412), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/systemd/.config/dot/services.d/opencode-service.yml), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/opencode-service.yml) |
 | `systemd--station/.config/systemd/user/opencode-service.service` (was `systemd/.config/systemd/user/opencode-service.service`) | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-731fa34e9290e86f10a605fdf76edfba3ebe24e5c83fc160a48510680690d5d2), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/systemd/.config/systemd/user/opencode-service.service), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/opencode-service.service) |
+| `systemd/.config/systemd/user/dot-doctor.service` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-ac4ca7d9895435faec807d37e14e152f8bfedd96cb6ded262b4460e116609ce8), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/systemd/.config/systemd/user/dot-doctor.service), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/systemd/user/dot-doctor.service) |
+| `systemd/.config/systemd/user/dot-doctor.timer` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-7b13d19ad2398fd84afc6ad8f59d3c85ed070d03ced07119ad7b8da42ac3d1e0), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/systemd/.config/systemd/user/dot-doctor.timer), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/systemd/user/dot-doctor.timer) |
 | `zsh/.zshrc` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-aa540a91ec15311e6a566dd406c5999db0b6db04ad157b39e7f6babe2d727740), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/zsh/.zshrc), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/zsh/.zshrc) |
 
 ## Added files
 
-62 files only on this branch.
+70 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
 - [`.github/workflows/distro-diff.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.github/workflows/distro-diff.yml)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/instructions/server.md)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
+- [`btrfs-scrub/ac-power.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/btrfs-scrub/ac-power.conf)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/scripts/generate-distro-diff.ts)
 - [`docs/src/content/docs/agents/opencode/setup.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/agents/opencode/setup.mdx)
 - [`docs/src/content/docs/development/home-assistant/pitchfork/core.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/development/home-assistant/pitchfork/core.mdx)
@@ -179,12 +184,17 @@ None.
 - [`docs/src/content/docs/station/screens.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/station/screens.mdx)
 - [`docs/src/content/docs/station/system.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/station/system.mdx)
 - [`dot/src/commands/AgentBrowser.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentBrowser.ts)
+- [`dot/src/commands/HealthStage.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/HealthStage.ts)
 - [`dot/src/commands/Screen.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Screen.ts)
+- [`dot/src/doctor/checks/smartd.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/smartd.ts)
+- [`dot/src/lib/btrfsScrub.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/btrfsScrub.ts)
+- [`dot/src/lib/checkState.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/checkState.ts)
 - [`dot/src/lib/diskCheck.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/diskCheck.ts)
 - [`dot/src/lib/diskLimits.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/diskLimits.ts)
 - [`dot/src/lib/diskReadings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/diskReadings.ts)
 - [`dot/src/lib/notify.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/notify.ts)
 - [`dot/src/lib/privateSelection.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/privateSelection.ts)
+- [`dot/src/lib/smartd.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/smartd.ts)
 - [`dot/src/lib/stationSystem.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stationSystem.ts)
 - [`dot/tests/tear/diskLimits.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/diskLimits.test.ts)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/pitchfork/.config/pitchfork/config.toml)
@@ -208,6 +218,8 @@ None.
 - [`plasma--station/Desktop/turn-off-screen.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/turn-off-screen.desktop)
 - [`plasma--station/Desktop/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/xbox-remote-play.desktop)
 - [`scripts/.local/bin/station-disk-prune`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/station-disk-prune)
+- [`smartd/dot-smartd-alert`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/smartd/dot-smartd-alert)
+- [`smartd/smartd.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/smartd/smartd.conf)
 - [`station/bin/desk`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/desk)
 - [`station/bin/game`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/game)
 - [`station/bin/headless`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/headless)
