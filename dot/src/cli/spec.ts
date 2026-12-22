@@ -352,7 +352,7 @@ const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
   system:
     "Upgrade headless: the first-party and LAN-direct units, then sudo -n pacman -Syu --noconfirm. It skips, rather than fail or prompt, on an Omarchy machine, where omarchy update runs from dot up's System group, and without passwordless sudo. Changed reports the package count, and a kernel upgrade is a reboot warning. The interactive dot up's System group still lets pacman ask",
   clean:
-    "Free space without sudo: mise prune --yes, then remove files unchanged for 30 days from ~/.cache and the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed, and any disk over 95% full is a warning",
+    "Free space without sudo: mise prune --yes, then remove old files from the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed, and any disk over 95% full is a warning",
 };
 
 const stageJson = bool(

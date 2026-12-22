@@ -142,7 +142,7 @@ const GROUP_INFO: Record<
   clean: {
     title: "Clean",
     description:
-      "Prune mise, remove old cache files and the folders in clean.yml, and warn about full disks",
+      "Prune mise, remove old files from the folders in clean.yml, and warn about full disks",
   },
 };
 
