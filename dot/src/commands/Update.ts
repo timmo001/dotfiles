@@ -184,10 +184,10 @@ export interface UpdateRun {
 }
 
 /**
- * What `dot up` can run, in the order it runs them: every stage but health,
- * which only reports what's newly failing, so running it by hand mustn't use
- * that up. The interactive System group keeps its own apt and release package
- * steps.
+ * What `dot up` can run, in the order it runs them: every stage but disk and
+ * health, which only report what's newly failing, so `dot up` mustn't run them
+ * and use that up. The interactive System group keeps its own apt and release
+ * package steps.
  */
 export const UP_GROUPS = [
   "dotfiles",
@@ -204,11 +204,10 @@ export const UP_GROUPS = [
   "packages",
   "system",
   "clean",
-  "disk",
 ] as const;
 
-/** Stages `dot up <stage>` runs headless, each also a `dot up` group but health. */
-export const UP_STAGES = [...UP_GROUPS, "health"] as const;
+/** Stages `dot up <stage>` runs headless, each also a `dot up` group but disk and health. */
+export const UP_STAGES = [...UP_GROUPS, "disk", "health"] as const;
 
 /** One `dot up` stage. */
 export type UpStage = (typeof UP_STAGES)[number];
