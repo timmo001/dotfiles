@@ -67,7 +67,7 @@ None.
 
 ## Changed files
 
-84 files in both branches with different contents.
+85 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -130,6 +130,7 @@ None.
 | `dot/src/doctor/checks/stow.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-08d72f1c2abf4107aa90b26cce0243d25041b690534af436d3a96120791db629), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/doctor/checks/stow.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/stow.ts) |
 | `dot/src/doctor/checks/systemd.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-6a6572b1b6eacc74cce64eec065bec04383529fc0b37af44f555f2cc4437965f), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/doctor/checks/systemd.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/systemd.ts) |
 | `dot/src/doctor/runner.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-7c50f8fd4c55131b6dc6076557da25f94a01e8ae602ade4ebe6419e7eea663a0), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/doctor/runner.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/runner.ts) |
+| `dot/src/lib/agentRuntime.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-a9c248bd526ea5f014e8f2be94469e5761b704dc30f47037a58fe51e942de8da), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/lib/agentRuntime.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/agentRuntime.ts) |
 | `dot/src/lib/btrfsBalance.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-6df74da1fcbea3bd11c73af4618c2f769d60d80b9309ffd315f519c44affd30c), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/lib/btrfsBalance.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/btrfsBalance.ts) |
 | `dot/src/lib/externalSkills.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-e5e2642358129323d42bc8e99d2ec3748865f9236449b87d63d72e286b0cb2f4), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/lib/externalSkills.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/externalSkills.ts) |
 | `dot/src/lib/firewallSetup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d...distro/arch-station#diff-025aa00d5c978d36561681e300080c9b6f325845a19809a3cf54e55370b2d790), [desktop](https://github.com/timmo001/dotfiles/blob/0a8ba020683b3f1958dc92f1ed0c5c2c0920159d/dot/src/lib/firewallSetup.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/firewallSetup.ts) |
