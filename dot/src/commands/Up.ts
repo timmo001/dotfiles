@@ -146,10 +146,6 @@ const GROUP_INFO: Record<
     description:
       "Prune mise and remove old files from the folders in clean.yml",
   },
-  disk: {
-    title: "Disk space",
-    description: "Check every disk against this machine's limits",
-  },
 };
 
 /** A check line for a stow package with links to apply. */
@@ -204,7 +200,6 @@ const groupWork = (
       ...lines("omarchy"),
     ],
     clean: [],
-    disk: [],
   } satisfies Record<UpGroup, readonly string[]>;
 };
 
