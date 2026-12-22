@@ -142,7 +142,11 @@ const GROUP_INFO: Record<
   clean: {
     title: "Clean",
     description:
-      "Prune mise, remove old files from the folders in clean.yml, and warn about full disks",
+      "Prune mise and remove old files from the folders in clean.yml",
+  },
+  disk: {
+    title: "Disk space",
+    description: "Check every disk against this machine's limits",
   },
 };
 
@@ -198,6 +202,7 @@ const groupWork = (
       ...lines("omarchy"),
     ],
     clean: [],
+    disk: [],
   } satisfies Record<UpGroup, readonly string[]>;
 };
 
