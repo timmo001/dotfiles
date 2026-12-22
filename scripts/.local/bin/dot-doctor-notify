@@ -15,5 +15,7 @@ echo "[RESULT] $summary"
 
 if [[ $status -ne 0 ]]; then
   errors=$(echo "$plain" | grep -E '^\[ERROR\]' | head -10 || true)
+  # At error priority, so Triage keeps it
+  printf '%s\n' "${errors:-$summary}" | systemd-cat -t dot-doctor -p err
   omarchy notification send -g "󰒓" -u critical --app-name "dot doctor" 'dot doctor' "$(printf '%s\n\n%s' "$summary" "$errors")"
 fi
