@@ -175,6 +175,12 @@ const ReportedStatus = Schema.Struct({
   health: ReportedHealth,
   summary: Schema.String,
   updated: Schema.Finite,
+  /**
+   * When a backup job's sources were last known backed up, in epoch
+   * milliseconds. A skip keeps it, so `updated` alone can't hide missed
+   * backups.
+   */
+  lastBackup: Schema.optionalKey(Schema.Finite),
   ...StatusExtras,
 });
 
@@ -603,8 +609,11 @@ const readResults = Effect.fn("Services.readResults")(function* (
   return results;
 });
 
-/** When the user manager last started or the system last woke from sleep. */
-const lastResume = Effect.gen(function* () {
+/**
+ * When this machine last booted or woke, in epoch milliseconds, so time asleep
+ * or off doesn't count as a missed run.
+ */
+export const lastResume = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   const started = unixMillis(
@@ -782,7 +791,8 @@ function buildRuns(
   return { runs: ordered, restarts: failedRestarts };
 }
 
-const expandDescriptorPath = (path: string) =>
+/** A descriptor's path, with `$XDG_STATE_HOME`, `$XDG_CONFIG_HOME`, `$HOME` or `~` expanded. */
+export const expandDescriptorPath = (path: string) =>
   expandHomePath(
     path
       .replace(/^\$XDG_STATE_HOME(?=\/|$)/, STATE_DIR)
@@ -1327,7 +1337,8 @@ export const collectServiceStatus = Effect.fn("Services.collect")(function* (
   );
 });
 
-const CHECK_EVERY = Duration.minutes(5);
+/** How often a check runs when its descriptor doesn't say. */
+export const CHECK_EVERY = Duration.minutes(5);
 const CHECK_TIMEOUT = Duration.seconds(30);
 
 const CheckRun = Schema.Struct({
@@ -1345,7 +1356,7 @@ const CheckCache = Schema.Struct({
   output: Schema.optionalKey(CheckOutput),
   /** Why the latest run failed, when it did. */
   error: Schema.optionalKey(Schema.String),
-  /** Runs in a row that failed, reset by one that printed a status. */
+  /** Runs in a row that failed, a failed status included, reset by one that didn't. */
   consecutiveFailures: Schema.Int,
   /** Recent runs, newest first. */
   runs: Schema.Array(CheckRun),
@@ -1358,7 +1369,8 @@ const decodeCheckCache = Schema.decodeOption(Schema.fromJsonString(CheckCache));
 const checkCacheFile = (id: string) =>
   join(STATE_DIR, "dot", "services", "checks", `${id}.json`);
 
-const readCheckCache = Effect.fn("Services.readCheckCache")(function* (
+/** A check's cached last result, if it has run. */
+export const readCheckCache = Effect.fn("Services.readCheckCache")(function* (
   id: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -1399,13 +1411,17 @@ const checkHealth = (
   if (staleAfter !== undefined && now - cache.ran > staleAfter)
     return { health: "stale", summary: "No check within the expected window" };
 
-  if (cache.error !== undefined || !cache.output)
+  if (
+    cache.error !== undefined ||
+    !cache.output ||
+    cache.output.health === "failed"
+  )
     return {
       health:
         cache.consecutiveFailures >= (check.descriptor.failAfter ?? 1)
           ? "failed"
           : "degraded",
-      summary: cache.error ?? "The check failed",
+      summary: cache.error ?? cache.output?.summary ?? "The check failed",
     };
 
   return { health: cache.output.health, summary: cache.output.summary };
@@ -1487,7 +1503,7 @@ const runCheck = Effect.fn("Services.runCheck")(function* (
     ...(output !== undefined && { output }),
     ...(error !== undefined && { error }),
     consecutiveFailures:
-      error === undefined ? 0 : (previous?.consecutiveFailures ?? 0) + 1,
+      run.result === "failed" ? (previous?.consecutiveFailures ?? 0) + 1 : 0,
     runs: [run, ...(previous?.runs ?? [])].slice(
       0,
       check.descriptor.history ?? 10,

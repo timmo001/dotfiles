@@ -12,7 +12,7 @@ import { runElevated } from "./elevatedCommand.js";
 import { Config } from "../services/Config.js";
 
 /** smartd's unit, as the distro names it. */
-export const SMARTD_UNIT = "smartd.service";
+export const SMARTD_UNIT = "smartmontools.service";
 
 /** The journal tag smartd's alerts are logged under. */
 export const SMARTD_TAG = "dot-smartd";
