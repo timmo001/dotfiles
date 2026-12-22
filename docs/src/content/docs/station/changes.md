@@ -159,7 +159,7 @@ None.
 
 ## Added files
 
-57 files only on this branch.
+62 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -180,9 +180,13 @@ None.
 - [`docs/src/content/docs/station/system.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/station/system.mdx)
 - [`dot/src/commands/AgentBrowser.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentBrowser.ts)
 - [`dot/src/commands/Screen.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Screen.ts)
+- [`dot/src/lib/diskCheck.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/diskCheck.ts)
+- [`dot/src/lib/diskLimits.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/diskLimits.ts)
+- [`dot/src/lib/diskReadings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/diskReadings.ts)
 - [`dot/src/lib/notify.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/notify.ts)
 - [`dot/src/lib/privateSelection.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/privateSelection.ts)
 - [`dot/src/lib/stationSystem.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stationSystem.ts)
+- [`dot/tests/tear/diskLimits.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/diskLimits.test.ts)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/pitchfork/.config/pitchfork/config.toml)
 - [`plasma--station/.config/autostart/dot-screen-hdr.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/dot-screen-hdr.desktop)
 - [`plasma--station/.config/autostart/steam-silent.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/steam-silent.desktop)
@@ -211,6 +215,7 @@ None.
 - [`station/polkit/50-dot-screen.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-screen.rules)
 - [`systemd--station/.config/dot/services.d/ollaya.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/ollaya.yml)
 - [`systemd--station/.config/systemd/user/ollaya.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/ollaya.service)
+- [`systemd/.config/dot/disk.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/disk.yml)
 - [`systemd/.config/dot/services.d/dot-disk-prune.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/services.d/dot-disk-prune.yml)
 - [`systemd/.config/dot/services.d/system-bridge.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/services.d/system-bridge.yml)
 - [`systemd/.config/systemd/user/dot-disk-prune.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/systemd/user/dot-disk-prune.service)
