@@ -199,6 +199,7 @@ export const UP_STAGES = [
   "packages",
   "system",
   "clean",
+  "disk",
 ] as const;
 
 /**
