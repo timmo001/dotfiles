@@ -4,6 +4,7 @@ After=graphical-session.target
 
 [Service]
 Type=oneshot
-ExecStartPre=%h/.local/bin/wait-online-login
+# Station usually has no desktop session, so only wait for the network
+ExecStartPre=%h/.local/bin/wait-online-login --headless
 ExecStart=%h/.local/bin/dot-doctor-notify
 Environment=DISPLAY=:0
