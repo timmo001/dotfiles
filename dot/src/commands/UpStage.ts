@@ -1,7 +1,7 @@
 /**
  * @file The stages of `dot up`, each runnable on its own as `dot up <stage>`:
  * dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents,
- * shell, gh, packages, system and clean. A
+ * shell, gh, packages, system, clean and disk. A
  * stage never prompts or opens Herdr, so a background runner such as Upkeep can
  * call it, and with `--json` it prints one result saying what changed.
  */
@@ -25,6 +25,7 @@ import {
   updatePiExtensions,
 } from "../lib/agentRuntime.js";
 import { syncSkills } from "../lib/externalSkills.js";
+import { checkDisks } from "../lib/diskCheck.js";
 import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
 import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
@@ -689,13 +690,9 @@ const formatBytes = (bytes: number) => {
   return `${unit > 0 && value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 };
 
-/** Disks above this percentage full get a warning from `dot up clean`. */
-const DISK_WARN_PERCENT = 95;
-
 /**
- * Free space without sudo: prune mise, remove old files from the folders in
- * `~/.config/dot/clean.yml`, leaving the folders, then warn about any disk
- * over 95% full.
+ * Free space without sudo: prune mise and remove old files from the folders in
+ * `~/.config/dot/clean.yml`, leaving the folders.
  */
 const cleanStage = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
@@ -777,29 +774,12 @@ const cleanStage = Effect.gen(function* () {
       : skip("Nothing to clean"),
   );
 
-  const disks = yield* executor
-    .run("df", [
-      "--output=pcent,target",
-      "-x",
-      "tmpfs",
-      "-x",
-      "devtmpfs",
-      "-x",
-      "squashfs",
-      "-x",
-      "overlay",
-      "-x",
-      "efivarfs",
-    ])
-    .pipe(Effect.orElseSucceed(() => ""));
-
-  for (const [, percent = "0", target = ""] of disks.matchAll(
-    /^\s*(\d+)%\s+(.+)$/gm,
-  ))
-    if (Number(percent) > DISK_WARN_PERCENT)
-      actions.push(warn(`${target} is ${percent}% full`));
-
   return { actions } satisfies StageOutcome;
+});
+
+/** Rate every disk against this machine's limits. */
+const diskStage = Effect.gen(function* () {
+  return { actions: yield* checkDisks } satisfies StageOutcome;
 });
 
 /** Sync SSH keys and saved `hc` machines. */
@@ -882,6 +862,8 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
         return yield* cleanStage;
       case "shell":
         return yield* shellStage(opts.refreshStatus ?? true);
+      case "disk":
+        return yield* diskStage;
     }
   });
 
