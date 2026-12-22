@@ -15,6 +15,7 @@ import {
   installMiseTools,
 } from "../lib/packageSetup.js";
 import { ensureLocalesGenerated } from "../lib/localeSetup.js";
+import { syncRootSmartd } from "../lib/smartd.js";
 import { configureFirewallRules } from "../lib/firewallSetup.js";
 import { installGhExtensions } from "../lib/ghExtensions.js";
 import { cloneMissingGitConfigRepos } from "../lib/privateGitRepos.js";
@@ -54,6 +55,7 @@ const INIT_STEP_TIMEOUT_SECONDS = {
   miseTrust: 2 * 60,
   git: 2 * 60,
   doctorTimer: 60,
+  smartd: 2 * 60,
   agents: 2 * 60,
 } as const;
 
@@ -589,6 +591,19 @@ export function init(
       "Configure Git",
       INIT_STEP_TIMEOUT_SECONDS.git,
       configureGitInclude(config),
+    );
+    yield* step(
+      "Set Up SMART Monitoring",
+      INIT_STEP_TIMEOUT_SECONDS.smartd,
+      syncRootSmartd().pipe(
+        Effect.flatMap((synced) =>
+          synced === null
+            ? OutputLog.use((log) =>
+                log.warn("Could not set up SMART monitoring"),
+              )
+            : Effect.void,
+        ),
+      ),
     );
     yield* step(
       "Enable Doctor Timer",

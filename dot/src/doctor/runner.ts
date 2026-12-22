@@ -27,6 +27,7 @@ import {
   checkPublicPackages,
   checkPrivatePackages,
 } from "./checks/packages.js";
+import { checkSmartd } from "./checks/smartd.js";
 import { checkFirewall } from "./checks/firewall.js";
 import { checkSyncthing } from "./checks/syncthing.js";
 import { withTimeoutOption } from "../lib/workflowStep.js";
@@ -83,6 +84,7 @@ const sections: readonly SectionDef[] = [
     check: checkPrivatePackages,
     requiresPrivate: true,
   },
+  { name: "SMART monitoring", check: checkSmartd },
   { name: "Firewall rules", check: checkFirewall },
   { name: "Syncthing", check: checkSyncthing },
 ];

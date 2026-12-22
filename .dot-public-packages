@@ -17,6 +17,7 @@ pkgconf
 smem
 stow
 stress-ng
+smartmontools
 sysbench
 sysstat
 syncthing

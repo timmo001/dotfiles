@@ -22,13 +22,14 @@ search:
     - up system
     - up clean
     - up disk
+    - up health
 ---
 
 <!-- Generated from dot/src/cli/spec.ts by `mise run docs:gen:cli`. Do not edit by hand. -->
 
 Aliases: `dot update`
 
-Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents, shell), then gh extensions, missing packages, and apt and release packages; each also runs on its own, headless, as `dot up <stage>`, along with the clean and disk stages. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.
+Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents, shell), then gh extensions, missing packages, and apt and release packages; each also runs on its own, headless, as `dot up <stage>`, along with the clean, disk and health stages. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.
 
 ```text
 dot up <subcommand> [flags]
@@ -39,7 +40,7 @@ dot up checks everything it can update or install: the dotfiles and tracked repo
 1. Stages: dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents and shell, as `dot up <stage>` runs them. Containers is offered when podman auto-update --dry-run finds a pending update. A stage that wasn't offered still runs when an earlier one changed something it applies: stow and Herdr after a dotfiles pull that brings new links or Herdr pins, tools after a dotfiles pull that brings mise changes, plugins after a tools upgrade, agents after a dotfiles pull or changed skills or plugins, and the shell after any change; stow, tools, plugins and Herdr are checked again first. A stage offered and left unticked never runs.
 2. gh extensions: installs missing ones and upgrades the rest.
 3. Missing packages: installs apt packages from the public and private lists.
-4. System: runs apt-get update and upgrade --with-new-pkgs (with -y under --yes), then installs the latest release .deb of each package in .dot-public-deb-releases.yml whose installed version differs.
+4. System: installs SMART monitoring (smartd, logging its alerts to the journal) root-owned, then runs apt-get update and upgrade --with-new-pkgs (with -y under --yes), then installs the latest release .deb of each package in .dot-public-deb-releases.yml whose installed version differs.
 5. Clean: as `dot up clean`, offered only with --force.
 6. Disk space: as `dot up disk`, offered only with --force.
 
@@ -428,7 +429,7 @@ dot up packages --json
 
 ## `dot up system`
 
-Upgrade the apt packages headless by running sudo -n /usr/local/sbin/dot-system-upgrade, a root-owned copy of system-upgrade/dot-system-upgrade installed by hand with a sudo rule for that one path: apt-get update, upgrade with new dependencies keeping existing config files, autoremove --purge and autoclean, then the GPU's CDI spec when nvidia-ctk is installed. It warns when the installed copy differs from the dotfiles, with the sudo install command to fix it; without the script or its sudo rule it fails naming the fix instead of prompting. Changed reports the package count, and /var/run/reboot-required is a warning. The interactive dot up's System group still prompts for sudo and installs the release packages. Never prompts, so it can run in the background.
+Set up SMART monitoring (smartd) where sudo needs no password, then upgrade the apt packages headless by running sudo -n /usr/local/sbin/dot-system-upgrade, a root-owned copy of system-upgrade/dot-system-upgrade installed by hand with a sudo rule for that one path: apt-get update, upgrade with new dependencies keeping existing config files, autoremove --purge and autoclean, then the GPU's CDI spec when nvidia-ctk is installed. It warns when the installed copy differs from the dotfiles, with the sudo install command to fix it; without the script or its sudo rule it fails naming the fix instead of prompting. Changed reports the package count, and /var/run/reboot-required is a warning. The interactive dot up's System group still prompts for sudo and installs the release packages. Never prompts, so it can run in the background.
 
 ```text
 dot up system [flags] [<repo...>]
@@ -508,4 +509,32 @@ dot up disk [flags] [<repo...>]
 ```bash
 dot up disk
 dot up disk --json
+```
+
+## `dot up health`
+
+Report what's newly failing: the registered services listed in the optional ~/.config/dot/health.yml (services and exclude, id patterns) that are failed, stale, stopped or not installed, their backups older than staleAfter, smartd alerts on this machine, and errors from the last dot doctor. Each failure is notable and logged at error priority the run it starts, then stays quiet until it clears. Changed means something new is failing; dot up itself doesn't run this stage. Never prompts, so it can run in the background.
+
+```text
+dot up health [flags] [<repo...>]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--json` | Print the result as JSON on stdout, with the log on stderr |
+| `--help` `-h` | Show help information |
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<repo>` | Not used by this stage |
+
+**Examples**
+
+```bash
+dot up health
+dot up health --json
 ```

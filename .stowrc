@@ -37,3 +37,4 @@
 --ignore=^/oxlint\.config\.ts
 --ignore=^/tools
 --ignore=^/SERVER\.md
+--ignore=^/smartd

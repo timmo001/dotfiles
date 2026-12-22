@@ -19,6 +19,7 @@ import { SKILLS_CHECKOUT } from "../lib/skillsMaintenance.js";
 import { formatCause } from "../lib/schema.js";
 import { openHerdrRepo } from "./HerdrRepoOpen.js";
 import { autoUpdate, hasPodman } from "../lib/podman.js";
+import { syncRootSmartd } from "../lib/smartd.js";
 import {
   agentPlugins,
   checkAll,
@@ -38,6 +39,7 @@ import {
   logRepoChanges,
   logUpdateSummary,
   notable,
+  skip,
   warn,
   withStage,
   type MiseToolChange,
@@ -717,6 +719,14 @@ const pickGroups = Effect.fn("Up.pick")(function* (
 const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
   const executor = yield* CommandExecutor;
   const log = yield* OutputLog;
+  const smartd = yield* syncRootSmartd();
+
+  const monitoring =
+    smartd === null
+      ? warn("Could not set up SMART monitoring")
+      : smartd
+        ? done("Set up SMART monitoring")
+        : skip("SMART monitoring already current or not installed");
 
   for (const args of [
     ["apt-get", "update"],
@@ -727,7 +737,7 @@ const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
     if (exitCode !== 0) {
       process.exitCode = exitCode;
 
-      return [warn(`sudo ${args.join(" ")} exited ${exitCode}`)];
+      return [monitoring, warn(`sudo ${args.join(" ")} exited ${exitCode}`)];
     }
   }
 
@@ -740,6 +750,7 @@ const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
   if (released !== 0) process.exitCode = released;
 
   return [
+    monitoring,
     notable("Upgraded apt packages"),
     released === 0
       ? done("Release packages up to date")

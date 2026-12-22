@@ -1,7 +1,7 @@
 /**
  * @file The stages of `dot up`, each runnable on its own as `dot up <stage>`:
  * dotfiles, skills, repos, stow, tools, plugins, containers, herdr, agents,
- * shell, gh, packages, system, clean and disk. A
+ * shell, gh, packages, system, clean, disk and health. A
  * stage never prompts or opens Herdr, so a background runner such as Upkeep can
  * call it, and with `--json` it prints one result saying what changed.
  */
@@ -27,6 +27,7 @@ import {
 import { syncSkills } from "../lib/externalSkills.js";
 import { checkDisks } from "../lib/diskCheck.js";
 import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
+import { syncRootSmartd } from "../lib/smartd.js";
 import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
 import { installMissingPackages } from "../lib/packageSetup.js";
@@ -78,6 +79,7 @@ import type {
 } from "../lib/updateSummary.js";
 import type { DiffRepo } from "../types.js";
 import { agentsSync } from "./AgentsSync.js";
+import { healthStage } from "./HealthStage.js";
 import { syncHcMachines, syncHerdrKnownHosts } from "./SetupHerdrMachines.js";
 import { syncSshAuthorizedKeys } from "../lib/sshAuthorizedKeys.js";
 import { stow as runStow } from "./Stow.js";
@@ -579,6 +581,22 @@ const systemStage = Effect.gen(function* () {
   const log = yield* OutputLog;
   const actions: RecapEntry[] = [];
 
+  // smartd's install needs more than the upgrade script's sudo rule, so it
+  // runs only where sudo needs no password, as on the NAS.
+  if ((yield* executor.exitCode("sudo", ["-n", "true"])) === 0) {
+    requireUnattendedElevation();
+
+    const smartd = yield* syncRootSmartd();
+
+    actions.push(
+      smartd === null
+        ? warn("Could not set up SMART monitoring")
+        : smartd
+          ? notable("Set up SMART monitoring")
+          : skip("SMART monitoring already current or not installed"),
+    );
+  }
+
   const source = join(
     config.publicDotfiles,
     "system-upgrade",
@@ -864,6 +882,8 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
         return yield* shellStage(opts.refreshStatus ?? true);
       case "disk":
         return yield* diskStage;
+      case "health":
+        return yield* healthStage;
     }
   });
 
