@@ -52,11 +52,13 @@ const toProtectedFile = (value: string): ProtectedFile => {
   const name = basename(path);
   const folder = escapeRegExp(path.slice(0, path.length - name.length));
   const parts = name.split("*");
+
   // A leading `*` stands for at least one character, so `*.token` skips a bare `.token`.
   const pattern = (any: string) =>
     parts
       .map((part, index) => (index ? `${any}${index === 1 && !parts[0] ? "+" : "*"}` : "") + escapeRegExp(part))
       .join("");
+
   // A pattern's match must end the name, so `*.env` skips `x.envelope`. Literal names match as plain text.
   const end = parts.length > 1 ? "(?![\\w.-])" : "";
   const inValue = pattern("[^/]");
