@@ -2,7 +2,7 @@
  * @file The monthly btrfs scrub of /: btrfs-progs' own timer reads every block
  * back against its checksum, at idle priority. A drop-in makes it wait for
  * mains power. A scrub that finds uncorrectable errors fails its unit, and
- * `dot up health` reads the error counts.
+ * `dot up health` also reads the error counts btrfs keeps for each device.
  */
 
 import { Effect, FileSystem } from "effect";
@@ -10,6 +10,7 @@ import { join } from "path";
 import { query } from "./boundedQuery.js";
 import { rootIsBtrfs } from "./btrfsBalance.js";
 import { runElevated } from "./elevatedCommand.js";
+import { plural } from "./runSummary.js";
 import { Config } from "../services/Config.js";
 
 const SERVICE = "btrfs-scrub@-.service";
@@ -18,17 +19,14 @@ const TIMER = "btrfs-scrub@-.timer";
 
 const DROP_IN = `/etc/systemd/system/${SERVICE}.d/dot-ac-power.conf`;
 
-/** Seconds a systemctl or btrfs query may take. */
+/** Seconds a systemctl query may take. */
 const QUERY_TIMEOUT = 10;
 
-/** The counts in `btrfs scrub status -R` that mean bad data or a bad disk. */
-const ERROR_COUNTS = [
-  "read_errors",
-  "csum_errors",
-  "verify_errors",
-  "super_errors",
-  "uncorrectable_errors",
-] as const;
+/**
+ * Where each mounted btrfs filesystem's counters are. Readable without root,
+ * unlike `btrfs scrub status`.
+ */
+const SYSFS = "/sys/fs/btrfs";
 
 const dropInSource = (publicDotfiles: string) =>
   join(publicDotfiles, "btrfs-scrub", "ac-power.conf");
@@ -83,25 +81,72 @@ systemctl enable --now ${TIMER}`,
 );
 
 /**
- * What's wrong with the last scrub of /: a failed run or errors it counted.
- * The counts need no root, and stay until the next scrub.
+ * The errors btrfs has counted on each mounted filesystem's devices, by a
+ * scrub or in everyday use. They stay until `btrfs device stats -z`, so a
+ * filesystem is reported again only when its total rises.
+ */
+const countedErrors = Effect.fn("BtrfsScrub.countedErrors")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  const list = (path: string) =>
+    fs.readDirectory(path).pipe(Effect.orElseSucceed((): string[] => []));
+
+  const found = yield* Effect.forEach(yield* list(SYSFS), (id) =>
+    Effect.gen(function* () {
+      const root = join(SYSFS, id);
+
+      const stats = yield* Effect.forEach(
+        yield* list(join(root, "devinfo")),
+        (devid) =>
+          fs
+            .readFileString(join(root, "devinfo", devid, "error_stats"))
+            .pipe(Effect.orElseSucceed(() => "")),
+      );
+
+      const counts = new Map<string, number>();
+
+      for (const [, kind, count] of stats
+        .join("\n")
+        .matchAll(/^(\w+)_errs (\d+)$/gm))
+        if (Number(count) > 0)
+          counts.set(kind, (counts.get(kind) ?? 0) + Number(count));
+
+      if (counts.size === 0) return [];
+
+      const devices = (yield* list(join(root, "devices"))).map(
+        (name) => `/dev/${name}`,
+      );
+
+      const errors = [...counts].map(([kind, count]) =>
+        plural(count, `${kind} error`),
+      );
+
+      return [
+        {
+          key: `scrub:errors:${id}`,
+          message: `btrfs on ${devices.join(", ")} has counted ${errors.join(", ")} (sudo btrfs device stats ${devices[0]})`,
+          level: [...counts.values()].reduce((total, count) => total + count),
+        },
+      ];
+    }),
+  );
+
+  return found.flat();
+});
+
+/**
+ * What's wrong with btrfs: a failed scrub of /, or errors counted on any
+ * mounted filesystem.
  */
 export const btrfsScrubProblems = Effect.fn("BtrfsScrub.problems")(
   function* () {
     if (!(yield* rootIsBtrfs())) return [];
 
-    const [failed, status] = yield* Effect.all([
-      query("systemctl", ["is-failed", "--quiet", SERVICE], QUERY_TIMEOUT),
-      query("btrfs", ["scrub", "status", "-R", "/"], QUERY_TIMEOUT),
-    ]);
-
-    const counts = ERROR_COUNTS.flatMap((name) => {
-      const count = Number(
-        new RegExp(`^\\s*${name}: (\\d+)`, "m").exec(status.stdout)?.[1] ?? 0,
-      );
-
-      return count > 0 ? [`${count} ${name.replaceAll("_", " ")}`] : [];
-    });
+    const failed = yield* query(
+      "systemctl",
+      ["is-failed", "--quiet", SERVICE],
+      QUERY_TIMEOUT,
+    );
 
     return [
       ...(failed.code === 0
@@ -112,14 +157,7 @@ export const btrfsScrubProblems = Effect.fn("BtrfsScrub.problems")(
             },
           ]
         : []),
-      ...(counts.length > 0
-        ? [
-            {
-              key: "scrub:errors",
-              message: `The last btrfs scrub of / found ${counts.join(", ")}`,
-            },
-          ]
-        : []),
+      ...(yield* countedErrors()),
     ];
   },
 );
