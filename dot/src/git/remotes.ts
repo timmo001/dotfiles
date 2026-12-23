@@ -1,8 +1,9 @@
 /**
- * @file Pure helpers for resolving a repository's default remote and branch.
+ * @file Pure helpers for resolving a repository's remotes and default branch.
  *
- * Shared by git helpers so context and commit flows derive the push
- * target and default branch the same way.
+ * {@link resolveDefaultRemote} is for reading the base branch, not for pushing:
+ * where a push goes is git's own answer (see `committer.ts`), and
+ * {@link resolvePushRemote} only covers a branch with no upstream.
  */
 
 /** A resolved default remote plus the full list of configured remotes. */
@@ -31,6 +32,20 @@ export function resolveDefaultRemote(remotesOutput: string): ResolvedRemote {
       : remotes[0] || "origin";
 
   return { remote, remotes };
+}
+
+/**
+ * The remote to publish a new branch to when git names none: `origin`, then the
+ * first configured remote. Never prefers `upstream`, which in a fork checkout
+ * is someone else's repository.
+ */
+export function resolvePushRemote(remotesOutput: string): string {
+  const remotes = remotesOutput
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return remotes.includes("origin") ? "origin" : remotes[0] || "origin";
 }
 
 /**

@@ -719,15 +719,17 @@ function reportDryRun(
     }
 
     if (input.push) {
-      const { target, hasUpstream } = yield* describePushTarget();
+      const push = yield* describePushTarget();
 
-      if (input.amend && hasUpstream) {
-        lines.push(`[dry-run] Would force-push (with lease): ${target}`);
+      if (!push.ok) {
+        lines.push(`[dry-run] Would refuse to push: ${push.error}`);
+      } else if (input.amend) {
+        lines.push(`[dry-run] Would force-push (with lease): ${push.target}`);
       } else {
         lines.push(
-          hasUpstream
-            ? `[dry-run] Would pull --rebase=merges then push: ${target}`
-            : `[dry-run] Would push: ${target}`,
+          push.pulls
+            ? `[dry-run] Would pull --rebase=merges then push: ${push.target}`
+            : `[dry-run] Would push: ${push.target}`,
         );
       }
     }

@@ -23,7 +23,7 @@ import {
   rebaseInProgress,
 } from "../lib/git.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
-import { resolveDefaultRemote } from "./remotes.js";
+import { resolvePushRemote } from "./remotes.js";
 
 /**
  * Whether a git subprocess inherits the terminal's stdio or has its output
@@ -515,8 +515,9 @@ export interface PushOutcome {
 }
 
 /**
- * Rebase the current branch onto its upstream before pushing so a remote that
- * moved ahead fast-forwards instead of rejecting the push. Keeps merge commits
+ * Rebase the current branch onto its upstream, or onto `from` (a remote and
+ * branch) when it pushes elsewhere, before pushing so a remote that moved ahead
+ * fast-forwards instead of rejecting the push. Keeps merge commits
  * (`--rebase=merges`): a plain rebase flattens a branch that merged another
  * branch into rewritten copies of every merged commit, even when the remote
  * hasn't moved. Autostashes so a
@@ -525,9 +526,10 @@ export interface PushOutcome {
  * {@link restoreLeftAutostash}) to restore the pre-pull state, and reports an
  * error, keeping the local commit for manual integration. Never force-pushes.
  */
-function rebaseOnUpstream(
+function rebaseBeforePush(
   cwd: string | undefined,
   io: GitIo,
+  from: readonly string[] = [],
 ): Effect.Effect<
   GitStepResult & { readonly conflict?: boolean },
   never,
@@ -540,7 +542,7 @@ function rebaseOnUpstream(
     const stashBefore = yield* stashHead(cwd);
 
     const code = yield* run(
-      ["pull", "--rebase=merges", "--autostash", "--no-edit"],
+      ["pull", "--rebase=merges", "--autostash", "--no-edit", ...from],
       opts,
     );
 
@@ -562,25 +564,144 @@ function rebaseOnUpstream(
     // A pull that stashed and then couldn't start its rebase keeps the stash
     yield* restoreLeftAutostash(cwd, stashBefore);
 
+    const source =
+      from.length > 0
+        ? from.join("/").replace("refs/heads/", "")
+        : "the upstream";
+
+    const command = ["git pull --rebase=merges", ...from].join(" ");
+
     return {
       ok: false,
       text: "",
       conflict,
       error: conflict
-        ? "Could not rebase on the upstream before pushing; aborted the rebase and kept your local commit. Integrate the remote changes manually with git pull --rebase=merges, then push."
-        : "Could not pull the upstream before pushing; kept your local commit to push another time.",
+        ? `Could not rebase on ${source} before pushing; aborted the rebase and kept your local commit. Integrate the remote changes manually with ${command}, then push.`
+        : `Could not pull ${source} before pushing; kept your local commit to push another time.`,
+    };
+  });
+}
+
+/** Where a push of the current branch goes, shared by the real and dry runs. */
+type PushPlan =
+  /** Git would push to the upstream, so rebase on it first. */
+  | { readonly kind: "upstream"; readonly upstream: string }
+  /** Git would push somewhere else than the upstream. */
+  | {
+      readonly kind: "elsewhere";
+      readonly remote: string;
+      /** The full remote ref, such as `refs/heads/main`. */
+      readonly ref: string;
+      /** Whether it has a remote-tracking ref to rebase on. */
+      readonly tracked: boolean;
+    }
+  /** No upstream yet, so publish the branch and set one. */
+  | { readonly kind: "new"; readonly remote: string }
+  | { readonly kind: "refused"; readonly error: string };
+
+/** Resolve where `branch`, the checked-out branch, would be pushed. */
+function resolvePushPlan(
+  cwd: string | undefined,
+  branch: string,
+): Effect.Effect<PushPlan, never, CommandExecutor> {
+  return Effect.gen(function* () {
+    const upstream = yield* readGitIn(cwd, [
+      "rev-parse",
+      "--abbrev-ref",
+      "--symbolic-full-name",
+      "@{upstream}",
+    ]);
+
+    if (!upstream) {
+      const remote =
+        (yield* readGitIn(cwd, [
+          "config",
+          "--get",
+          `branch.${branch}.pushRemote`,
+        ])) ||
+        (yield* readGitIn(cwd, ["config", "--get", "remote.pushDefault"])) ||
+        resolvePushRemote(yield* readGitIn(cwd, ["remote"]));
+
+      return { kind: "new", remote };
+    }
+
+    const readDestination = (overrides: readonly string[]) =>
+      readGitIn(cwd, [
+        ...overrides,
+        "for-each-ref",
+        "--format=%(push)%00%(push:remotename)%00%(push:remoteref)%00%(upstream:remotename)%00%(upstream:remoteref)",
+        `refs/heads/${branch}`,
+      ]).pipe(Effect.map((output) => output.split("\0")));
+
+    let mode =
+      (yield* readGitIn(cwd, ["config", "--get", "push.default"])) || "simple";
+
+    let fields = yield* readDestination([]);
+
+    // Pushing to another remote than the one it pulls from, `simple` acts as
+    // `current`, but `%(push)` stays empty unless git is asked that way
+    if (mode === "simple" && fields[1] !== fields[3]) {
+      mode = "current";
+      fields = yield* readDestination(["-c", "push.default=current"]);
+    }
+
+    const [
+      tracking = "",
+      remote = "",
+      mappedRef = "",
+      upstreamRemote = "",
+      upstreamRef = "",
+    ] = fields;
+
+    // `%(push:remoteref)` is only filled by a `remote.<name>.push` refspec
+    const ref =
+      mappedRef ||
+      (mode === "upstream" || mode === "tracking"
+        ? upstreamRef
+        : `refs/heads/${branch}`);
+
+    if (remote === upstreamRemote && ref === upstreamRef)
+      return { kind: "upstream", upstream };
+
+    // `current` and `matching` always have a destination, even when the fetch
+    // refspec leaves it without a remote-tracking ref
+    if (!tracking && mode !== "current" && mode !== "matching") {
+      const publishTo =
+        remote === "."
+          ? resolvePushRemote(yield* readGitIn(cwd, ["remote"]))
+          : remote;
+
+      return {
+        kind: "refused",
+        error: `${branch} tracks ${upstream} and git has no push destination for it (push.default=${mode}), so nothing was rebased or pushed. Run git push ${upstreamRemote} HEAD:${upstreamRef.replace("refs/heads/", "")} to land it there, or git push -u ${publishTo} ${branch} to publish the branch.`,
+      };
+    }
+
+    return {
+      kind: "elsewhere",
+      remote,
+      ref,
+      tracked:
+        tracking !== "" &&
+        (yield* readGitIn(cwd, [
+          "rev-parse",
+          "--verify",
+          "--quiet",
+          tracking,
+        ])) !== "",
     };
   });
 }
 
 /**
- * Push the current branch. With an upstream a normal commit rebases onto it
- * first (see {@link rebaseOnUpstream}) so a moved-ahead remote fast-forwards,
- * while an amend force-pushes with `--force-with-lease`. Without an upstream it
- * sets one via `-u` against the resolved default remote. Never runs a plain
- * (leaseless) force-push. Failures are returned as {@link PushOutcome}, so
- * callers decide whether a failed push is fatal (the gateway) or best-effort
- * (the notes writer).
+ * Push the current branch where git would (see {@link resolvePushPlan}). A
+ * normal commit rebases first (see {@link rebaseBeforePush}) so a moved-ahead
+ * remote fast-forwards: onto the upstream when that is the destination,
+ * otherwise onto the destination branch if it exists. An amend force-pushes
+ * with `--force-with-lease` instead. Without an upstream it sets one via `-u`.
+ * Never runs a plain (leaseless) force-push. Failures are returned as
+ * {@link PushOutcome}, so callers decide whether a failed push is fatal (the
+ * gateway) or best-effort (the notes writer).
  */
 export function pushBranch(
   options: PushOptions = {},
@@ -598,75 +719,122 @@ export function pushBranch(
       };
     }
 
-    const upstream = yield* readGitIn(cwd, [
-      "rev-parse",
-      "--abbrev-ref",
-      "--symbolic-full-name",
-      "@{upstream}",
-    ]);
+    const plan = yield* resolvePushPlan(cwd, branch);
 
-    if (upstream) {
-      if (amend) {
-        const pushed = yield* runStep(cwd, ["push", "--force-with-lease"], io);
+    if (plan.kind === "refused")
+      return { ok: false, message: "", error: plan.error };
 
-        return pushed.ok
-          ? { ok: true, message: `Force-pushed (with lease) to ${upstream}` }
-          : { ok: false, message: "", error: pushed.error };
-      }
-
-      const rebased = yield* rebaseOnUpstream(cwd, io);
+    // Only an upstream rebase sets `rebaseFailed`: callers settle it against
+    // `@{upstream}`, which would rewrite commits pushed to another branch
+    if (
+      !amend &&
+      plan.kind !== "new" &&
+      (plan.kind !== "elsewhere" || plan.tracked)
+    ) {
+      const rebased = yield* rebaseBeforePush(
+        cwd,
+        io,
+        plan.kind === "elsewhere" ? [plan.remote, plan.ref] : [],
+      );
 
       if (!rebased.ok)
         return {
           ok: false,
           message: "",
           error: rebased.error,
-          rebaseFailed: rebased.conflict === true,
+          rebaseFailed: plan.kind === "upstream" && rebased.conflict === true,
         };
-      const pushed = yield* runStep(cwd, ["push"], io);
-
-      return pushed.ok
-        ? { ok: true, message: `Pushed to ${upstream}` }
-        : { ok: false, message: "", error: pushed.error };
     }
 
-    const { remote } = resolveDefaultRemote(yield* readGitIn(cwd, ["remote"]));
-    const pushed = yield* runStep(cwd, ["push", "-u", remote, branch], io);
+    const lease = amend ? ["--force-with-lease"] : [];
+
+    const pushed = yield* runStep(
+      cwd,
+      ["push", ...lease, ...planArgs(plan, branch)],
+      io,
+    );
 
     return pushed.ok
-      ? { ok: true, message: `Pushed to ${remote}/${branch} (new upstream)` }
+      ? {
+          ok: true,
+          message: `${amend ? "Force-pushed (with lease)" : "Pushed"} to ${planTarget(plan, branch)}`,
+        }
       : { ok: false, message: "", error: pushed.error };
   });
 }
 
-/** Where the current branch would push to, for a dry-run preview. */
-export interface PushTarget {
-  /** Human description of the push destination. */
-  readonly target: string;
-  /** Whether an upstream is set, so a real push would rebase first. */
-  readonly hasUpstream: boolean;
+/** What follows `git push` to reach the planned destination. */
+function planArgs(
+  plan: Exclude<PushPlan, { readonly kind: "refused" }>,
+  branch: string,
+): readonly string[] {
+  switch (plan.kind) {
+    // A plain push already goes to the upstream
+    case "upstream":
+      return [];
+    case "elsewhere":
+      return [plan.remote, `refs/heads/${branch}:${plan.ref}`];
+    case "new":
+      return ["-u", plan.remote, branch];
+  }
 }
 
-/** Resolve where the current branch would push and whether it has an upstream. */
+/** How a push destination reads in output. */
+function planTarget(
+  plan: Exclude<PushPlan, { readonly kind: "refused" }>,
+  branch: string,
+): string {
+  switch (plan.kind) {
+    case "upstream":
+      return plan.upstream;
+    case "elsewhere":
+      return `${plan.remote}/${plan.ref.replace("refs/heads/", "")}`;
+    case "new":
+      return `${plan.remote}/${branch} (new upstream)`;
+  }
+}
+
+/** Where the current branch would push to, for a dry-run preview. */
+export type PushTarget =
+  | {
+      readonly ok: true;
+      /** Human description of the push destination. */
+      readonly target: string;
+      /** Whether a real push that isn't an amend would rebase first. */
+      readonly pulls: boolean;
+    }
+  | {
+      readonly ok: false;
+      /** Why a real push would be refused. */
+      readonly error: string;
+    };
+
+/** Resolve where the current branch would push and whether it rebases first. */
 export function describePushTarget(
   cwd?: string,
 ): Effect.Effect<PushTarget, never, CommandExecutor> {
   return Effect.gen(function* () {
     const branch = yield* readGitIn(cwd, ["branch", "--show-current"]);
 
-    const upstream = yield* readGitIn(cwd, [
-      "rev-parse",
-      "--abbrev-ref",
-      "--symbolic-full-name",
-      "@{upstream}",
-    ]);
+    if (!branch) {
+      const remote = resolvePushRemote(yield* readGitIn(cwd, ["remote"]));
 
-    if (upstream) return { target: upstream, hasUpstream: true };
-    const { remote } = resolveDefaultRemote(yield* readGitIn(cwd, ["remote"]));
+      return {
+        ok: true,
+        target: `${remote}/(detached) (new upstream)`,
+        pulls: false,
+      };
+    }
+
+    const plan = yield* resolvePushPlan(cwd, branch);
+
+    if (plan.kind === "refused") return { ok: false, error: plan.error };
 
     return {
-      target: `${remote}/${branch || "(detached)"} (new upstream)`,
-      hasUpstream: false,
+      ok: true,
+      target: planTarget(plan, branch),
+      pulls:
+        plan.kind === "upstream" || (plan.kind === "elsewhere" && plan.tracked),
     };
   });
 }
