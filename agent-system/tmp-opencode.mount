@@ -1,0 +1,19 @@
+# Keeps agent scratch on disk rather than in /tmp's memory, where it takes up
+# swap that stays taken after OpenCode is killed. dot installs this root-owned,
+# with the user's home folder filled in, and enables it without starting it, so
+# it takes effect at the next boot.
+[Unit]
+Description=Agent scratch on disk
+# Without it systemd would make a missing folder itself, owned by root, and agents
+# couldn't write to /tmp/opencode. Skipped, scratch goes in /tmp's memory again.
+ConditionPathIsDirectory=@HOME@/.cache/opencode-tmp
+
+[Mount]
+What=@HOME@/.cache/opencode-tmp
+Where=/tmp/opencode
+Type=none
+Options=bind
+
+[Install]
+# Not local-fs.target, so a failed mount never stops the machine booting.
+WantedBy=multi-user.target

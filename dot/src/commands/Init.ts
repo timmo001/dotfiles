@@ -15,6 +15,7 @@ import {
   installMiseTools,
 } from "../lib/packageSetup.js";
 import { ensureLocalesGenerated } from "../lib/localeSetup.js";
+import { syncRootAgentSystem } from "../lib/agentSystem.js";
 import { syncRootSmartd } from "../lib/smartd.js";
 import { configureFirewallRules } from "../lib/firewallSetup.js";
 import { installGhExtensions } from "../lib/ghExtensions.js";
@@ -56,6 +57,7 @@ const INIT_STEP_TIMEOUT_SECONDS = {
   git: 2 * 60,
   doctorTimer: 60,
   smartd: 2 * 60,
+  agentSystem: 2 * 60,
   agents: 2 * 60,
 } as const;
 
@@ -602,6 +604,19 @@ export function init(
                 log.warn("Could not set up SMART monitoring"),
               )
             : Effect.void,
+        ),
+      ),
+    );
+    yield* step(
+      "Install Agent System Settings",
+      INIT_STEP_TIMEOUT_SECONDS.agentSystem,
+      syncRootAgentSystem().pipe(
+        Effect.flatMap((entries) =>
+          Effect.forEach(
+            entries.filter((entry) => entry.status === "warn"),
+            (entry) => OutputLog.use((log) => log.warn(entry.message)),
+            { discard: true },
+          ),
         ),
       ),
     );
