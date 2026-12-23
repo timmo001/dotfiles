@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { Duration, Effect, FileSystem, Option, Schema } from "effect";
-import { CommandExecutor } from "../services/CommandExecutor.js";
+import { CommandError, CommandExecutor } from "../services/CommandExecutor.js";
 
 /**
  * The headless Hyprland output that holds new agent windows. Every desk is a
@@ -197,6 +197,12 @@ const writeDesks = Effect.fn("AgentScreen.writeDesks")(function* (
   yield* fs.writeFileString(desksFile(), JSON.stringify(desks, null, 2));
 });
 
+/** A CommandError has no message of its own, so say what the command said. */
+const reason = (error: Error) =>
+  error instanceof CommandError
+    ? error.stderr.trim() || `${error.command} exited ${error.exitCode}`
+    : error.message;
+
 /** The session a claim or release is for. */
 export const sessionLabel = (session: string | undefined) =>
   session ?? process.env.OPENCODE_SESSION_ID ?? "unnamed session";
@@ -245,7 +251,7 @@ export const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
     yield* dispatch(`hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`);
   }).pipe(
     Effect.catch((error) =>
-      say(`The cursor couldn't be put back: ${error.message}`),
+      say(`The cursor couldn't be put back: ${reason(error)}`),
     ),
   );
 });
@@ -306,7 +312,7 @@ export const agentScreenOn = Effect.gen(function* () {
   const overlay = yield* applyMode("overlay").pipe(
     Effect.as("The corner overlay shows them."),
     Effect.catch((error) =>
-      Effect.succeed(`The corner overlay couldn't be shown: ${error.message}`),
+      Effect.succeed(`The corner overlay couldn't be shown: ${reason(error)}`),
     ),
   );
 

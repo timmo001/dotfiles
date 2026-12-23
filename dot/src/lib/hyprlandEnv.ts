@@ -28,6 +28,8 @@ const isListening = (runtimeDir: string, signature: string) =>
  * Take Hyprland's variables from the systemd user manager when this process has
  * none or a dead instance's. OpenCode's login unit starts before uwsm exports
  * them, and a process that outlives a Hyprland crash keeps the old signature.
+ * OMARCHY_PATH, which omarchy-shell won't run without, comes the same way when
+ * unset.
  */
 export const useLiveHyprland = Effect.gen(function* () {
   const runtimeDir = envString(ENV.XDG_RUNTIME_DIR);
@@ -45,8 +47,9 @@ export const useLiveHyprland = Effect.gen(function* () {
     return;
 
   const signature = envString(ENV.HYPRLAND_INSTANCE_SIGNATURE);
+  const live = !!signature && (yield* isListening(runtimeDir, signature));
 
-  if (signature && (yield* isListening(runtimeDir, signature))) return;
+  if (live && envString(ENV.OMARCHY_PATH)) return;
 
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
@@ -59,6 +62,13 @@ export const useLiveHyprland = Effect.gen(function* () {
       return [name, value.join("=")];
     }),
   );
+
+  const omarchyPath = manager.get(ENV.OMARCHY_PATH);
+
+  if (omarchyPath && !envString(ENV.OMARCHY_PATH))
+    setEnv(ENV.OMARCHY_PATH, omarchyPath);
+
+  if (live) return;
 
   const next = manager.get(ENV.HYPRLAND_INSTANCE_SIGNATURE);
 
