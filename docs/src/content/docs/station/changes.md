@@ -67,7 +67,7 @@ None.
 
 ## Changed files
 
-81 files in both branches with different contents.
+82 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -75,6 +75,7 @@ None.
 | `.dot-public-packages` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-8941c748d0c207bc289849fdae5a1451fa1f5f4a34f1600a2e5ed38d164a6f32), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/.dot-public-packages), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-public-packages) |
 | `.stowrc` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-c683a06385785fe8ccba263b2d8c397072d5a7713f0ca9d152c7b115b9753e02), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/.stowrc), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.stowrc) |
 | `AGENTS.md` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-a54ff182c7e8acf56acfd6e4b9c3ff41e2c41a31c9b211b2deb9df75d9a478f9), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/AGENTS.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/AGENTS.md) |
+| `agents/.config/opencode/plugins/env-protection.ts` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-d5d3f3f694c7887f40bd89bdb75040b621e1cae83619b8bc94e908a9dc675157), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/agents/.config/opencode/plugins/env-protection.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/env-protection.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/git.ts` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-f312e20832f2d84576703f1fc2ff4146cf568f50c413cb160afc03c9da5f5ee2), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/agents/.config/opencode/plugins/lib/cli-tools/git.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/tool.ts` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-394bef14c3f702d45358408e198e73add60d05ed11b4bfffcc9ae9f3623d0c6c), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/agents/.config/opencode/plugins/lib/cli-tools/tool.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/tool.ts) |
 | `docs/AGENTS.md` | [diff](https://github.com/timmo001/dotfiles/compare/c33bbadf63504e4be35eaab985ad78ec271cb83c...distro/arch-station#diff-d00743dc4e878f258330deadcd4008e361276d760b58b672150c54bb1ac9758a), [desktop](https://github.com/timmo001/dotfiles/blob/c33bbadf63504e4be35eaab985ad78ec271cb83c/docs/AGENTS.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/AGENTS.md) |
