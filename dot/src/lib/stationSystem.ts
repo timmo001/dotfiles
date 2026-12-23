@@ -4,7 +4,8 @@
  * rather than a desktop, user services run without anyone logged in, sudo
  * needs no password, `dot screen` can start and stop the TV's session, and
  * RDP and game streaming start with that session, Plasma has an on-screen
- * keyboard, and root snapshots leave Kestrel's recordings out.
+ * keyboard, root snapshots leave Kestrel's recordings out, and agent scratch
+ * lives on disk rather than in memory.
  * Each part checks first, so a machine already set up needs no elevation.
  */
 
@@ -45,6 +46,8 @@ interface RootFile {
   readonly validate?: string;
   /** Only root can read it, so it's read back through `sudo -n`. */
   readonly rootOnly?: boolean;
+  /** A folder it needs, made as the user before it's installed. */
+  readonly userDirectory?: string;
 }
 
 /**
@@ -128,6 +131,20 @@ const rootFiles = Effect.gen(function* () {
       mode: "644",
       label: "Plasma Login Manager's autologin",
     },
+    {
+      target: "/etc/systemd/system/tmp-opencode.mount",
+      content: (yield* read("systemd/tmp-opencode.mount")).replaceAll(
+        "@HOME@",
+        userInfo().homedir,
+      ),
+      mode: "644",
+      label: "the mount that keeps agent scratch on disk",
+      // No --now: moving /tmp/opencode under running agents would split their
+      // files and locks, so it waits for the next boot.
+      after: "systemctl daemon-reload; systemctl enable tmp-opencode.mount",
+      // systemd would make a missing one as root, and agents couldn't write.
+      userDirectory: join(userInfo().homedir, ".cache", "opencode-tmp"),
+    },
   ];
 
   for (const name of SCREEN_COMMANDS)
@@ -154,6 +171,9 @@ const syncRootFile = Effect.fn("StationSystem.syncRootFile")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const executor = yield* CommandExecutor;
+
+  if (file.userDirectory)
+    yield* fs.makeDirectory(file.userDirectory, { recursive: true });
 
   const installed = file.rootOnly
     ? yield* executor
