@@ -6,14 +6,20 @@
 # Assistant Green, and an Upkeep worker that only keeps Station current.
 # nvidia-container-toolkit lets rootless Podman containers use the RTX 4060
 # through its CDI spec, which its nvidia-cdi-refresh unit keeps current; Immich
-# runs its machine learning and video transcoding on it.
+# runs its machine learning and video transcoding on it. blender, freecad and
+# openscad are for Printbed when the desktop and laptop are off; noto-fonts-extra
+# has the font its house sign is built from, webkit2gtk-4.1 is
+# what Bambu Studio's AppImage links against, and xvfb-run (xorg-server-xvfb) gives
+# OpenSCAD the X display it needs to render a picture with no screen on.
 
 1password
+blender
 bmon
 clang
 cmake
 context-git
 cpio
+freecad
 gamescope-session-cachyos
 gcc
 git
@@ -26,7 +32,9 @@ krdp
 libva-utils
 mise
 moonlight-qt
+noto-fonts-extra
 nvidia-container-toolkit
+openscad
 openssh
 pacman-contrib
 pkgconf
@@ -47,6 +55,8 @@ system-bridge-git
 tailscale
 triage-git
 upkeep-git
+webkit2gtk-4.1
+xorg-server-xvfb
 yay
 zsh
 zsh-autosuggestions

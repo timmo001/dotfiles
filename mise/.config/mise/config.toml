@@ -1,7 +1,8 @@
 # Station's tools: the desktop's, less its desktop apps and hardware tools
-# (momentumctl, the Android SDK and scrcpy, Bambu Studio, the Home Assistant,
-# ESPHome, Music Assistant and GitHub Copilot apps, the storytold apps and
-# go2rtc).
+# (momentumctl, the Android SDK and scrcpy, the Home Assistant, ESPHome, Music
+# Assistant and GitHub Copilot apps, the storytold apps and go2rtc). Bambu Studio,
+# SolidCraft and Baku are here so Station can do Printbed's work when the desktop
+# and laptop are off.
 [tools]
 bat = "latest"
 "aqua:coder/boo" = "latest"
@@ -84,6 +85,51 @@ minimum_release_age = "0s"
 
 # Plannotator is installed via https://plannotator.ai/install.sh into
 # ~/.local/bin/plannotator so its built-in self-updater works.
+
+# bin/ holds the solidcraft app and solidcraft-cli, whose `mcp` command is an MCP server.
+# On a machine with no SolidCraft settings yet, seed two preferences off: connect_ai_apps,
+# or every launch adds the app to each AI client's config and replaces the stowed opencode.json
+# symlink (projects that want the MCP server add it themselves), and check_updates, as mise
+# updates it.
+[tools."github:tangency-labs/solidcraft"]
+version = "latest"
+asset_pattern = "solidcraft-[0-9]*-linux-x86_64.tar.gz"
+strip_components = 1
+bin_path = "bin"
+postinstall = '''
+settings="${XDG_DATA_HOME:-$HOME/.local/share}/solidcraft/app.ron"
+if [ ! -e "$settings" ]; then
+  mkdir -p "${settings%/*}"
+  printf '%s\n' '{"solidcraft.prefs":"{\"preferences\":{\"connect_ai_apps\":false,\"check_updates\":false}}"}' >"$settings"
+fi
+'''
+
+# Its command line also slices with no screen; the app itself needs Station's desktop mode.
+# Slicing from the command line needs the printer profiles the app only copies into its
+# config when first opened, so copy the Bambu ones out of the AppImage until it has been.
+[tools."github:bambulab/BambuStudio"]
+version = "latest"
+asset_pattern = "BambuStudio_ubuntu24.04-v*.AppImage"
+format = "raw"
+bin = "bambu-studio"
+postinstall = '''
+config="${XDG_CONFIG_HOME:-$HOME/.config}/BambuStudio"
+if [ ! -e "$config/BambuStudio.conf" ]; then
+  tmp="$(mktemp -d)"
+  (cd "$tmp" && "$MISE_TOOL_INSTALL_PATH/bambu-studio" --appimage-extract 'resources/profiles/BBL*' >/dev/null 2>&1)
+  mkdir -p "$config/system"
+  rm -rf "$config/system/BBL" "$config/system/BBL.json"
+  cp -r "$tmp"/squashfs-root/resources/profiles/BBL* "$config/system/"
+  rm -rf "$tmp"
+fi
+'''
+
+# Headless Blender for agents; Printbed's opencode.json starts `ba mcp`.
+[tools."github:anomalyco/baku"]
+version = "latest"
+asset_pattern = "baku-*-linux-x64.tar.zst"
+strip_components = 1
+bin_path = "bin"
 
 [tools."github:Vysp3r/ProtonPlus"]
 version = "latest"
