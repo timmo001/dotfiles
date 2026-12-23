@@ -344,8 +344,9 @@ export default Plugin.define({
       // `env ...` and `VAR=value ...` reach the rules as one resource, so the wrapped command's own rules
       // never run on them: judge the command they run instead. A command that would only ask, with a
       // proper route, is denied with that route: the agent retries instead of waiting on a prompt. A rule
-      // that allows the command still wins. A command word written in disguise is denied with a message to
-      // write it plainly. Requests the rules themselves deny never reach this hook, so they carry no message.
+      // that allows the command still wins. A command word written in disguise or held in a variable is denied
+      // with a message to write it plainly. Requests the rules themselves deny never reach this hook, so they
+      // carry no message.
       yield* context.permission.hook("evaluate", (event) =>
         Effect.gen(function* () {
           const catalogue = event.action === "shell" && event.effect !== "deny" ? yield* listed : undefined;

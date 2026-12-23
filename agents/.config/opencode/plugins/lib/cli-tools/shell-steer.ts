@@ -5,6 +5,10 @@ import { type CodeModeCatalogue, coveringTools } from "./shell-nudge";
 export const DISGUISED_MESSAGE =
   "Write the command name plainly (`git`, not `'git'`, `\\git` or `$'git'`): the permission rules match a command by its name, so a quoted or escaped name is refused rather than run.";
 
+/** The message for a wrapped command whose program is a variable, `$(...)` or under `~`. */
+export const VARIABLE_PROGRAM_MESSAGE =
+  "Write the program itself after `env` or `VAR=value`, by name or full path (`VAR=x /usr/bin/bun run a.ts`, not `VAR=x \"$BUN\" run a.ts` or `VAR=x ~/bin/bun run a.ts`): the permission rules match a command by its program, so one held in a variable, `$(...)` or `~` is refused rather than run. Variables in its arguments are fine.";
+
 /** What to do instead of reading secrets, as the message says for each way of trying. */
 export const SECRETS_MESSAGE =
   "Secrets aren't readable from the shell. Read `.env.example`, or list the setting names only (names, never values), or ask the coordinator.";

@@ -10,7 +10,7 @@ import {
   strictest,
   wildcardMatch,
 } from "./permission-policy";
-import { DISGUISED_MESSAGE, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
+import { DISGUISED_MESSAGE, SECRETS_MESSAGE, VARIABLE_PROGRAM_MESSAGE, shellGuidance } from "./shell-steer";
 
 interface Word {
   readonly raw: string;
@@ -23,6 +23,8 @@ interface Word {
   readonly dynamicName: boolean;
   /** Whether it holds a `$(...)` or backtick command substitution, which runs a command of its own. */
   readonly substitution: boolean;
+  /** Whether it holds a variable, a command substitution or a leading `~`, so what it names is only known when it runs. */
+  readonly variable: boolean;
 }
 
 /** A directory `env -C` moves to before it runs the command. */
@@ -79,6 +81,9 @@ const LONG_OPTIONS = {
 
 const UNREADABLE = { kind: "unreadable" } as const;
 
+/** Denied rather than asked about: no rule or saved approval can name the program, so every run would ask again. */
+const VARIABLE_PROGRAM = { kind: "deny", message: VARIABLE_PROGRAM_MESSAGE } as const;
+
 const NO_COMMAND =
   `\`env\` with no command prints the whole environment, which can hold secrets. Run the command itself, or \`printenv NAME\` for one variable. ${SECRETS_MESSAGE}`;
 
@@ -131,10 +136,13 @@ const tokenize = (text: string): Word[] | undefined => {
     let dynamic = false;
     let dynamicName = false;
     let substitution = false;
+    let variable = false;
     let equals = false;
 
     const expands = (at: number) => {
       dynamic = true;
+
+      if ("$`~".includes(text.charAt(at))) variable = true;
 
       if (!equals) dynamicName = true;
 
@@ -198,7 +206,7 @@ const tokenize = (text: string): Word[] | undefined => {
       }
     }
 
-    words.push({ raw: text.slice(start, i), value, start, dynamic, dynamicName, substitution });
+    words.push({ raw: text.slice(start, i), value, start, dynamic, dynamicName, substitution, variable });
   }
 
   return words;
@@ -218,6 +226,7 @@ const splitString = (text: string): Word[] | undefined =>
           dynamic: false,
           dynamicName: false,
           substitution: false,
+          variable: false,
         }));
 
 /** The long option an abbreviation stands for, when every option it could be agrees on its kind. */
@@ -262,9 +271,11 @@ const parseEnv = (input: readonly Word[]): Parsed => {
   while (i < words.length) {
     const word = words[i];
 
-    if (word === undefined || word.dynamicName) return UNREADABLE;
+    if (word === undefined) return UNREADABLE;
 
     const value = word.value;
+
+    if (word.dynamicName) return word.variable && !/^-|=/.test(value) ? VARIABLE_PROGRAM : UNREADABLE;
 
     if (value === "--") {
       i += 1;
@@ -371,6 +382,8 @@ const parseEnv = (input: readonly Word[]): Parsed => {
 
   if (command === undefined) return { kind: "deny", message: NO_COMMAND };
 
+  if (command.variable) return VARIABLE_PROGRAM;
+
   if (command.dynamic) return UNREADABLE;
 
   return { kind: "command", words: words.slice(i), split, directories };
@@ -444,6 +457,8 @@ const unwrap = (resource: string): Unwrapped => {
     const head = words[assignments];
 
     if (head === undefined) return changed ? UNREADABLE : { kind: "none" };
+
+    if (head.variable && (changed || assignments > 0)) return VARIABLE_PROGRAM;
 
     // A command substitution in an assignment runs its own command, which the resource doesn't show.
     if (words.slice(0, assignments).some((word) => word.substitution)) return UNREADABLE;
@@ -556,8 +571,8 @@ export type Steer = (commands: readonly string[], rules: readonly PermissionRule
  * The effect of a shell request whose resources include `env ...` or `VAR=value ...` commands, judged as if
  * each ran its wrapped command directly under `rules`, from the directory `env -C` moves to. Undefined when the
  * request has no such resource, or when it is left to the effect it already had. Anything that can't be read
- * is never allowed: it asks, or stays what it was when that was stricter. A command word written in disguise is
- * denied with a message to write it plainly.
+ * is never allowed: it asks, or stays what it was when that was stricter. A command word written in disguise, or
+ * held in a variable, is denied with a message to write it plainly.
  *
  * @param resources The parsed commands of the request.
  * @param incoming The effect the rules and saved approvals gave the request as written.
