@@ -14,7 +14,7 @@ import { SECRETS_MESSAGE } from "./lib/cli-tools/shell-steer";
 interface ProtectedFile {
   readonly path: string;
   readonly directory: string;
-  readonly nameInCommand: RegExp;
+  readonly nameParts: ReadonlyArray<string>;
   readonly wholeName: RegExp;
   readonly pathInCommand: RegExp;
   readonly pathInValue: RegExp;
@@ -37,7 +37,7 @@ const expandShellPath = (value: string) =>
   value
     .replace(/\$\{XDG_CONFIG_HOME(?::?-[^}]*)?\}|\$XDG_CONFIG_HOME\b/g, CONFIG_HOME)
     .replace(/\$\{HOME\}|\$HOME\b/g, HOME)
-    .replace(/(^|[\s=:"'(])~(?=\/|$|[\s"')])/g, `$1${HOME}`);
+    .replace(/(^|[\s=:"'(<>])~(?=\/|$|[\s"')])/g, `$1${HOME}`);
 
 const SHELL_BREAKS = "\\s;&|()<>=`'\"";
 
@@ -51,18 +51,22 @@ const toProtectedFile = (value: string): ProtectedFile => {
   const path = resolve(expandShellPath(value));
   const name = basename(path);
   const folder = escapeRegExp(path.slice(0, path.length - name.length));
-  const parts = name.split("*").map(escapeRegExp);
+  const parts = name.split("*");
+  // A leading `*` stands for at least one character, so `*.token` skips a bare `.token`.
+  const pattern = (any: string) =>
+    parts
+      .map((part, index) => (index ? `${any}${index === 1 && !parts[0] ? "+" : "*"}` : "") + escapeRegExp(part))
+      .join("");
   // A pattern's match must end the name, so `*.env` skips `x.envelope`. Literal names match as plain text.
   const end = parts.length > 1 ? "(?![\\w.-])" : "";
-  const inCommand = `${parts.join(`[^/${SHELL_BREAKS}]*`)}${end}`;
-  const inValue = parts.join("[^/]*");
+  const inValue = pattern("[^/]");
 
   return {
     path,
     directory: dirname(path),
-    nameInCommand: new RegExp(inCommand),
+    nameParts: parts,
     wholeName: new RegExp(`(?:^|/)${inValue}$`),
-    pathInCommand: new RegExp(`${folder}${inCommand}`),
+    pathInCommand: new RegExp(`${folder}${pattern(`[^/${SHELL_BREAKS}]`)}${end}`),
     pathInValue: new RegExp(`${folder}${inValue}${end}`),
   };
 };
@@ -86,8 +90,13 @@ const loadProtectedFiles = Effect.gen(function* () {
   ),
 );
 
-const mentionsName = (command: string, file: ProtectedFile) =>
-  command.split(SHELL_WORD_GAP).some((token) => file.wholeName.test(token));
+const mentionsFile = (command: string, file: ProtectedFile, cwd: string) => {
+  const besideFile = cwd === file.directory || command.includes(file.directory);
+
+  return command
+    .split(SHELL_WORD_GAP)
+    .some((word) => file.wholeName.test(word) && (besideFile || dirname(resolve(cwd, word)) === file.directory));
+};
 
 const valueTargetsFile = (file: ProtectedFile, value: string, cwd: string, searchesContents: boolean) => {
   if (!value) return false;
@@ -107,9 +116,7 @@ const valueTargetsFile = (file: ProtectedFile, value: string, cwd: string, searc
 const commandTargetsFile = (file: ProtectedFile, command: string, cwd: string) => {
   const expanded = expandShellPath(command);
 
-  if (file.pathInCommand.test(expanded)) return true;
-
-  return mentionsName(expanded, file) && (cwd === file.directory || expanded.includes(file.directory));
+  return file.pathInCommand.test(expanded) || mentionsFile(expanded, file, cwd);
 };
 
 const toolTargetsProtectedEnv = (
@@ -159,7 +166,10 @@ export default Plugin.define({
                   ? [stringArg(args.path), stringArg(args.pattern)]
                   : [];
 
-          const candidates = shell ? protectedFiles.filter((file) => file.nameInCommand.test(command)) : protectedFiles;
+          // Plain text only: a pattern tried at every character is slow on a long word such as base64.
+          const candidates = shell
+            ? protectedFiles.filter((file) => file.nameParts.every((part) => command.includes(part)))
+            : protectedFiles;
 
           if (!candidates.length || !values.some(Boolean)) return;
 
