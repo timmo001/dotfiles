@@ -96,7 +96,7 @@ Read back a share of the repository's files with Kopia
 dot backup verify [flags] <percent>
 ```
 
-Runs kopia snapshot verify --verify-files-percent with the share given, and exits with Kopia's exit code.
+Runs kopia snapshot verify --verify-files-percent with the share given, and exits with Kopia's exit code. A snapshot over 1 TB, such as one holding a huge sparse file, only has its structure checked, and is named in the output.
 
 **Options**
 

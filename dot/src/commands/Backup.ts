@@ -47,6 +47,9 @@ const PICK_DEPTH = 32;
 /** Directory listings a test restore keeps while it runs. */
 const LISTING_CACHE = 1000;
 
+/** The largest snapshot, in bytes, a verify reads files back from. */
+const READ_BACK_LIMIT = 1e12;
+
 const KopiaSnapshot = Schema.Struct({
   id: Schema.String,
   source: Schema.Struct({
@@ -481,19 +484,67 @@ export const backupSnapshot = Effect.fn("Backup.snapshot")(function* (
   if (failed.length > 0) process.exitCode = 1;
 });
 
-/** Read back a share of the repository's files, exiting as Kopia does. */
+/**
+ * Read back a share of the repository's files, exiting as Kopia does. Kopia
+ * reads every byte of a sparse file it picks and can't leave single files out,
+ * so a snapshot over the read-back limit only has its structure checked.
+ */
 export const backupVerify = Effect.fn("Backup.verify")(function* (
   percent: number,
 ) {
   const executor = yield* CommandExecutor;
 
-  const exitCode = yield* executor.inherit("kopia", [
-    "snapshot",
-    "verify",
-    `--verify-files-percent=${percent}`,
-  ]);
+  const snapshots = yield* decodeSnapshots(
+    yield* executor.run("kopia", [
+      "snapshot",
+      "list",
+      "--all",
+      "--incomplete",
+      "--json",
+    ]),
+  );
 
-  if (exitCode !== 0) process.exitCode = exitCode;
+  const verify = Effect.fnUntraced(function* (
+    share: number,
+    ids: ReadonlyArray<string>,
+  ) {
+    const exitCode = yield* executor.inherit("kopia", [
+      "snapshot",
+      "verify",
+      `--verify-files-percent=${share}`,
+      ...ids,
+    ]);
+
+    if (exitCode !== 0) process.exitCode = exitCode;
+  });
+
+  const tooBig = ({ rootEntry }: KopiaSnapshot) =>
+    (rootEntry.summ?.size ?? 0) > READ_BACK_LIMIT;
+
+  const skipped = snapshots.filter(tooBig);
+
+  // Given no snapshot IDs, Kopia verifies every snapshot
+  if (skipped.length === 0) return yield* verify(percent, []);
+
+  for (const { source, startTime, rootEntry } of skipped) {
+    yield* Effect.logWarning(
+      `Not reading back ${source.userName}@${source.host}:${source.path} at ${startTime}, only checking its structure: ${formatSize(rootEntry.summ?.size ?? 0)} is over ${formatSize(READ_BACK_LIMIT)}`,
+    );
+  }
+
+  yield* verify(
+    0,
+    skipped.map(({ id }) => id),
+  );
+
+  const rest = snapshots.filter((snapshot) => !tooBig(snapshot));
+
+  if (rest.length > 0) {
+    yield* verify(
+      percent,
+      rest.map(({ id }) => id),
+    );
+  }
 });
 
 /** Options for {@link backupTestRestore}. */
