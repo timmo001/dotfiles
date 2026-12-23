@@ -458,10 +458,11 @@ const unwrap = (resource: string): Unwrapped => {
 
     if (head === undefined) return changed ? UNREADABLE : { kind: "none" };
 
-    if (head.variable && (changed || assignments > 0)) return VARIABLE_PROGRAM;
-
-    // A command substitution in an assignment runs its own command, which the resource doesn't show.
+    // A command substitution in an assignment runs its own command, which the resource doesn't show, and one with
+    // spaces is split into words, so it comes before the check on what looks like the program.
     if (words.slice(0, assignments).some((word) => word.substitution)) return UNREADABLE;
+
+    if (head.variable && (changed || assignments > 0)) return VARIABLE_PROGRAM;
 
     hidden ||= disguised(head);
 
