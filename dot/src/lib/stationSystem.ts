@@ -4,8 +4,8 @@
  * rather than a desktop, user services run without anyone logged in, sudo
  * needs no password, `dot screen` can start and stop the TV's session, and
  * RDP and game streaming start with that session, Plasma has an on-screen
- * keyboard, root snapshots leave Kestrel's recordings out, and agent scratch
- * lives on disk rather than in memory.
+ * keyboard, root snapshots leave Kestrel's recordings out, agent scratch lives
+ * on disk rather than in memory, and there's room for file watchers.
  * Each part checks first, so a machine already set up needs no elevation.
  */
 
@@ -13,6 +13,7 @@ import { Effect, FileSystem } from "effect";
 import { userInfo } from "os";
 import { join } from "path";
 import { lines, query } from "./boundedQuery.js";
+import { AGENT_FILES, readAgentFiles } from "./agentSystem.js";
 import { runElevated } from "./elevatedCommand.js";
 import { DOT_BIN } from "./paths.js";
 import { done, skip, warn, type RecapEntry } from "./updateSummary.js";
@@ -133,21 +134,10 @@ const rootFiles = Effect.gen(function* () {
       mode: "644",
       label: "Plasma Login Manager's autologin",
     },
-    {
-      target: "/etc/systemd/system/tmp-opencode.mount",
-      content: (yield* read("systemd/tmp-opencode.mount")).replaceAll(
-        "@HOME@",
-        userInfo().homedir,
-      ),
-      mode: "644",
-      label: "the mount that keeps agent scratch on disk",
-      // No --now: moving /tmp/opencode under running agents would split their
-      // files and locks, so it waits for the next boot.
-      after: "systemctl daemon-reload; systemctl enable tmp-opencode.mount",
-      // systemd would make a missing one as root, and agents couldn't write.
-      userDirectory: join(userInfo().homedir, ".cache", "opencode-tmp"),
-    },
   ];
+
+  for (const file of yield* readAgentFiles(AGENT_FILES))
+    files.push({ ...file, mode: "644" });
 
   for (const name of SCREEN_COMMANDS)
     files.push({

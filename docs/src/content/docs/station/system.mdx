@@ -25,6 +25,8 @@ search:
 
 To copy the current scratch across first, stop OpenCode and any running checks, then run `rsync -aHX /tmp/opencode/ ~/.cache/opencode-tmp/` before rebooting.
 
+`dot up` also raises the file watcher limit (`fs.inotify.max_user_watches`) to 1,048,576, so many checkouts don't run out. The desktop and laptop get both settings too.
+
 ## Keep services running
 
 Station hosts the house's long-running services, including dependency updates, review tooling and containers moved from other machines. The [private overlay](/configuration) selects which ones to stow.
