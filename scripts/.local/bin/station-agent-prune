@@ -49,10 +49,12 @@ now=$(date +%s)
 # for an agent to go back to a folder.
 used() {
   local in_use name
-  # Every path a process runs in, runs from or holds open, and every command line.
+  # Every path a process runs in, runs from, holds open or maps, and every
+  # argument, with the value of a --flag=value on a line of its own too.
   in_use=$(
     find /proc/[0-9]*/cwd /proc/[0-9]*/exe /proc/[0-9]*/fd -maxdepth 1 -type l -printf '%l\n' 2>/dev/null | sort -u || true
-    cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' || true
+    grep -ohE '/.*' /proc/[0-9]*/maps 2>/dev/null | sort -u || true
+    cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' | sed 'p; s/^[^=]*=//' || true
   )
   if grep -qF -e "$1/" <<<"$in_use"; then return 0; fi
   for name in "$@"; do
@@ -113,7 +115,8 @@ prune_worktrees() {
   for dir in "$WORKTREES"/*/; do
     dir=${dir%/}
     # A linked worktree has a .git file, a clone of its own has a folder.
-    [[ -f $dir/.git ]] || continue
+    # A symlink is skipped, as the checks would miss the folder it points at.
+    [[ ! -L $dir && -f $dir/.git ]] || continue
     git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || continue
     changed=$(stat -c %Y "$git_dir/logs/HEAD" 2>/dev/null || echo "$now")
     if [[ -e $git_dir/locked || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || used "$dir"; then
@@ -152,7 +155,7 @@ prune_emulators() {
     [[ -d $dir && ! -L $dir ]] || continue
     name=$(basename "$dir" .avd)
     if ! idle "$dir" "$emulator_idle_hours" || used "$dir" "$name" "@$name"; then continue; fi
-    if $dry_run; then echo "Would remove emulator $name"; else rm -rf -- "$dir" "$EMULATORS/$name.ini"; fi
+    if $dry_run; then echo "Would remove emulator $name"; else rm -rf -- "$dir" "$EMULATORS/$name.ini" || continue; fi
     removed=$((removed + 1))
   done
   echo "Emulators: $removed"
