@@ -10,11 +10,20 @@ search:
     - lingering
     - firewall
     - ufw
+    - tmp
+    - scratch
+    - swap
 ---
 
 ## Apply system settings
 
 [`dot up`](/dot/commands/up) checks each setting before applying it, so a configured machine needs no elevation. It sets up passwordless sudo for unattended runs, the lid and boot target, lingering user services and polkit rules so [`dot screen`](/station/screens) works over SSH and System Bridge can switch the power profile.
+
+## Agent scratch on disk
+
+`/tmp` is held in memory, and agent scratch in `/tmp/opencode` can grow to several gigabytes. [`dot up`](/dot/commands/up) creates `~/.cache/opencode-tmp` and enables `tmp-opencode.mount`, which bind mounts that folder over `/tmp/opencode`. It takes effect at the next boot, and never mounts under running agents. From then on scratch survives a reboot, and the usual cleanup still empties what hasn't been touched for a day.
+
+To copy the current scratch across first, stop OpenCode and any running checks, then run `rsync -aHX /tmp/opencode/ ~/.cache/opencode-tmp/` before rebooting.
 
 ## Keep services running
 
