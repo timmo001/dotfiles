@@ -15,6 +15,16 @@ set -euo pipefail
 # systemd reads a <3> prefix as error priority, which triage collects.
 error() { echo "<3>$*"; }
 
+# Delete a folder 1000 files at a time, as station-agent-prune does and for the
+# same reason: a plugin install has tens of thousands.
+remove() {
+  local -a batch
+  while mapfile -d '' -n 1000 -t batch && [[ ${#batch[@]} -gt 0 ]]; do
+    rm -df -- "${batch[@]}" || return 1
+    sleep 0.5
+  done < <(find "$1" -depth -print0)
+}
+
 prune_nix() {
   local np
   np="${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs/github-dav-hau-nix-portable/latest/nix-portable"
@@ -74,7 +84,8 @@ prune_opencode_plugins() {
       if [[ $((n - i)) -le 2 ]]; then continue; fi
       if [[ -n $oldest && (-z $floor || $g -ge $floor) ]]; then continue; fi
       if grep -qxF "$dir/$g" <<<"$in_use"; then continue; fi
-      rm -rf -- "${dir:?}/$g" "$dir/$g.rejected"
+      remove "$dir/$g" || continue
+      rm -rf -- "$dir/$g.rejected"
       removed=$((removed + 1))
     done
   done
