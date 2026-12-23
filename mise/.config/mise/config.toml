@@ -3,6 +3,8 @@ bat = "latest"
 "aqua:coder/boo" = "latest"
 "aqua:cloudflare/cloudflared" = "latest"
 "github:anomalyco/opentunnel" = "latest"
+# Blood, a pre-alpha language; the blood skill drives it. Needs Clang 16+.
+"github:anomalyco/blood" = "latest"
 bun = "1.4.5"
 claude = "latest"
 deno = "2.9.9"

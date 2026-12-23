@@ -7,6 +7,7 @@
 bmon
 btop
 build-essential
+clang
 cmake
 cpio
 curl
