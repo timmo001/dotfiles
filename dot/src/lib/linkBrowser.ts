@@ -8,6 +8,7 @@ import {
   type LinkSiteRule,
   WORK_TIME_BROWSER,
 } from "../services/GitConfig.js";
+import { useLiveHyprland } from "./hyprlandEnv.js";
 import { currentOmarchyHost } from "./omarchyHost.js";
 import { isWorkTime } from "./workTime.js";
 
@@ -158,6 +159,9 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
 
   const windowClasses = gitConfig.links?.window_classes ?? {};
   const executor = yield* CommandExecutor;
+
+  // The browser and its event socket need these, and neither is a Hyprland command
+  yield* useLiveHyprland;
 
   const placement =
     workspace !== undefined && Object.hasOwn(windowClasses, browser)

@@ -15,6 +15,7 @@ import {
   ensureBootstrapParent,
 } from "./lib/bootstrapGit.js";
 import { ENV, envString, setEnv, unsetEnv } from "./lib/env.js";
+import { hyprlandSpawnerLayer } from "./lib/hyprlandEnv.js";
 import { isGvfsPath, writeMirroredLog } from "./lib/logMirror.js";
 import {
   CONFIG_DIR,
@@ -203,6 +204,7 @@ const CliLayers = Launcher.layer.pipe(
   Layer.provideMerge(Config.layer),
   Layer.provideMerge(ProcessRunner.layer),
   Layer.provideMerge(Search.layer),
+  Layer.provideMerge(hyprlandSpawnerLayer),
   Layer.provideMerge(NodeServices.layer),
 );
 
