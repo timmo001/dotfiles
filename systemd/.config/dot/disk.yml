@@ -1,3 +1,4 @@
+---
 # Limits for `dot up disk` and `dot doctor`, by mount point. `all` applies on
 # every machine, and `machines` (by hostname) replaces it per mount and measure.
 # `free` and `unallocated` trip below a size; `used`, `inodes` and `metadata`
