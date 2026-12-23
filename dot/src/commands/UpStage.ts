@@ -27,6 +27,7 @@ import {
 import { syncSkills } from "../lib/externalSkills.js";
 import { checkDisks } from "../lib/diskCheck.js";
 import { installGhExtensionsUnattended } from "../lib/ghExtensions.js";
+import { syncRootAgentSystem } from "../lib/agentSystem.js";
 import { syncRootSmartd } from "../lib/smartd.js";
 import { requireUnattendedElevation } from "../lib/elevatedCommand.js";
 import { gitCurrentBranch, gitOutput } from "../lib/git.js";
@@ -581,8 +582,8 @@ const systemStage = Effect.gen(function* () {
   const log = yield* OutputLog;
   const actions: RecapEntry[] = [];
 
-  // smartd's install needs more than the upgrade script's sudo rule, so it
-  // runs only where sudo needs no password, as on the NAS.
+  // These installs need more than the upgrade script's sudo rule, so they
+  // run only where sudo needs no password, as on the NAS.
   if ((yield* executor.exitCode("sudo", ["-n", "true"])) === 0) {
     requireUnattendedElevation();
 
@@ -595,6 +596,8 @@ const systemStage = Effect.gen(function* () {
           ? notable("Set up SMART monitoring")
           : skip("SMART monitoring already current or not installed"),
     );
+
+    actions.push(...(yield* syncRootAgentSystem()));
   }
 
   const source = join(

@@ -38,3 +38,4 @@
 --ignore=^/tools
 --ignore=^/SERVER\.md
 --ignore=^/smartd
+--ignore=^/agent-system

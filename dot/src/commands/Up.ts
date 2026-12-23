@@ -19,6 +19,7 @@ import { SKILLS_CHECKOUT } from "../lib/skillsMaintenance.js";
 import { formatCause } from "../lib/schema.js";
 import { openHerdrRepo } from "./HerdrRepoOpen.js";
 import { autoUpdate, hasPodman } from "../lib/podman.js";
+import { syncRootAgentSystem } from "../lib/agentSystem.js";
 import { syncRootSmartd } from "../lib/smartd.js";
 import {
   agentPlugins,
@@ -723,6 +724,8 @@ const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
         ? done("Set up SMART monitoring")
         : skip("SMART monitoring already current or not installed");
 
+  const agentSystem = yield* syncRootAgentSystem();
+
   for (const args of [
     ["apt-get", "update"],
     ["apt-get", "upgrade", "--with-new-pkgs", ...(yes ? ["-y"] : [])],
@@ -732,7 +735,11 @@ const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
     if (exitCode !== 0) {
       process.exitCode = exitCode;
 
-      return [monitoring, warn(`sudo ${args.join(" ")} exited ${exitCode}`)];
+      return [
+        monitoring,
+        ...agentSystem,
+        warn(`sudo ${args.join(" ")} exited ${exitCode}`),
+      ];
     }
   }
 
@@ -746,6 +753,7 @@ const systemUpdate = Effect.fn("Up.system")(function* (yes: boolean) {
 
   return [
     monitoring,
+    ...agentSystem,
     notable("Upgraded apt packages"),
     released === 0
       ? done("Release packages up to date")
