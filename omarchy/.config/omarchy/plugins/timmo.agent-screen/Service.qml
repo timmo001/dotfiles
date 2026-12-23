@@ -159,8 +159,10 @@ Item {
     return found
   }
 
-  // Whether the volume buttons have a player to control
-  readonly property bool mediaPlayer: root.mediaWindows.some(function(window) { return window.player })
+  // Whether the volume buttons have something to control: a player, or a
+  // Kestrel page in front, which has volume keys
+  readonly property bool mediaPlayer: root.mediaWindows.some(function(window) { return window.player }) ||
+    (root.frontWindow !== null && root.frontWindow.kestrel)
 
   // The window filling the media screen, as dot overlay records it, else
   // the newest

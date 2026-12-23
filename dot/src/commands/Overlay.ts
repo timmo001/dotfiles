@@ -1293,6 +1293,7 @@ const decodeCursor = Schema.decodeEffect(Schema.fromJsonString(CursorSchema));
 const pressKey = Effect.fn("Overlay.pressKey")(function* (
   window: Client,
   key: string,
+  mods = "",
 ) {
   const executor = yield* CommandExecutor;
   const focused = yield* activeWindow;
@@ -1307,7 +1308,7 @@ const pressKey = Effect.fn("Overlay.pressKey")(function* (
   // focus goes back
   yield* Effect.sleep(Duration.millis(150));
   yield* dispatch(
-    `hl.dsp.send_shortcut({ mods = "", key = "${key}", window = "address:${window.address}" })`,
+    `hl.dsp.send_shortcut({ mods = "${mods}", key = "${key}", window = "address:${window.address}" })`,
   ).pipe(
     Effect.andThen(Effect.sleep(Duration.millis(150))),
     Effect.ensuring(
@@ -1379,10 +1380,24 @@ export const overlayPlayPause = Effect.gen(function* () {
   yield* say(`${status}.`);
 }).pipe(Effect.withSpan("Overlay.playPause"));
 
-/** Turn what's in front on the media screen up or down a step. */
+/**
+ * Turn what's in front on the media screen up or down a step. A Kestrel page
+ * gets Shift+Up or Shift+Down, its volume keys.
+ */
 export const overlayVolume = Effect.fn("Overlay.volume")(function* (
   direction: "up" | "down",
 ) {
+  const page = yield* frontPage;
+
+  if (Option.isSome(page) && page.value.kestrel) {
+    yield* pressKey(page.value.window, direction, "SHIFT");
+    yield* say(
+      `Pressed Shift+${direction === "up" ? "Up" : "Down"} in ${page.value.window.title}.`,
+    );
+
+    return;
+  }
+
   const executor = yield* CommandExecutor;
   const player = yield* frontPlayer;
 
