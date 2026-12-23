@@ -118,12 +118,14 @@ const rootFiles = Effect.gen(function* () {
       content: yield* read("polkit/50-dot-screen.rules"),
       mode: "644",
       label: "the polkit rule that lets dot screen start the login manager",
+      rootOnly: true,
     },
     {
       target: "/etc/polkit-1/rules.d/50-dot-power-profile.rules",
       content: yield* read("polkit/50-dot-power-profile.rules"),
       mode: "644",
       label: "the polkit rule that lets System Bridge switch the power profile",
+      rootOnly: true,
     },
     {
       target: "/etc/plasmalogin.conf",
