@@ -63,7 +63,7 @@ const GUIDANCE: readonly Steer[] = [
   {
     matches: (resource) => /^git\s.*\s--output(?:=|\s|$)/.test(resource),
     message:
-      "Write `git ... --output` files into `/tmp/opencode/<task>/` or `~/.cache/agent-scratch/<task>/`, not anywhere else.",
+      "Write it as `git diff` or `git show` with `--output=<path>` and no quotes, `$` or `git -C` (use the shell tool's `workdir`), into `/tmp/opencode/<task>/` or `~/.cache/agent-scratch/<task>/`. For anything else, redirect with `>`.",
   },
 ];
 
