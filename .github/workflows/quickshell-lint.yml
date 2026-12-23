@@ -34,6 +34,7 @@ env:
 jobs:
   qmllint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Arch's mirrors are outside servers, so their outages don't fail the lint
     continue-on-error: true
     container: archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
@@ -75,12 +76,6 @@ jobs:
         run: |
           export PATH="/usr/lib/qt6/bin:$PATH"
           mapfile -t qml_files < <(git ls-files '*.qml')
-          while IFS= read -r plugin_path; do
-            while IFS= read -r qml_file; do
-              qml_files+=("$plugin_path/$qml_file")
-            done < <(git -C "$plugin_path" ls-files '*.qml')
-          done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
-            awk '$2 ~ /^omarchy\/\.config\/omarchy\/plugins\// { print $2 }')
           if [ "${#qml_files[@]}" -eq 0 ]; then
             echo 'No QML files found.'
             exit 0
@@ -92,3 +87,21 @@ jobs:
           # modules ship in the (unpackaged) shell source, so the import
           # category stays disabled; qmllint still fails on real syntax errors.
           qmllint -I /usr/lib/qt6/qml --import disable --unqualified disable "${qml_files[@]}"
+
+      - name: Check plugin submodules parse
+        # qmllint never finishes on sceny.devices' Panel.qml, even for syntax
+        # alone, so third-party plugins get the qmlformat parse check their own
+        # CI uses.
+        run: |
+          export PATH="/usr/lib/qt6/bin:$PATH"
+          failed=0
+          while IFS= read -r plugin_path; do
+            while IFS= read -r qml_file; do
+              if ! qmlformat "$plugin_path/$qml_file" > /dev/null; then
+                echo "::error file=$plugin_path/$qml_file::Does not parse as QML"
+                failed=1
+              fi
+            done < <(git -C "$plugin_path" ls-files '*.qml')
+          done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
+            awk '$2 ~ /^omarchy\/\.config\/omarchy\/plugins\// { print $2 }')
+          exit "$failed"
