@@ -964,13 +964,18 @@ const webappClassPrefix = (url: URL) =>
   `chrome-${url.protocol === "file:" ? "" : url.hostname}__`;
 
 /**
- * Whether a window shows a Kestrel page, which takes its own keys: Kestrel
- * was opened in it, or it's a web app on Kestrel's host, as one moved onto
- * the media screen with nothing recorded is.
+ * Whether a window shows a Kestrel page, which takes its own keys. A known
+ * link has to match Kestrel's port too, as other services share its host.
+ * Without one, as for a window moved onto the media screen, the class only
+ * gives the host.
  */
-const isKestrelPage = (window: Client, target: string | undefined) =>
-  target?.startsWith(kestrelUrl()) === true ||
-  window.class.startsWith(webappClassPrefix(new URL(kestrelUrl())));
+const isKestrelPage = (window: Client, target: string | undefined) => {
+  const kestrel = new URL(kestrelUrl());
+
+  return target !== undefined && URL.canParse(target)
+    ? new URL(target).origin === kestrel.origin
+    : window.class.startsWith(webappClassPrefix(kestrel));
+};
 
 const mpvCommand = (target: string) => [
   "mpv",
@@ -1306,10 +1311,12 @@ const pressKey = Effect.fn("Overlay.pressKey")(function* (
 
   // Let the window take focus before the key, and the key land before
   // focus goes back
-  yield* Effect.sleep(Duration.millis(150));
-  yield* dispatch(
-    `hl.dsp.send_shortcut({ mods = "${mods}", key = "${key}", window = "address:${window.address}" })`,
-  ).pipe(
+  yield* Effect.sleep(Duration.millis(150)).pipe(
+    Effect.andThen(
+      dispatch(
+        `hl.dsp.send_shortcut({ mods = "${mods}", key = "${key}", window = "address:${window.address}" })`,
+      ),
+    ),
     Effect.andThen(Effect.sleep(Duration.millis(150))),
     Effect.ensuring(
       Effect.gen(function* () {
