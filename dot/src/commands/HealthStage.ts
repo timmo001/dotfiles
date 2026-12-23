@@ -194,7 +194,9 @@ const smartFindings = Effect.fn("HealthStage.smart")(function* (
   for (const line of alerts.stdout.split("\n")) {
     const match = /^(\/\S+) (\w+): /.exec(line);
 
-    if (match) latest.set(`smart:${match[1]}:${match[2]}`, line);
+    // EmailTest is a `smartd -M test` alert, not a fault
+    if (match && match[2] !== "EmailTest")
+      latest.set(`smart:${match[1]}:${match[2]}`, line);
   }
 
   for (const [key, line] of latest)
