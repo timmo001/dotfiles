@@ -128,7 +128,8 @@ propTest(
     gen.constantFrom(undefined, "wayland-here"),
     gen.constantFrom(true, false),
     gen.constantFrom(true, false),
-    async (display, terminal, passwordless) => {
+    gen.constantFrom(true, false),
+    async (display, terminal, passwordless, lookedUp) => {
       const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
 
       // Both are stand-ins, so no real sudo or polkit prompt can appear
@@ -148,6 +149,12 @@ propTest(
         });
 
         try {
+          // An earlier Hyprland command in the same run
+          if (lookedUp)
+            await Effect.runPromise(
+              useLiveHyprland.pipe(Effect.provide(NodeServices.layer)),
+            );
+
           const [binary] = await Effect.runPromise(
             elevatedCommand("true", []).pipe(
               Effect.provide(

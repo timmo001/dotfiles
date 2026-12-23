@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { ENV, envString } from "./env.js";
-import { useLiveHyprland } from "./hyprlandEnv.js";
+import { displayLookedUp, useLiveHyprland } from "./hyprlandEnv.js";
 
 let sudoKeepAliveActive = false;
 
@@ -22,9 +22,16 @@ function isRoot(): boolean {
   return process.getuid?.() === 0;
 }
 
-/** Whether a graphical session is present to drive a polkit prompt. */
+/**
+ * Whether dot was started in a graphical session that can drive a polkit
+ * prompt. A display an earlier command looked up doesn't count, as its screen
+ * may not be the one in front of the user, such as over ssh.
+ */
 function hasGraphicalSession(): boolean {
-  return !!envString(ENV.WAYLAND_DISPLAY) || !!envString(ENV.DISPLAY);
+  return (
+    (!!envString(ENV.WAYLAND_DISPLAY) && !displayLookedUp()) ||
+    !!envString(ENV.DISPLAY)
+  );
 }
 
 /** Escalation binary chosen for a privileged, non-root command. */
@@ -127,23 +134,27 @@ export function elevatedCommand(
     const hasPkexec = (yield* executor.exitCode("which", ["pkexec"])) === 0;
     const hasSudo = (yield* executor.exitCode("which", ["sudo"])) === 0;
 
+    let graphical = hasGraphicalSession();
+
     // Look for a desktop only when sudo couldn't prompt: a terminal keeps its
     // sudo, and passwordless sudo never raises a polkit prompt on screen
     if (
       hasPkexec &&
       hasSudo &&
       !sudoKeepAliveActive &&
-      !hasGraphicalSession() &&
+      !graphical &&
       !process.stdin.isTTY &&
       (yield* executor.exitCode("sudo", ["-n", "true"])) !== 0
-    )
+    ) {
       // Provided here so no caller has to carry the platform services
       yield* useLiveHyprland.pipe(Effect.provide(NodeServices.layer));
+      graphical = !!envString(ENV.WAYLAND_DISPLAY);
+    }
 
     const binary = chooseElevationBinary({
       hasPkexec,
       hasSudo,
-      hasGraphicalSession: hasGraphicalSession(),
+      hasGraphicalSession: graphical,
       preferSudo: sudoKeepAliveActive,
     });
 

@@ -24,6 +24,13 @@ const isListening = (runtimeDir: string, signature: string) =>
     return Effect.sync(() => socket.destroy());
   });
 
+let lookedUpDisplay: string | undefined;
+
+/** Whether WAYLAND_DISPLAY was looked up here rather than given to dot. */
+export const displayLookedUp = () =>
+  lookedUpDisplay !== undefined &&
+  envString(ENV.WAYLAND_DISPLAY) === lookedUpDisplay;
+
 /**
  * Take Hyprland's variables from the systemd user manager when this process has
  * none or a dead instance's. OpenCode's login unit starts before uwsm exports
@@ -77,10 +84,14 @@ export const useLiveHyprland = Effect.gen(function* () {
   setEnv(ENV.HYPRLAND_INSTANCE_SIGNATURE, next);
 
   const display = manager.get(ENV.WAYLAND_DISPLAY);
+  const current = envString(ENV.WAYLAND_DISPLAY);
 
   // A replaced signature takes its display with it
-  if (display && (signature || !envString(ENV.WAYLAND_DISPLAY)))
+  if (display && (signature || !current)) {
     setEnv(ENV.WAYLAND_DISPLAY, display);
+
+    if (!current) lookedUpDisplay = display;
+  }
 });
 
 /**
