@@ -660,12 +660,22 @@ function resolvePushPlan(
         ? upstreamRef
         : `refs/heads/${branch}`);
 
-    if (remote === upstreamRemote && ref === upstreamRef)
-      return { kind: "upstream", upstream };
+    const isUpstream = remote === upstreamRemote && ref === upstreamRef;
 
-    // `current` and `matching` always have a destination, even when the fetch
-    // refspec leaves it without a remote-tracking ref
-    if (!tracking && mode !== "current" && mode !== "matching") {
+    // The remote is `.` when the branch tracks a local one, so a push would
+    // never leave the machine. `current`, `matching` and a `push` refspec always
+    // have a destination, even when the fetch refspec leaves it without a
+    // remote-tracking ref; `nothing` has none without a `push` refspec
+    const hasDestination =
+      remote !== "." &&
+      (mappedRef !== "" ||
+        (mode !== "nothing" &&
+          (isUpstream ||
+            tracking !== "" ||
+            mode === "current" ||
+            mode === "matching")));
+
+    if (!hasDestination) {
       const publishTo =
         remote === "."
           ? resolvePushRemote(yield* readGitIn(cwd, ["remote"]))
@@ -676,6 +686,8 @@ function resolvePushPlan(
         error: `${branch} tracks ${upstream} and git has no push destination for it (push.default=${mode}), so nothing was rebased or pushed. Run git push ${upstreamRemote} HEAD:${upstreamRef.replace("refs/heads/", "")} to land it there, or git push -u ${publishTo} ${branch} to publish the branch.`,
       };
     }
+
+    if (isUpstream) return { kind: "upstream", upstream };
 
     return {
       kind: "elsewhere",
@@ -775,7 +787,8 @@ function planArgs(
     case "elsewhere":
       return [plan.remote, `refs/heads/${branch}:${plan.ref}`];
     case "new":
-      return ["-u", plan.remote, branch];
+      // Spelled out, or a `remote.<name>.push` refspec would rename it
+      return ["-u", plan.remote, `refs/heads/${branch}:refs/heads/${branch}`];
   }
 }
 
