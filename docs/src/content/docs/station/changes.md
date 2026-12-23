@@ -20,7 +20,7 @@ None.
 
 ## Removed files
 
-40 files removed from folders that stay.
+35 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
@@ -39,16 +39,12 @@ None.
 | `mise/.local/share/applications/ai.storyteller.lightcraft.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/ai.storyteller.lightcraft.desktop) |
 | `mise/.local/share/applications/ai.storyteller.photocraft.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/ai.storyteller.photocraft.desktop) |
 | `mise/.local/share/applications/ai.storyteller.vectorcraft.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/ai.storyteller.vectorcraft.desktop) |
-| `mise/.local/share/applications/BambuStudio.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/BambuStudio.desktop) |
 | `mise/.local/share/applications/esphome-desktop.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/esphome-desktop.desktop) |
 | `mise/.local/share/applications/github-copilot.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/github-copilot.desktop) |
 | `mise/.local/share/applications/home-assistant-installer.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/home-assistant-installer.desktop) |
-| `mise/.local/share/applications/io.tangencylabs.solidcraft.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/io.tangencylabs.solidcraft.desktop) |
-| `mise/.local/share/applications/io.tangencylabs.solidcraft.workshop-links.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/io.tangencylabs.solidcraft.workshop-links.desktop) |
 | `mise/.local/share/applications/music-assistant-companion.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/music-assistant-companion.desktop) |
 | `mise/.local/share/applications/scrcpy-console.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/scrcpy-console.desktop) |
 | `mise/.local/share/applications/scrcpy.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/applications/scrcpy.desktop) |
-| `mise/.local/share/icons/hicolor/192x192/apps/bambu-studio.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/192x192/apps/bambu-studio.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/ai.storyteller.effectcraft.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/ai.storyteller.effectcraft.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/ai.storyteller.filmcraft.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/ai.storyteller.filmcraft.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/ai.storyteller.lightcraft.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/ai.storyteller.lightcraft.png) |
@@ -57,7 +53,6 @@ None.
 | `mise/.local/share/icons/hicolor/256x256/apps/esphome-desktop.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/esphome-desktop.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/github-copilot.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/github-copilot.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/home-assistant-installer.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/home-assistant-installer.png) |
-| `mise/.local/share/icons/hicolor/256x256/apps/io.tangencylabs.solidcraft.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/io.tangencylabs.solidcraft.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/music-assistant-companion.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/music-assistant-companion.png) |
 | `mise/.local/share/icons/hicolor/256x256/apps/scrcpy.png` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/mise/.local/share/icons/hicolor/256x256/apps/scrcpy.png) |
 | `scripts/.local/share/applications/dot-games.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/5cf11595c4aa3b6c10d71b232c42d193e3d46baf/scripts/.local/share/applications/dot-games.desktop) |
