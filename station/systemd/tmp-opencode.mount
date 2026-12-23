@@ -4,6 +4,9 @@
 # starting it, so it takes effect at the next boot.
 [Unit]
 Description=Agent scratch on disk
+# Without it systemd would make a missing folder itself, owned by root, and agents
+# couldn't write to /tmp/opencode. Skipped, scratch goes in /tmp's memory again.
+ConditionPathIsDirectory=@HOME@/.cache/opencode-tmp
 
 [Mount]
 What=@HOME@/.cache/opencode-tmp
