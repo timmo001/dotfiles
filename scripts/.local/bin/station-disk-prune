@@ -9,6 +9,7 @@
 #   plus every one from the folder that was current when the oldest running
 #   OpenCode process started, and any a process still has open.
 # - The pacman cache, down to the last two versions of each package.
+# - What finished agents leave behind, by station-agent-prune.
 set -euo pipefail
 
 # systemd reads a <3> prefix as error priority, which triage collects.
@@ -93,3 +94,4 @@ prune_pacman() {
 prune_nix || error "Couldn't collect the nix-portable store"
 prune_opencode_plugins || error "Couldn't prune old OpenCode plugin installs"
 prune_pacman
+"$(dirname "${BASH_SOURCE[0]}")/station-agent-prune" || error "Couldn't clear what finished agents left behind"
