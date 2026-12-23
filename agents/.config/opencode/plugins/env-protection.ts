@@ -14,7 +14,10 @@ import { SECRETS_MESSAGE } from "./lib/cli-tools/shell-steer";
 interface ProtectedFile {
   readonly path: string;
   readonly directory: string;
-  readonly name: string;
+  readonly nameInCommand: RegExp;
+  readonly wholeName: RegExp;
+  readonly pathInCommand: RegExp;
+  readonly pathInValue: RegExp;
 }
 
 const EnvProtectionConfig = Schema.Struct({
@@ -36,10 +39,32 @@ const expandShellPath = (value: string) =>
     .replace(/\$\{HOME\}|\$HOME\b/g, HOME)
     .replace(/(^|[\s=:"'(])~(?=\/|$|[\s"')])/g, `$1${HOME}`);
 
+const SHELL_BREAKS = "\\s;&|()<>=`'\"";
+
+const SHELL_WORD_GAP = new RegExp(`[${SHELL_BREAKS}]+`);
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// A `*` in a listed file name matches any run of characters except `/`, and in a command it
+// also stops where the shell word does. Folders are always literal.
 const toProtectedFile = (value: string): ProtectedFile => {
   const path = resolve(expandShellPath(value));
+  const name = basename(path);
+  const folder = escapeRegExp(path.slice(0, path.length - name.length));
+  const parts = name.split("*").map(escapeRegExp);
+  // A pattern's match must end the name, so `*.env` skips `x.envelope`. Literal names match as plain text.
+  const end = parts.length > 1 ? "(?![\\w.-])" : "";
+  const inCommand = `${parts.join(`[^/${SHELL_BREAKS}]*`)}${end}`;
+  const inValue = parts.join("[^/]*");
 
-  return { path, directory: dirname(path), name: basename(path) };
+  return {
+    path,
+    directory: dirname(path),
+    nameInCommand: new RegExp(inCommand),
+    wholeName: new RegExp(`(?:^|/)${inValue}$`),
+    pathInCommand: new RegExp(`${folder}${inCommand}`),
+    pathInValue: new RegExp(`${folder}${inValue}${end}`),
+  };
 };
 
 const loadProtectedFiles = Effect.gen(function* () {
@@ -61,22 +86,20 @@ const loadProtectedFiles = Effect.gen(function* () {
   ),
 );
 
-const mentionsName = (command: string, name: string) =>
-  command
-    .split(/[\s;&|()<>=`'"]+/)
-    .some((token) => token === name || token.endsWith(`/${name}`));
+const mentionsName = (command: string, file: ProtectedFile) =>
+  command.split(SHELL_WORD_GAP).some((token) => file.wholeName.test(token));
 
 const valueTargetsFile = (file: ProtectedFile, value: string, cwd: string, searchesContents: boolean) => {
   if (!value) return false;
 
   const expanded = expandShellPath(value);
 
-  if (expanded.includes(file.path)) return true;
+  if (file.pathInValue.test(expanded)) return true;
 
   const target = resolve(cwd, expanded);
 
   return (
-    target === file.path ||
+    (dirname(target) === file.directory && file.wholeName.test(basename(target))) ||
     (searchesContents && (target === file.directory || file.directory.startsWith(`${target}/`)))
   );
 };
@@ -84,9 +107,9 @@ const valueTargetsFile = (file: ProtectedFile, value: string, cwd: string, searc
 const commandTargetsFile = (file: ProtectedFile, command: string, cwd: string) => {
   const expanded = expandShellPath(command);
 
-  if (expanded.includes(file.path)) return true;
+  if (file.pathInCommand.test(expanded)) return true;
 
-  return mentionsName(expanded, file.name) && (cwd === file.directory || expanded.includes(file.directory));
+  return mentionsName(expanded, file) && (cwd === file.directory || expanded.includes(file.directory));
 };
 
 const toolTargetsProtectedEnv = (
@@ -136,7 +159,7 @@ export default Plugin.define({
                   ? [stringArg(args.path), stringArg(args.pattern)]
                   : [];
 
-          const candidates = shell ? protectedFiles.filter((file) => command.includes(file.name)) : protectedFiles;
+          const candidates = shell ? protectedFiles.filter((file) => file.nameInCommand.test(command)) : protectedFiles;
 
           if (!candidates.length || !values.some(Boolean)) return;
 
