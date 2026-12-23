@@ -91,8 +91,8 @@ Discovery alone needs no new session. Keep focused work in the current session.
    brief. An ambiguous model name fails with the matching choices; use the full
    `provider/model` ID to disambiguate. Do not select the model through TUI keys
    or substitute `opencode mini`.
-   For effort or another variant, use `--model "opus 5.5#low"` or
-   `--model "opus 5.5" --variant low`, not both forms together. Variants are
+   For effort or another variant, use `--model "opus 5.6#low"` or
+   `--model "opus 5.6" --variant low`, not both forms together. Variants are
    checked against that model's catalogue in the target project before creating
    the session. Do not assume every model offers the same effort levels.
    Omit the prompt flags when the user only wants an agent opened. Worker names
@@ -122,7 +122,7 @@ starting a new session or sending a prompt. Do not assume a model change is
 authorised for a worker you do not own; ask before changing another agent's
 active work.
 
-Pass `"opus 5.5#low"`, or `"opus 5.5"` with the `low` variant (`--variant low`
+Pass `"opus 5.6#low"`, or `"opus 5.6"` with the `low` variant (`--variant low`
 on the CLI), to switch effort as well.
 For an effort-only request, retain the session's current provider and model and
 pass them with the requested variant. Read the session's current model and
