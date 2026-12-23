@@ -7,7 +7,7 @@
       "dependencies": {
         "@effect/platform-node": "4.2.1",
         "@opencode/client": "2.6.4",
-        "@timmo001/effect-gh": "1.0.1",
+        "@timmo001/effect-gh": "1.0.2",
         "@timmo001/effect-ha-bridge": "1.11.0",
         "@timmo001/effect-upnext": "2.3.0",
         "effect": "4.2.1",
@@ -82,7 +82,7 @@
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
-    "@timmo001/effect-gh": ["@timmo001/effect-gh@1.0.1", "", { "dependencies": { "graphql": "17.1.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-JiiywTQLVlaPR27nUgHJBLoEOnnwrIHcNe9mSM+KLAXEpw6keFb/zjJAdkD/f4kBdMPB/Uz0D6KbATjRdnyYEA=="],
+    "@timmo001/effect-gh": ["@timmo001/effect-gh@1.0.2", "", { "dependencies": { "graphql": "17.1.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-m9dpf3QA1X24/BNQeiySDoEEcTfOad0TmyJTOF7uR0mZkPgfRY282PlTJbODAJvDy19s8w84zV6ZJqrDXxVByw=="],
 
     "@timmo001/effect-ha": ["@timmo001/effect-ha@1.11.0", "", { "peerDependencies": { "effect": "^4.1.2" } }, "sha512-nfxqwbfqNbBDdU+7X2IWRBe3FH421tdh8gdR58Hyw1++sKkMl7kIHZtBCAAGZgZRIX2utsxYqrRPWtvi2dq2Rg=="],
 

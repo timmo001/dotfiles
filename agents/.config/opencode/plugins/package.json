@@ -6,7 +6,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@timmo001/effect-gh": "1.0.1"
+    "@timmo001/effect-gh": "1.0.2"
   },
   "overrides": {
     "@effect/platform-node-shared": "4.1.0",
