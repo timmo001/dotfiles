@@ -41,10 +41,10 @@ interface PackageManager {
  * tests come back in full rather than as an error's last lines.
  */
 const runToEnd = (command: string, argv: readonly string[], dir: string) =>
-  Effect.map(runCli(command, argv, { cwd: dir, timeout: "30 minutes", mergeStderr: true }), (run) => ({
-    exitCode: run.exitCode,
-    output: run.stdout.trimEnd(),
-  }));
+  Effect.map(
+    runCli(command, argv, { cwd: dir, timeout: "30 minutes", mergeStderr: true, scoped: true }),
+    (run) => ({ exitCode: run.exitCode, output: run.stdout.trimEnd() }),
+  );
 
 const commandLine = (command: string, argv: readonly string[]) => [command, ...argv].join(" ");
 

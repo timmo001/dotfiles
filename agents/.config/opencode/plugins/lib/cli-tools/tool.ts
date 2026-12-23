@@ -389,6 +389,7 @@ export const runCliText = (
     readonly exitCodes?: readonly number[];
     readonly mergeStderr?: boolean;
     readonly env?: Readonly<Record<string, string>>;
+    readonly scoped?: boolean;
   } = {},
 ) =>
   runCli(command, args, { ...options, timeout: options.timeout ?? "2 minutes" }).pipe(
@@ -416,6 +417,7 @@ export const runCliOutput = (
     readonly exitCodes?: readonly number[];
     readonly mergeStderr?: boolean;
     readonly env?: Readonly<Record<string, string>>;
+    readonly scoped?: boolean;
   } = {},
 ) =>
   runCliText(command, args, options).pipe(
@@ -441,6 +443,52 @@ export interface CliRun {
   readonly exitCode: number;
 }
 
+/** The `systemd-run` arguments for a command's own scope, the same as `opencode2-shell` uses. */
+const commandScope = [
+  "--user",
+  "--scope",
+  "--quiet",
+  "--collect",
+  "--expand-environment=no",
+  "--slice=app-agents.slice",
+  "--description=OpenCode agent command",
+  "-p",
+  "MemoryMax=45%",
+  "-p",
+  "MemorySwapMax=15%",
+  "-p",
+  "OOMPolicy=continue",
+  "--",
+];
+
+/**
+ * The command to spawn in a scope of its own, or as it is where none can be made. A refused scope
+ * can't be told apart from a failed command, so one is tried with `true` first.
+ */
+const inScope = (
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  command: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>>,
+) =>
+  spawner
+    .exitCode(
+      ChildProcess.make("systemd-run", [...commandScope, "true"], {
+        env,
+        extendEnv: true,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      }),
+    )
+    .pipe(
+      Effect.map(Number),
+      Effect.orElseSucceed(() => 1),
+      Effect.map((exitCode) =>
+        exitCode === 0 ? { command: "systemd-run", args: [...commandScope, command, ...args] } : { command, args },
+      ),
+    );
+
 /** Run a CLI to completion, capturing stdout and stderr, and kill it on timeout. */
 export const runCli = (
   command: string,
@@ -453,15 +501,22 @@ export const runCli = (
     readonly mergeStderr?: boolean;
     /** Extra environment variables, on top of OpenCode's own. */
     readonly env?: Readonly<Record<string, string>>;
+    /**
+     * Run in a systemd scope of its own with a memory limit, for commands that can use a lot of
+     * memory, such as builds and test suites.
+     */
+    readonly scoped?: boolean;
   },
 ) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const env = { ...options.env, NO_COLOR: "1" };
+    const spawned = options.scoped ? yield* inScope(spawner, command, args, env) : { command, args };
 
     const proc = yield* spawner.spawn(
-      ChildProcess.make(command, args, {
+      ChildProcess.make(spawned.command, spawned.args, {
         cwd: options.cwd,
-        env: { ...options.env, NO_COLOR: "1" },
+        env,
         extendEnv: true,
         stdin:
           options.stdin === undefined

@@ -18,13 +18,14 @@ const cwd = (input: { readonly directory?: string }, context: { readonly directo
 const mise = (
   args: readonly string[],
   dir: string,
-  options: { json?: boolean; timeout?: Duration.Input; mergeStderr?: boolean } = {},
+  options: { json?: boolean; timeout?: Duration.Input; mergeStderr?: boolean; scoped?: boolean } = {},
 ) =>
   runCliOutput("mise", ["--yes", ...args], {
     cwd: dir,
     json: options.json,
     timeout: options.timeout,
     mergeStderr: options.mergeStderr,
+    scoped: options.scoped,
   });
 
 const Variables = Schema.Record(Schema.String, Schema.String);
@@ -119,7 +120,7 @@ export const miseNamespace: ClientNamespace = {
         mise(
           ["run", ...input.tasks.flatMap((task, index) => [...(index > 0 ? [":::"] : []), task.name, ...(task.args ?? [])])],
           cwd(input, context),
-          { timeout: "30 minutes", mergeStderr: true },
+          { timeout: "30 minutes", mergeStderr: true, scoped: true },
         ),
     }),
     tool({
