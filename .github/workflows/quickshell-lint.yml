@@ -35,11 +35,16 @@ jobs:
   qmllint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Arch's mirrors are outside servers, so their outages don't fail the lint
-    continue-on-error: true
     container: archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Install quickshell and qmllint
+        id: install
+        # Arch's mirrors are outside servers, so an outage skips the lint
+        # rather than failing it
+        continue-on-error: true
         run: |
           # Give pacman fallback mirrors so one failing mirror does not fail
           # the job. Refresh the keyring first (the base image's can lag and
@@ -56,14 +61,17 @@ jobs:
           pacman -Su --noconfirm --needed quickshell qt6-declarative git
 
       - name: Checkout
+        if: steps.install.outcome == 'success'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
       - name: Trust the checkout (container git ownership)
+        if: steps.install.outcome == 'success'
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Verify quickshell matches the pinned version
+        if: steps.install.outcome == 'success'
         run: |
           installed="$(pacman -Q quickshell | awk '{print $2}' | cut -d- -f1)"
           echo "Installed quickshell: $installed (pinned QUICKSHELL_VERSION: $QUICKSHELL_VERSION)"
@@ -73,6 +81,7 @@ jobs:
           fi
 
       - name: Lint QML
+        if: steps.install.outcome == 'success'
         run: |
           export PATH="/usr/lib/qt6/bin:$PATH"
           mapfile -t qml_files < <(git ls-files '*.qml')
@@ -92,16 +101,20 @@ jobs:
         # qmllint never finishes on sceny.devices' Panel.qml, even for syntax
         # alone, so third-party plugins get the qmlformat parse check their own
         # CI uses.
+        if: steps.install.outcome == 'success'
         run: |
           export PATH="/usr/lib/qt6/bin:$PATH"
           failed=0
-          while IFS= read -r plugin_path; do
+          plugin_paths="$(git ls-files -s -- omarchy/.config/omarchy/plugins |
+            awk '$1 == "160000" { print $4 }')"
+          for plugin_path in $plugin_paths; do
+            qml_files="$(git -C "$plugin_path" ls-files '*.qml')"
+            echo "Checking $(wc -l <<< "$qml_files") QML file(s) in $plugin_path"
             while IFS= read -r qml_file; do
               if ! qmlformat "$plugin_path/$qml_file" > /dev/null; then
                 echo "::error file=$plugin_path/$qml_file::Does not parse as QML"
                 failed=1
               fi
-            done < <(git -C "$plugin_path" ls-files '*.qml')
-          done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
-            awk '$2 ~ /^omarchy\/\.config\/omarchy\/plugins\// { print $2 }')
+            done <<< "$qml_files"
+          done
           exit "$failed"
