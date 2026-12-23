@@ -117,9 +117,9 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}/BambuStudio"
 if [ ! -e "$config/BambuStudio.conf" ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  (cd "$tmp" && "$MISE_TOOL_INSTALL_PATH/bambu-studio" --appimage-extract 'resources/profiles/BBL*' >/dev/null 2>&1)
+  (cd "$tmp" && "$MISE_TOOL_INSTALL_PATH/bambu-studio" --appimage-extract 'resources/profiles/BBL*' >/dev/null 2>&1) || true
   profiles="$tmp/squashfs-root/resources/profiles"
-  # Extracting succeeds even when nothing matches, so check before replacing the old ones.
+  # Extracting can fail, or match nothing and succeed, so check before replacing the old ones.
   if [ -d "$profiles/BBL" ] && [ -f "$profiles/BBL.json" ]; then
     mkdir -p "$config/system"
     rm -rf "$config/system/BBL" "$config/system/BBL.json"
