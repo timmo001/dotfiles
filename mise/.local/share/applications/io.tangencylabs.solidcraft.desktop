@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=SolidCraft
+GenericName=3D CAD
+Comment=Parametric 3D CAD
+Exec=solidcraft %f
+TryExec=solidcraft
+Icon=io.tangencylabs.solidcraft
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.tangencylabs.solidcraft
+Categories=Graphics;3DGraphics;Engineering;
+Keywords=cad;3d;parametric;sketch;step;stl;modelling;modeling;
+MimeType=application/x-solidcraft;application/x-solidcraft-part;application/x-solidcraft-assembly;application/x-solidcraft-drawing;application/x-solidcraft-drawing-template;model/step;model/iges;
