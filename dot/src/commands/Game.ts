@@ -28,9 +28,10 @@ const GameState = Schema.Struct({
   holders: Schema.Array(Schema.Int),
   stopped: Schema.Array(Schema.String),
   hdr: Schema.Boolean,
+  profile: Schema.optionalKey(Schema.String),
 });
 
-/** Gaming mode's state: its holders, the units it stopped, and whether it turned HDR on. */
+/** Gaming mode's state: its holders, the units it stopped, whether it turned HDR on, and the power profile to go back to. */
 export interface GameState extends Schema.Schema.Type<typeof GameState> {}
 
 const GamingList = Schema.Struct({
@@ -210,6 +211,45 @@ const stopUnits = Effect.fn("Game.stopUnits")(function* () {
   return active;
 });
 
+const GAMING_PROFILE = "performance";
+
+const currentProfile = CommandExecutor.pipe(
+  Effect.flatMap((executor) => executor.run("powerprofilesctl", ["get"])),
+  Effect.map((profile) => profile.trim()),
+);
+
+const setProfile = (profile: string) =>
+  CommandExecutor.pipe(
+    Effect.flatMap((executor) =>
+      executor.run("powerprofilesctl", ["set", profile]),
+    ),
+  );
+
+/**
+ * Switch to the performance profile, returning the one to go back to. None
+ * when it's already on or can't be switched to, which never holds up the game.
+ */
+const boostProfile = Effect.gen(function* () {
+  const previous = yield* currentProfile;
+
+  if (previous === "" || previous === GAMING_PROFILE) return Option.none();
+
+  yield* setProfile(GAMING_PROFILE);
+
+  return Option.some(previous);
+}).pipe(
+  Effect.orElseSucceed(() => Option.none<string>()),
+  Effect.withSpan("Game.boostProfile"),
+);
+
+/** Go back to `profile`, unless the profile was changed while gaming mode was on. */
+const restoreProfile = Effect.fn("Game.restoreProfile")(
+  function* (profile: string) {
+    if ((yield* currentProfile) === GAMING_PROFILE) yield* setProfile(profile);
+  },
+  (effect) => effect.pipe(Effect.ignore),
+);
+
 /** Start gaming mode for `pid`, or join it when it's already on. */
 const enter = Effect.fn("Game.enter")(function* (
   pid: number,
@@ -236,11 +276,15 @@ const enter = Effect.fn("Game.enter")(function* (
 
   if (turnOnHdr) yield* hdr("on");
 
-  yield* writeState({
+  const profile = Option.getOrElse(yield* boostProfile, () => state.profile);
+
+  const next: GameState = {
     holders: [pid],
     stopped: [...stopped],
     hdr: turnOnHdr || state.hdr,
-  });
+  };
+
+  yield* writeState(profile === undefined ? next : { ...next, profile });
 
   yield* notify(
     "Gaming mode on",
@@ -264,6 +308,8 @@ const restore = Effect.fn("Game.restore")(function* (state: GameState) {
       "--",
       ...state.stopped,
     ]);
+
+  if (state.profile !== undefined) yield* restoreProfile(state.profile);
 
   if (state.hdr) yield* hdr("off");
 
