@@ -110,7 +110,6 @@ hl.window_rule({ name = "float-android-emulator", match = { class = "^Emulator$"
 o.window("^herdr-app$", { tag = "+terminal" })
 
 -- Float these apps' windows through Omarchy's floating-window tag.
-o.window({ class = "^chrome-capture\\.notes\\.timmo\\.dev__-Default$" }, { tag = "+floating-window" })
 o.window({ class = "^org\\.kde\\.kdeconnect\\.app$" }, { tag = "+floating-window" })
 o.window({ class = "^com\\.vysp3r\\.ProtonPlus$" }, { tag = "+floating-window" })
 
