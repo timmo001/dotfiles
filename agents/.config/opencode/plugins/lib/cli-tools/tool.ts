@@ -458,7 +458,6 @@ const commandScope = [
   "MemorySwapMax=15%",
   "-p",
   "OOMPolicy=continue",
-  "--",
 ];
 
 /**
@@ -474,7 +473,7 @@ const inScope = (
 ) =>
   spawner
     .exitCode(
-      ChildProcess.make("systemd-run", [...commandScope, "true"], {
+      ChildProcess.make("systemd-run", [...commandScope, "--", "true"], {
         env,
         extendEnv: true,
         stdin: "ignore",
@@ -487,7 +486,13 @@ const inScope = (
       Effect.timeout("2 seconds"),
       Effect.orElseSucceed(() => 1),
       Effect.map((exitCode) =>
-        exitCode === 0 ? { command: "systemd-run", args: [...commandScope, command, ...args] } : { command, args },
+        exitCode === 0
+          ? {
+              command: "systemd-run",
+              // The default name comes from the PID, which a systemd-run the command execs would share.
+              args: [...commandScope, `--unit=agent-command-${crypto.randomUUID()}`, "--", command, ...args],
+            }
+          : { command, args },
       ),
     );
 
