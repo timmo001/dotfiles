@@ -1,7 +1,9 @@
+import { NodeServices } from "@effect/platform-node";
 import { Effect } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { ENV, envString } from "./env.js";
+import { useLiveHyprland } from "./hyprlandEnv.js";
 
 let sudoKeepAliveActive = false;
 
@@ -124,6 +126,19 @@ export function elevatedCommand(
 
     const hasPkexec = (yield* executor.exitCode("which", ["pkexec"])) === 0;
     const hasSudo = (yield* executor.exitCode("which", ["sudo"])) === 0;
+
+    // Look for a desktop only when sudo couldn't prompt: a terminal keeps its
+    // sudo, and passwordless sudo never raises a polkit prompt on screen
+    if (
+      hasPkexec &&
+      hasSudo &&
+      !sudoKeepAliveActive &&
+      !hasGraphicalSession() &&
+      !process.stdin.isTTY &&
+      (yield* executor.exitCode("sudo", ["-n", "true"])) !== 0
+    )
+      // Provided here so no caller has to carry the platform services
+      yield* useLiveHyprland.pipe(Effect.provide(NodeServices.layer));
 
     const binary = chooseElevationBinary({
       hasPkexec,

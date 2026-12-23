@@ -9,6 +9,7 @@ import {
   Schema,
 } from "effect";
 import { ENV, envString } from "../lib/env.js";
+import { useLiveHyprland } from "../lib/hyprlandEnv.js";
 import { CONFIG_DIR, DATA_DIR, HOME_DIR } from "../lib/paths.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { ProcessRunner } from "../services/ProcessRunner.js";
@@ -319,6 +320,10 @@ export const gameRun = Effect.fn("Game.run")(function* (
   options: { readonly sdr: boolean },
 ) {
   const runner = yield* ProcessRunner;
+
+  // The game may reach Hyprland by a command the spawner doesn't recognise,
+  // and nothing else looks it up while gaming mode is already held
+  yield* useLiveHyprland;
 
   process.exitCode = yield* Effect.acquireUseRelease(
     enter(process.pid, options),
