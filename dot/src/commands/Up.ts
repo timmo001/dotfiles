@@ -25,6 +25,7 @@ import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
 import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
 import { syncRootSmartd } from "../lib/smartd.js";
 import { syncRootLidSuspend } from "../lib/lidSuspend.js";
+import { syncRootAgentSystem } from "../lib/agentSystem.js";
 import { patchDrift, syncRootPatches } from "../lib/omarchyPatches.js";
 import { autoUpdate, hasPodman } from "../lib/podman.js";
 import {
@@ -984,6 +985,8 @@ export const up = Effect.fn("Up.run")(function* (opts: UpOptions) {
             ? done("Installed the laptop lid-suspend setting")
             : skip("Laptop lid-suspend setting already current or not needed"),
       );
+
+      actions.push(...(yield* syncRootAgentSystem()));
 
       actions.push(yield* systemUpdate);
     } else {

@@ -41,3 +41,4 @@
 --ignore=^/smartd
 --ignore=^/lid-suspend
 --ignore=^/avahi
+--ignore=^/agent-system

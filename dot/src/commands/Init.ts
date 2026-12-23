@@ -49,6 +49,7 @@ import { ENV, envFlag, envString, setEnv } from "../lib/env.js";
 import { cliStyler } from "../lib/ansi.js";
 import { logRunSummary } from "../lib/runSummary.js";
 import { syncRootFirstParty } from "../lib/firstPartyPackages.js";
+import { syncRootAgentSystem } from "../lib/agentSystem.js";
 import { syncRootLanDirect } from "../lib/lanDirect.js";
 import { syncRootBtrfsBalance } from "../lib/btrfsBalance.js";
 import { syncRootBtrfsScrub } from "../lib/btrfsScrub.js";
@@ -968,6 +969,19 @@ export function init(
                 log.warn("Could not install the LAN-direct routing unit"),
               )
             : Effect.void,
+        ),
+      ),
+    );
+    yield* step(
+      "Install Agent System Settings",
+      INIT_STEP_TIMEOUT_SECONDS.hooks,
+      syncRootAgentSystem().pipe(
+        Effect.flatMap((entries) =>
+          Effect.forEach(
+            entries.filter((entry) => entry.status === "warn"),
+            (entry) => OutputLog.use((log) => log.warn(entry.message)),
+            { discard: true },
+          ),
         ),
       ),
     );
