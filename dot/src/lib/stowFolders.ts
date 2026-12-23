@@ -6,6 +6,7 @@ import { readPrivateSelection } from "./privateSelection.js";
 
 /** Top-level repo directories that are not active stow packages. */
 export const INTERNAL_STOW_FOLDERS = [
+  "agent-system",
   "dot",
   "dot-migration",
   "docs",
