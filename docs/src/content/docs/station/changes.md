@@ -156,7 +156,7 @@ None.
 
 ## Added files
 
-58 files only on this branch.
+59 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -205,6 +205,7 @@ None.
 - [`station/bin/game`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/game)
 - [`station/bin/headless`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/headless)
 - [`station/logind.conf.d/50-station-lid.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/logind.conf.d/50-station-lid.conf)
+- [`station/polkit/50-dot-power-profile.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-power-profile.rules)
 - [`station/polkit/50-dot-screen.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-screen.rules)
 - [`systemd--station/.config/dot/services.d/ollaya.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/ollaya.yml)
 - [`systemd--station/.config/systemd/user/ollaya.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/ollaya.service)
