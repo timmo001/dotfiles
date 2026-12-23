@@ -213,6 +213,9 @@ const stopUnits = Effect.fn("Game.stopUnits")(function* () {
 
 const GAMING_PROFILE = "performance";
 
+/** How long a power profile switch may take before gaming mode goes on without it. */
+const PROFILE_WAIT = Duration.seconds(3);
+
 const currentProfile = CommandExecutor.pipe(
   Effect.flatMap((executor) => executor.run("powerprofilesctl", ["get"])),
   Effect.map((profile) => profile.trim()),
@@ -238,6 +241,7 @@ const boostProfile = Effect.gen(function* () {
 
   return Option.some(previous);
 }).pipe(
+  Effect.timeout(PROFILE_WAIT),
   Effect.orElseSucceed(() => Option.none<string>()),
   Effect.withSpan("Game.boostProfile"),
 );
@@ -247,7 +251,7 @@ const restoreProfile = Effect.fn("Game.restoreProfile")(
   function* (profile: string) {
     if ((yield* currentProfile) === GAMING_PROFILE) yield* setProfile(profile);
   },
-  (effect) => effect.pipe(Effect.ignore),
+  (effect) => effect.pipe(Effect.timeout(PROFILE_WAIT), Effect.ignore),
 );
 
 /** Start gaming mode for `pid`, or join it when it's already on. */
