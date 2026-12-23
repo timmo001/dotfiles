@@ -463,7 +463,8 @@ const commandScope = [
 
 /**
  * The command to spawn in a scope of its own, or as it is where none can be made. A refused scope
- * can't be told apart from a failed command, so one is tried with `true` first.
+ * can't be told apart from a failed command, so one is tried with `true` first, for a limited time
+ * as a hung user manager would otherwise hold up every command.
  */
 const inScope = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -483,6 +484,7 @@ const inScope = (
     )
     .pipe(
       Effect.map(Number),
+      Effect.timeout("2 seconds"),
       Effect.orElseSucceed(() => 1),
       Effect.map((exitCode) =>
         exitCode === 0 ? { command: "systemd-run", args: [...commandScope, command, ...args] } : { command, args },
