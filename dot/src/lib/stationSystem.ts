@@ -13,7 +13,12 @@ import { Effect, FileSystem } from "effect";
 import { userInfo } from "os";
 import { join } from "path";
 import { lines, query } from "./boundedQuery.js";
-import { AGENT_FILES, readAgentFiles } from "./agentSystem.js";
+import {
+  AGENT_FILES,
+  checkRootFile,
+  readAgentFiles,
+  type AgentFile,
+} from "./agentSystem.js";
 import { runElevated } from "./elevatedCommand.js";
 import { DOT_BIN } from "./paths.js";
 import { done, skip, warn, type RecapEntry } from "./updateSummary.js";
@@ -31,8 +36,14 @@ const QUERY_TIMEOUT = 30;
 /** The short `dot screen` commands, installed on every shell's PATH. */
 const SCREEN_COMMANDS = ["game", "desk", "headless"] as const;
 
-/** A root-owned file Station needs, and what installing it is for. */
-interface RootFile {
+/**
+ * A root-owned file Station needs, and what installing it is for. The shared
+ * agent files bring their own checks.
+ */
+interface RootFile extends Pick<
+  AgentFile,
+  "userDirectory" | "minimumFreeBytes" | "unit" | "sysctl"
+> {
   /** Where it's installed. */
   readonly target: string;
   /** Its content. */
@@ -47,8 +58,6 @@ interface RootFile {
   readonly validate?: string;
   /** Only root can read it, so it's read back through `sudo -n`. */
   readonly rootOnly?: boolean;
-  /** A folder it needs, made as the user before it's installed. */
-  readonly userDirectory?: string;
 }
 
 /**
@@ -157,15 +166,12 @@ const rootFiles = Effect.gen(function* () {
   return files;
 }).pipe(Effect.withSpan("StationSystem.rootFiles"));
 
-/** Install a root-owned file when its content differs from what's wanted. */
+/** Install a root-owned file when it, or what it sets, isn't what's wanted. */
 const syncRootFile = Effect.fn("StationSystem.syncRootFile")(function* (
   file: RootFile,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const executor = yield* CommandExecutor;
-
-  if (file.userDirectory)
-    yield* fs.makeDirectory(file.userDirectory, { recursive: true });
 
   const installed = file.rootOnly
     ? yield* executor
@@ -175,8 +181,11 @@ const syncRootFile = Effect.fn("StationSystem.syncRootFile")(function* (
         .readFileString(file.target)
         .pipe(Effect.orElseSucceed(() => null));
 
-  if (installed === file.content)
-    return skip(`Already installed ${file.label}`);
+  const { install, warning } = yield* checkRootFile(file, installed);
+
+  if (warning) return warning;
+
+  if (!install) return skip(`Already installed ${file.label}`);
 
   const staged = yield* fs.makeTempFileScoped({ prefix: "dot-station-" });
 
