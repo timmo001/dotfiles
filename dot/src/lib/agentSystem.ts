@@ -18,7 +18,7 @@ import { Config } from "../services/Config.js";
  */
 const MIN_SCRATCH_FREE_BYTES = 30e9;
 
-/** Seconds the free space query may take. */
+/** Seconds each check may take. */
 const QUERY_TIMEOUT = 10;
 
 /** A root-owned file kept in `agent-system/`, and how it's applied. */
@@ -37,7 +37,18 @@ export interface AgentFile {
   readonly minimumFreeBytes?: number;
   /** A unit installing it enables, checked as well as the content. */
   readonly unit?: string;
+  /** Its content is kernel settings, whose live values are checked too. */
+  readonly sysctl?: boolean;
 }
+
+/** What decides whether a root-owned file has to be installed. */
+type FileChecks = Pick<
+  AgentFile,
+  "userDirectory" | "minimumFreeBytes" | "unit" | "sysctl"
+> & {
+  /** The content wanted. */
+  readonly content: string;
+};
 
 /** What every machine that runs agents gets. */
 export const AGENT_FILES: readonly AgentFile[] = [
@@ -58,6 +69,7 @@ export const AGENT_FILES: readonly AgentFile[] = [
     target: "/etc/sysctl.d/95-dot-inotify.conf",
     label: "the higher file watcher limit",
     after: "sysctl -q -p /etc/sysctl.d/95-dot-inotify.conf",
+    sysctl: true,
   },
 ];
 
@@ -81,13 +93,76 @@ export const readAgentFiles = Effect.fn("AgentSystem.readFiles")(function* (
 });
 
 /** Says the mount was left out, and what to do about it. */
-const lowDiskMessage = (free: number) =>
-  `Agent scratch stays in memory: the disk has ${Math.floor(free / 1e9)} GB free, and moving it there needs ${MIN_SCRATCH_FREE_BYTES / 1e9} GB. Free some space, then run dot up again`;
+const lowDiskMessage = (free: number, needed: number) =>
+  Number.isFinite(free)
+    ? `Agent scratch stays in memory: the disk has ${Math.floor(free / 1e9)} GB free, and moving it there needs ${needed / 1e9} GB. Free some space, then run dot up again`
+    : "Agent scratch stays in memory: the disk's free space couldn't be read. Run dot up again to retry";
+
+/** Whether any kernel setting in `content` is live with a lower value. */
+const isSysctlStale = Effect.fn("AgentSystem.isSysctlStale")(function* (
+  content: string,
+) {
+  const settings = [...content.matchAll(/^([\w.]+)\s*=\s*(\d+)$/gm)];
+
+  const stale = yield* Effect.filter(settings, ([, key = "", wanted]) =>
+    query("sysctl", ["-n", key], QUERY_TIMEOUT).pipe(
+      Effect.map((live) => !(Number(lines(live.stdout)[0]) >= Number(wanted))),
+    ),
+  );
+
+  return stale.length > 0;
+});
 
 /**
- * Install what differs, asking for elevation once. A file that needs more free
- * disk than there is stays out, unless it's already in.
+ * Whether a root-owned file has to be installed, given what's there now (null
+ * for nothing). One that needs more free disk than there is stays out, with a
+ * warning, unless it's already in. A step after installing can fail and leave
+ * the right content behind, so what it sets is checked as well.
  */
+export const checkRootFile = Effect.fn("AgentSystem.checkRootFile")(function* (
+  file: FileChecks,
+  installed: string | null,
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (installed === null && file.minimumFreeBytes) {
+    const df = yield* query(
+      "df",
+      ["-B1", "--output=avail", userInfo().homedir],
+      QUERY_TIMEOUT,
+    );
+
+    // A heading, then the figure. NaN when unreadable, which is no room.
+    const free = Number(lines(df.stdout)[1] ?? NaN);
+
+    if (!(free >= file.minimumFreeBytes))
+      return {
+        install: false,
+        warning: warn(lowDiskMessage(free, file.minimumFreeBytes)),
+      };
+  }
+
+  if (file.userDirectory)
+    yield* fs.makeDirectory(file.userDirectory, { recursive: true });
+
+  if (installed !== file.content) return { install: true };
+
+  if (file.unit) {
+    const enabled = yield* query(
+      "systemctl",
+      ["is-enabled", "--quiet", file.unit],
+      QUERY_TIMEOUT,
+    );
+
+    if (enabled.code !== 0) return { install: true };
+  }
+
+  return {
+    install: file.sysctl ? yield* isSysctlStale(file.content) : false,
+  };
+});
+
+/** Install what differs, asking for elevation once. */
 export const syncRootAgentSystem = Effect.fn("AgentSystem.syncRoot")(
   function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -101,38 +176,11 @@ export const syncRootAgentSystem = Effect.fn("AgentSystem.syncRoot")(
             .readFileString(file.target)
             .pipe(Effect.orElseSucceed(() => null));
 
-          if (installed === null && file.minimumFreeBytes) {
-            const df = yield* query(
-              "df",
-              ["-B1", "--output=avail", userInfo().homedir],
-              QUERY_TIMEOUT,
-            );
+          const { install, warning } = yield* checkRootFile(file, installed);
 
-            // A heading, then the figure. Unreadable counts as no room.
-            const free = Number(lines(df.stdout)[1] ?? 0);
+          if (warning) entries.push(warning);
 
-            if (free < file.minimumFreeBytes) {
-              entries.push(warn(lowDiskMessage(free)));
-
-              return false;
-            }
-          }
-
-          if (file.userDirectory)
-            yield* fs.makeDirectory(file.userDirectory, { recursive: true });
-
-          if (installed !== file.content) return true;
-
-          if (!file.unit) return false;
-
-          // A failed enable leaves the file in place, so ask systemd too.
-          const enabled = yield* query(
-            "systemctl",
-            ["is-enabled", "--quiet", file.unit],
-            QUERY_TIMEOUT,
-          );
-
-          return enabled.code !== 0;
+          return install;
         }),
     );
 
