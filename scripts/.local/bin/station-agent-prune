@@ -9,7 +9,8 @@
 # - Android emulators, which each project's Android task makes again.
 #
 # Only what has been idle for a while and no process is using is removed, and
-# anything that can't be checked is kept.
+# anything that can't be checked is kept. Folders go a little at a time, so a
+# run can take an hour or more.
 #
 # Usage: station-agent-prune [--dry-run] [--idle-hours N] [--emulator-idle-hours N]
 set -euo pipefail
@@ -43,15 +44,37 @@ done
 
 now=$(date +%s)
 
-# Every path a process runs in, runs from or holds open, and every command line.
-in_use=$(
-  find /proc/[0-9]*/cwd /proc/[0-9]*/exe /proc/[0-9]*/fd -maxdepth 1 -type l -printf '%l\n' 2>/dev/null | sort -u || true
-  cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' || true
-)
-
-# Whether a process is using a path or anything under it.
+# Whether a process is using a path or anything under it, or names one of the
+# other arguments on its command line. Read each time, as a run is long enough
+# for an agent to go back to a folder.
 used() {
-  grep -qF -e "$1/" <<<"$in_use" || grep -qxF -e "$1" <<<"$in_use"
+  local in_use name
+  # Every path a process runs in, runs from or holds open, and every command line.
+  in_use=$(
+    find /proc/[0-9]*/cwd /proc/[0-9]*/exe /proc/[0-9]*/fd -maxdepth 1 -type l -printf '%l\n' 2>/dev/null | sort -u || true
+    cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' || true
+  )
+  if grep -qF -e "$1/" <<<"$in_use"; then return 0; fi
+  for name in "$@"; do
+    if grep -qxF -e "$name" <<<"$in_use"; then return 0; fi
+  done
+  return 1
+}
+
+# Delete a folder 1000 files at a time. A worktree has over 100,000, and
+# deleting them in one go holds up every program that syncs to the disk. Idle
+# disk priority doesn't help, as Station's NVMe has no I/O scheduler.
+remove() {
+  local -a batch
+  while mapfile -d '' -n 1000 -t batch && [[ ${#batch[@]} -gt 0 ]]; do
+    rm -df -- "${batch[@]}" || return 1
+    sleep 0.5
+  done < <(find "$1" -depth -print0)
+}
+
+# The installed packages under a path, each ending in a null.
+packages_in() {
+  find "$1" -type d \( -name node_modules -o -name .venv \) -prune -print0
 }
 
 # Whether nothing under a path changed in the last N hours. Installed packages
@@ -75,22 +98,31 @@ landed() {
   [[ -z $merges ]] && ! grep -q '^+' <<<"$unlanded"
 }
 
+# Remove a worktree, its packages first as they're nearly all of its files. No
+# --force, so Git still refuses one that has changes.
+remove_worktree() {
+  local packages
+  while IFS= read -r -d '' packages; do
+    remove "$packages" || return 1
+  done < <(packages_in "$1")
+  git -C "$1" worktree remove "$1"
+}
+
 prune_worktrees() {
-  local dir log changed removed=0 kept=0
+  local dir git_dir changed removed=0 kept=0
   for dir in "$WORKTREES"/*/; do
     dir=${dir%/}
     # A linked worktree has a .git file, a clone of its own has a folder.
     [[ -f $dir/.git ]] || continue
-    log=$(git -C "$dir" rev-parse --absolute-git-dir)/logs/HEAD || continue
-    changed=$(stat -c %Y "$log" 2>/dev/null || echo "$now")
-    if [[ $((now - changed)) -lt $((idle_hours * 3600)) ]] || used "$dir" || ! idle "$dir" "$idle_hours" || ! landed "$dir"; then
+    git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || continue
+    changed=$(stat -c %Y "$git_dir/logs/HEAD" 2>/dev/null || echo "$now")
+    if [[ -e $git_dir/locked || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || used "$dir"; then
       kept=$((kept + 1))
       continue
     fi
     if $dry_run; then
       echo "Would remove worktree $dir"
-    # No --force, so Git still refuses one that's locked or has changes.
-    elif ! git -C "$dir" worktree remove "$dir"; then
+    elif ! remove_worktree "$dir"; then
       kept=$((kept + 1))
       continue
     fi
@@ -104,11 +136,11 @@ prune_scratch() {
   for dir in "$SCRATCH"/*/; do
     dir=${dir%/}
     [[ -d $dir && ! -L $dir ]] || continue
-    if used "$dir" || ! idle "$dir" "$idle_hours"; then continue; fi
+    if ! idle "$dir" "$idle_hours" || used "$dir"; then continue; fi
     while IFS= read -r -d '' packages; do
-      if $dry_run; then echo "Would remove $packages"; else rm -rf -- "$packages"; fi
+      if $dry_run; then echo "Would remove $packages"; else remove "$packages" || continue; fi
       removed=$((removed + 1))
-    done < <(find "$dir" -type d \( -name node_modules -o -name .venv \) -prune -print0)
+    done < <(packages_in "$dir")
   done
   echo "Scratch: $removed package folders"
 }
@@ -119,7 +151,7 @@ prune_emulators() {
     dir=${dir%/}
     [[ -d $dir && ! -L $dir ]] || continue
     name=$(basename "$dir" .avd)
-    if used "$dir" || grep -qxF -e "$name" -e "@$name" <<<"$in_use" || ! idle "$dir" "$emulator_idle_hours"; then continue; fi
+    if ! idle "$dir" "$emulator_idle_hours" || used "$dir" "$name" "@$name"; then continue; fi
     if $dry_run; then echo "Would remove emulator $name"; else rm -rf -- "$dir" "$EMULATORS/$name.ini"; fi
     removed=$((removed + 1))
   done
