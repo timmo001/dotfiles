@@ -1,9 +1,9 @@
 /**
  * @file The stages of `dot up`, each runnable on its own as `dot up <stage>`:
- * dotfiles, skills, repos, stow, plugins, herdr, agents, gh and clean. A stage
- * never prompts or opens Herdr, so a background runner such as Upkeep can call
- * it, and with `--json` it prints one result saying what changed. The OpenCode
- * app installs and updates packages and tools itself.
+ * dotfiles, skills, repos, stow, plugins, herdr, agents, gh, clean, disk and
+ * health. A stage never prompts or opens Herdr, so a background runner such as
+ * Upkeep can call it, and with `--json` it prints one result saying what
+ * changed. The OpenCode app installs and updates packages and tools itself.
  */
 import { Extension } from "@timmo001/effect-gh/cli";
 import { Clock, Duration, Effect, FileSystem, Schema } from "effect";
@@ -608,6 +608,10 @@ const stageEffect = (stage: UpStage, opts: UpStageOptions) =>
         return yield* ghStage;
       case "clean":
         return yield* cleanStage;
+      case "disk":
+        return yield* diskStage;
+      case "health":
+        return yield* healthStage;
     }
   });
 

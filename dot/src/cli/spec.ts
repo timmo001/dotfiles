@@ -235,7 +235,10 @@ const STAGE_DESCRIPTIONS: Record<UpStage, string> = {
   agents: "Sync agent instructions and reload running agents",
   gh: "Install missing gh extensions and upgrade the installed ones",
   clean:
-    "Free space without sudo: mise prune --yes, then remove files unchanged for 30 days from ~/.cache and the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed, and any disk over 95% full is a warning",
+    "Free space without sudo: mise prune --yes, then remove old files from the folders listed in the optional ~/.config/dot/clean.yml (folders: [{ path, olderThan }], such as logs older than 14 days), leaving the folders themselves. Changed reports the space freed",
+  disk: "Check every disk against this machine's limits in ~/.config/dot/disk.yml, reading statfs and btrfs's sysfs figures only, never walking a folder. A limit is reported once, again if it worsens from warn to critical, and clears once it has recovered by a margin; what's reported is kept in ~/.local/state/dot/disk-check.json. Changed means a limit was newly crossed, which is also logged to the journal at error priority",
+  health:
+    "Report what's newly failing: the registered services listed in the optional ~/.config/dot/health.yml (services and exclude, id patterns) that are failed, stale, stopped or not installed, their backups older than staleAfter, smartd alerts on this machine, and errors from the last dot doctor. Each failure is notable and logged at error priority the run it starts, then stays quiet until it clears. Changed means something new is failing; dot up itself doesn't run this stage",
 };
 
 const stageJson = bool(
@@ -417,7 +420,7 @@ const updateCommand = describe(
         });
       }),
   ).pipe(Command.withSubcommands(UP_STAGES.map(upStageCommand))),
-  "Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, plugins, herdr, agents), then gh extensions and clean; each stage also runs on its own, headless, as `dot up <stage>`. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.",
+  "Check everything, pick what to update, then run it. The picker lists the stages with work (dotfiles, skills, repos, stow, plugins, herdr, agents), then gh extensions and clean; each stage also runs on its own, headless, as `dot up <stage>`, along with the disk and health stages. Phase flags (--pull, --stow, --app) run only those dotfiles phases. Internal --no-self-update, --post-hook-repo, --started-at, --group, --declined and --changed flags carry a run across the self-update restart.",
   ["dot up", "dot up --check", "dot up --yes", "dot up --stow"],
   {
     description:

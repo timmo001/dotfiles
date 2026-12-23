@@ -183,8 +183,12 @@ export interface UpdateRun {
   readonly completedActions: readonly RecapEntry[];
 }
 
-/** Stages `dot up` runs, each also on its own as `dot up <stage>`, in order. */
-export const UP_STAGES = [
+/**
+ * What `dot up` can run, in the order it runs them: every stage but disk and
+ * health, which only report what's newly failing, so `dot up` mustn't run them
+ * and use that up. The OpenCode app owns packages and tools.
+ */
+export const UP_GROUPS = [
   "dotfiles",
   "skills",
   "repos",
@@ -196,11 +200,8 @@ export const UP_STAGES = [
   "clean",
 ] as const;
 
-/**
- * What `dot up` can run, in the order it runs them: every stage. The OpenCode
- * app owns packages and tools.
- */
-export const UP_GROUPS = UP_STAGES;
+/** Stages `dot up <stage>` runs headless, each also a `dot up` group but disk and health. */
+export const UP_STAGES = [...UP_GROUPS, "disk", "health"] as const;
 
 /** One `dot up` stage. */
 export type UpStage = (typeof UP_STAGES)[number];
