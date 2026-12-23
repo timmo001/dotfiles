@@ -74,6 +74,8 @@ const OpenedSchema = Schema.Record(
     target: Schema.optionalKey(Schema.String),
     // Whether it plays media the controls can pause and turn up or down
     player: Schema.optionalKey(Schema.Boolean),
+    // Whether it's a Kestrel page, whose buttons never use the browser's player
+    kestrel: Schema.optionalKey(Schema.Boolean),
     // The media screen's shape while it's in front, as W:H
     aspect: Schema.optionalKey(Schema.String),
   }),
@@ -142,6 +144,7 @@ const recordOpened = Effect.fn("Overlay.recordOpened")(function* (
     by,
     title: window.title,
     player: PLAYER_CLASSES.has(window.class),
+    kestrel: isKestrelPage(window, target),
   };
 
   yield* writeOpened({
@@ -960,6 +963,15 @@ const opener = (by: string | undefined) =>
 const webappClassPrefix = (url: URL) =>
   `chrome-${url.protocol === "file:" ? "" : url.hostname}__`;
 
+/**
+ * Whether a window shows a Kestrel page, which takes its own keys: Kestrel
+ * was opened in it, or it's a web app on Kestrel's host, as one moved onto
+ * the media screen with nothing recorded is.
+ */
+const isKestrelPage = (window: Client, target: string | undefined) =>
+  target?.startsWith(kestrelUrl()) === true ||
+  window.class.startsWith(webappClassPrefix(new URL(kestrelUrl())));
+
 const mpvCommand = (target: string) => [
   "mpv",
   "--force-window=immediate",
@@ -1314,33 +1326,40 @@ const pressKey = Effect.fn("Overlay.pressKey")(function* (
 });
 
 /**
- * The window in front when it's a web page rather than a player: browser
- * windows share one player, which could be playing another tab, so these
- * get the page's own keys instead.
+ * The window in front when it's a web page rather than a player, and whether
+ * it's a Kestrel one: browser windows share one player, which could be
+ * playing another tab, so these get the page's own keys instead.
  */
 const frontPage = Effect.gen(function* () {
   const front = yield* frontWindow("control");
   const record = (yield* readOpened)[front.address];
 
-  return record?.player === true ? Option.none<Client>() : Option.some(front);
+  return record?.player === true
+    ? Option.none()
+    : Option.some({
+        window: front,
+        kestrel: isKestrelPage(front, record?.target),
+      });
 }).pipe(Effect.withSpan("Overlay.frontPage"));
 
 /**
  * Play or pause what's in front on the media screen: a player through
  * playerctl, a web page through its browser's player when that's playing
- * the page, else with Space, as YouTube takes it.
+ * the page, else with Space, as YouTube takes it. A Kestrel page always
+ * gets Space.
  */
 export const overlayPlayPause = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
   const page = yield* frontPage;
 
-  const pagePlaying = Option.isSome(page)
-    ? yield* pagePlayer(page.value)
-    : Option.none<string>();
+  const pagePlaying =
+    Option.isSome(page) && !page.value.kestrel
+      ? yield* pagePlayer(page.value.window)
+      : Option.none<string>();
 
   if (Option.isSome(page) && Option.isNone(pagePlaying)) {
-    yield* pressKey(page.value, "space");
-    yield* say(`Pressed Space in ${page.value.title}.`);
+    yield* pressKey(page.value.window, "space");
+    yield* say(`Pressed Space in ${page.value.window.title}.`);
 
     return;
   }
@@ -1391,15 +1410,18 @@ const mutedFile = () =>
 
 /**
  * Mute what's in front on the media screen, or unmute it. A web page gets
- * M, as Twitch and YouTube take it. The players have no mute of their own,
- * so muting one sets the volume to 0 and keeps the old one to go back to.
+ * M, as Twitch and YouTube take it, and a Kestrel page U, its sound key (M
+ * is its Move mode). The players have no mute of their own, so muting one
+ * sets the volume to 0 and keeps the old one to go back to.
  */
 export const overlayMute = Effect.gen(function* () {
   const page = yield* frontPage;
 
   if (Option.isSome(page)) {
-    yield* pressKey(page.value, "m");
-    yield* say(`Pressed M in ${page.value.title}.`);
+    const key = page.value.kestrel ? "u" : "m";
+
+    yield* pressKey(page.value.window, key);
+    yield* say(`Pressed ${key.toUpperCase()} in ${page.value.window.title}.`);
 
     return;
   }

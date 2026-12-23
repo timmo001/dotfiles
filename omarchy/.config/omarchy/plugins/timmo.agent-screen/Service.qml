@@ -152,7 +152,8 @@ Item {
         address: address,
         title: String(toplevels[i].title || "") || (record ? record.title : address),
         by: record ? record.by : "you",
-        player: record ? record.player === true : false
+        player: record ? record.player === true : false,
+        kestrel: record ? record.kestrel === true : false
       })
     }
     return found
@@ -181,10 +182,11 @@ Item {
   // The MPRIS player playing the window in front: one whose track title or
   // artist is in the window's title, as mpv's and a Twitch or YouTube page's
   // are. A browser has one player for all its tabs, following whichever
-  // played last, so this is null while it's playing another tab.
+  // played last, so this is null while it's playing another tab. It's always
+  // null for a Kestrel page, so its buttons go to the page through dot.
   readonly property var frontPlayer: {
     var window = root.frontWindow
-    if (!window) return null
+    if (!window || window.kestrel) return null
     var title = String(window.title || "").toLowerCase()
     var players = Mpris.players ? Mpris.players.values : []
     for (var i = 0; i < players.length; i++) {

@@ -3989,7 +3989,7 @@ const overlayCommand = describe(
         ["dot overlay play-pause"],
         {
           description:
-            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front gets Space, as Twitch and YouTube take it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. The play button on the media screen's view runs it.",
+            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front goes through its browser's player when that's playing the page, and otherwise gets Space, as Twitch and YouTube take it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. A Kestrel page always gets Space. The play button on the media screen's view runs it.",
         },
       ),
       describe(
@@ -4011,7 +4011,7 @@ const overlayCommand = describe(
         ["dot overlay mute"],
         {
           description:
-            "A web page in front gets M, as Twitch and YouTube take it, through a moment's focus that then goes back. Players have no mute of their own, so muting one sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.",
+            "A web page in front gets M, as Twitch and YouTube take it, and a Kestrel page gets U, its sound key, through a moment's focus that then goes back. Players have no mute of their own, so muting one sets the volume to 0 and keeps the old one, and unmuting puts it back (full volume when it was muted some other way). The mute button on the media screen's view runs it.",
         },
       ),
       describe(
