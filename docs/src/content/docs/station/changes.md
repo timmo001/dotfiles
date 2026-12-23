@@ -153,7 +153,7 @@ None.
 
 ## Added files
 
-59 files only on this branch.
+60 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -197,6 +197,7 @@ None.
 - [`plasma--station/Desktop/steam.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/steam.desktop)
 - [`plasma--station/Desktop/turn-off-screen.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/turn-off-screen.desktop)
 - [`plasma--station/Desktop/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/xbox-remote-play.desktop)
+- [`scripts/.local/bin/station-agent-prune`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/station-agent-prune)
 - [`scripts/.local/bin/station-disk-prune`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/station-disk-prune)
 - [`station/bin/desk`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/desk)
 - [`station/bin/game`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/game)
