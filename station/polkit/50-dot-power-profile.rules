@@ -1,0 +1,12 @@
+// Lets a wheel user switch the power profile without a password. polkit only
+// allows it from an active local session by default, which System Bridge, a
+// background service on Station, never has. dot init and dot up install this
+// root-owned.
+polkit.addRule(function (action, subject) {
+  if (
+    action.id === "org.freedesktop.UPower.PowerProfiles.switch-profile" &&
+    subject.isInGroup("wheel")
+  ) {
+    return polkit.Result.YES;
+  }
+});
