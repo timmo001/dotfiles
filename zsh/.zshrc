@@ -899,15 +899,11 @@ fi
 # Resolve the real binary with whence -p; do not pass shell builtin `command` to
 # env (env looks for an external executable named "command").
 _dot_with_mcp_bearers() {
-  local github_token system_bridge_token bin
+  local github_token bin
   bin="$(whence -p "$1")" || return $?
   shift
   github_token="$(gh auth token 2>/dev/null)" || return $?
-  system_bridge_token="$(system-bridge client token 2>/dev/null)" || return $?
-  env \
-    DOT_GH_MCP_BEARER="$github_token" \
-    SYSTEM_BRIDGE_MCP_BEARER="$system_bridge_token" \
-    "$bin" "$@"
+  env DOT_GH_MCP_BEARER="$github_token" "$bin" "$@"
 }
 
 opencode2() {
