@@ -11,6 +11,7 @@
 # has the font its house sign is built from, webkit2gtk-4.1 is
 # what Bambu Studio's AppImage links against, and xvfb-run (xorg-server-xvfb) gives
 # OpenSCAD the X display it needs to render a picture with no screen on.
+# gst-plugins-good lets Playwright's WebKit play video, for Groundwork's checks.
 
 1password
 blender
@@ -23,6 +24,7 @@ freecad
 gamescope-session-cachyos
 gcc
 git
+gst-plugins-good
 gum
 ha-bridge-git
 iperf3
