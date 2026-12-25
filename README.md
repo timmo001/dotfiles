@@ -5,7 +5,7 @@
 Personal dotfiles for a headless Ubuntu server, managed with [GNU Stow](https://www.gnu.org/software/stow/) and the `dot` command.
 
 > [!NOTE]
-> This is the `distro/ubuntu-server` branch: a headless Ubuntu server build with the terminal and service tooling only, and a Herdr server for remote clients. The desktop setup lives on `distro/arch-omarchy-quattro`.
+> This is the `distro/ubuntu-server` branch: a headless Ubuntu server build with the terminal and service tooling only, and `herdr-core` for remote Herdr clients. The desktop setup lives on `distro/arch-omarchy-quattro`.
 
 **Docs:** <https://ubuntu-server.dotfiles.timmo.dev> (desktop: <https://dotfiles.timmo.dev>)
 

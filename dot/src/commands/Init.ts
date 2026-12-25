@@ -650,7 +650,7 @@ export function init(
     yield* log.info("");
     yield* log.info(style.label("Next steps"));
     yield* log.info(
-      `  Run ${style.command("loginctl enable-linger")} so user services such as Herdr run without a login`,
+      `  Run ${style.command("loginctl enable-linger")} so user services run without a login`,
     );
     yield* log.info(
       `  Log in again to pick up the new login shell, then run ${style.command("dot doctor")}`,

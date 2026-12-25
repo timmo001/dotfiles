@@ -1,31 +1,32 @@
 ---
 title: Remote sessions
-description: Keep Herdr running between logins and attach from another machine over SSH.
+description: Add the server as a Herdr machine on the desktop, and herdr-core starts when you connect.
 search:
   keywords:
-    - herdr.service
-    - systemctl
+    - herdr-app
+    - hc
+    - herdr-core
     - loginctl
     - lingering
     - SSH
-    - herdr --remote
 ---
 
-There is no desktop to start [Herdr](https://herdr.dev), so a systemd user service owns the server process. Lingering keeps it running with nobody logged in.
+The server needs no [Herdr](https://herdr.dev) unit. `herdr-core` starts there when another machine connects over SSH.
 
-## Start Herdr on the server
+## Keep it running after you disconnect
 
-Run these once on the server:
+Lingering keeps user services running with nobody logged in. Run this once on the server:
 
 ```bash
 loginctl enable-linger "$USER"
-systemctl --user enable --now herdr.service
 ```
 
-## Attach from another machine
+## Connect from the desktop
+
+Add the server to the private machine list, then run this on the desktop:
 
 ```bash
-herdr --remote <host>
+dot setup herdr machines
 ```
 
-The [session settings](/server/herdr/configuration/) match the desktop's keys, theme and sidebar, so a remote session feels the same. Sounds are off.
+It adds the listed machines to `hc`. Open the server from `herdr-app`.
