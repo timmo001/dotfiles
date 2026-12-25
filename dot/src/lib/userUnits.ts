@@ -34,7 +34,7 @@ const DEFAULT_UNITS: readonly DefaultUnit[] = [
   { unit: "dot-daemon.service" },
   // Sunshine streams this machine to Moonlight, starting with the desktop.
   { unit: "app-dev.lizardbyte.app.Sunshine.service" },
-  // Empties /tmp/opencode of scratch untouched for a day, per the stowed
+  // Empties /tmp/opencode of scratch untouched for 12 hours, per the stowed
   // user-tmpfiles.d rule, every 4 hours through a stowed drop-in.
   { unit: "systemd-tmpfiles-clean.timer" },
   // Station's always-on System Bridge, stowed over the package's session unit.
