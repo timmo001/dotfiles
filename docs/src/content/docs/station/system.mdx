@@ -21,7 +21,7 @@ search:
 
 ## Agent scratch on disk
 
-`/tmp` is held in memory, and agent scratch in `/tmp/opencode` can grow to several gigabytes. [`dot up`](/dot/commands/up) creates `~/.cache/opencode-tmp` and enables `tmp-opencode.mount`, which bind mounts that folder over `/tmp/opencode`. It takes effect at the next boot, and never mounts under running agents. From then on scratch survives a reboot, and the usual cleanup still empties what hasn't been touched for a day.
+`/tmp` is held in memory, and agent scratch in `/tmp/opencode` can grow to several gigabytes. [`dot up`](/dot/commands/up) creates `~/.cache/opencode-tmp` and enables `tmp-opencode.mount`, which bind mounts that folder over `/tmp/opencode`. It takes effect at the next boot, and never mounts under running agents. From then on scratch survives a reboot, and a cleanup every 4 hours removes what hasn't been touched for 12 hours. Other machines keep it for a day. Rollback records in `/tmp/opencode/remote-changes` are kept for 10 days.
 
 To copy the current scratch across first, stop OpenCode and any running checks, then run `rsync -aHX /tmp/opencode/ ~/.cache/opencode-tmp/` before rebooting.
 
