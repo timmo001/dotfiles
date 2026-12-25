@@ -46,7 +46,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Removed files
 
-185 files removed from folders that stay.
+186 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
@@ -228,6 +228,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 | `sync.json` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/sync.json) |
 | `sync.lock.json` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/sync.lock.json) |
 | `systemd/.config/dot/gaming.yml` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/dot/gaming.yml) |
+| `systemd/.config/dot/services.d/dot-daemon.yml` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/dot/services.d/dot-daemon.yml) |
 | `systemd/.config/dot/services.d/upnext.yml` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/dot/services.d/upnext.yml) |
 | `systemd/.config/systemd/user/app-com.onepassword.OnePassword@autostart.service.d/kill-mode.conf` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/systemd/user/app-com.onepassword.OnePassword@autostart.service.d/kill-mode.conf) |
 | `systemd/.config/systemd/user/background.slice.d/10-oomd.conf` | [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/systemd/user/background.slice.d/10-oomd.conf) |
@@ -238,7 +239,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Changed files
 
-134 files in both branches with different contents.
+133 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -369,7 +370,6 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 | `README.md` | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-b335630551682c19a781afebcf4d07bf978fb1f8ac04c6bf87428ed5106870f5), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/README.md), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/README.md) |
 | `scripts/.local/bin/mise` | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-568091f6537a01ea35418690322fc041df437fbd5daede9ae24f3bf9a671ed33), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/scripts/.local/bin/mise), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/scripts/.local/bin/mise) |
 | `smartd/smartd.conf` | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-3c5fbf40a8a4f10032017a4052b9835e9085992cd9ad3bedba4491dc1c910f27), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/smartd/smartd.conf), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/smartd/smartd.conf) |
-| `systemd/.config/dot/services.d/herdr.yml` (was `systemd/.config/dot/services.d/dot-daemon.yml`) | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-a4b3b77616a3aa922a6c6c04e319e0a3aa319ec00e27725f1ba5224944ea9fda), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/dot/services.d/dot-daemon.yml), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/herdr.yml) |
 | `systemd/.config/systemd/user/dot-doctor.service` | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-ac4ca7d9895435faec807d37e14e152f8bfedd96cb6ded262b4460e116609ce8), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/systemd/user/dot-doctor.service), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/dot-doctor.service) |
 | `systemd/.config/systemd/user/dot-tunnel@.service` | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-40bbf4b1e70a0e88e2bdeefcef9f72890b43b18d684ef6eedff3c42d0f7eb184), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/systemd/user/dot-tunnel@.service), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/dot-tunnel@.service) |
 | `systemd/.config/systemd/user/pitchfork.service` | [diff](https://github.com/timmo001/dotfiles/compare/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4...distro/ubuntu-server#diff-b2c7e5845cb31df4ca25cb8990d5a72e250cc70f4046ad762bf19b869a48bc31), [desktop](https://github.com/timmo001/dotfiles/blob/ea3ed799cb1650abf1a55d8b422f5915ec13c6f4/systemd/.config/systemd/user/pitchfork.service), [server](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/pitchfork.service) |
@@ -379,7 +379,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Added files
 
-45 files only on this branch.
+44 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-private.yml)
@@ -419,7 +419,6 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`systemd/.config/dot/services.d/system-bridge.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/system-bridge.yml)
 - [`systemd/.config/dot/services.d/upkeep-worker.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/dot/services.d/upkeep-worker.yml)
 - [`systemd/.config/systemd/user/ha-bridge.service`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/ha-bridge.service)
-- [`systemd/.config/systemd/user/herdr.service`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/herdr.service)
 - [`systemd/.config/systemd/user/ollama.service`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/ollama.service)
 - [`systemd/.config/systemd/user/ollaya.service`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/ollaya.service)
 - [`systemd/.config/systemd/user/system-bridge.service`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/systemd/.config/systemd/user/system-bridge.service)
