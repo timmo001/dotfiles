@@ -1,27 +1,26 @@
 ---
 title: Herdr
-description: Start the shared terminal as a user service, attach over SSH and find the session and plugin settings.
+description: Connect to the server from another machine over SSH and find what sets up Herdr there.
 search:
   keywords:
     - remote host
     - terminal multiplexer
     - SSH
-    - systemd
-    - plugins
+    - herdr-core
 ---
 
-[Herdr](https://herdr.dev) is the shared agent terminal multiplexer. Product behaviour, concepts, and configuration options live in the [official docs](https://herdr.dev/docs). This page covers only what this branch customises. On the server, Herdr is the main way in: other machines attach to its session over SSH.
+[Herdr](https://herdr.dev) is the shared agent terminal multiplexer. Product behaviour, concepts, and configuration options live in the [official docs](https://herdr.dev/docs). This page covers only what this branch customises. On the server, Herdr is the main way in: other machines connect to it over SSH.
 
 ## Connect from another machine
 
 <PageCards paths={["/server/herdr/remote", "/dot/commands/herdr"]} />
 
-## Find the session settings
+## Find the setup
 
 <PageCards paths={["/server/herdr/configuration"]} />
 
 <MovedSections sections={{
   "remote-host": "/server/herdr/remote",
   "layout": "/server/herdr/configuration",
-  "plugins": "/server/herdr/configuration#restore-the-plugins",
+  "plugins": "/server/herdr/configuration",
 }} />

@@ -1,27 +1,17 @@
 ---
 title: Herdr configuration
-description: Find the stowed session settings, tell them apart from runtime files and see how dot restores plugins.
+description: Find what installs herdr-core on the server and what manages it.
 search:
   keywords:
-    - config.toml
-    - herdr-lazy
-    - plugins
-    - sidebar
-    - terminal titles
-    - dot update
+    - herdr-core
+    - hc
+    - mise
 ---
 
-## Find the session files
+## Find the pieces
 
 | Piece | Why |
 | --- | --- |
-| `herdr/` package | Stow source for managed session and plugin config |
-| `herdr.service` | Keeps the Herdr server running for remote clients |
-| Runtime `~/.config/herdr/` | Herdr-owned logs, sockets, and session state stay untracked beside stowed files |
-| `config.toml` | Reproducible session layer (prefix commands, theme, sidebar, plugin chords) |
-| `plugins/config/` | Selected third-party plugin config stowed with the package |
-| `scripts/.local/share/herdr-plugins/` | Local `dotfiles.*` plugin sources linked on `dot update` |
-
-## Restore the plugins
-
-`dot update` links the local `dotfiles.*` plugins (repository picker, terminal titles, Yazi, mise tasks and dot links) and restores the pinned third-party plugins through `herdr-lazy`. Some of them, such as `dot://` links, were built for the desktop and still need checking from a remote client.
+| `http:herdr-core` in `mise/` | Installs `herdr-core` and its `hc` CLI for clients that connect |
+| [`dot herdr`](/dot/commands/herdr/) | Starts, stops and restarts `herdr-core`, or checks its status |
+| `dot doctor` | Checks that `herdr-core` is installed and running |
