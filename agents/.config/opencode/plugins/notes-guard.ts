@@ -16,7 +16,7 @@ import {
 const PATH_ARG_TOOLS = new Set(["read", "write", "edit", "grep", "glob", "list"]);
 
 const resolveNotesVaultPath = Effect.gen(function* () {
-  const stdout = yield* runText("notes", ["root", "--repo-notes"]).pipe(
+  const stdout = yield* runText("notes", ["root", "--projects"]).pipe(
     Effect.map((output) => output.trim()),
     Effect.orElseSucceed(() => ""),
   );
@@ -25,7 +25,7 @@ const resolveNotesVaultPath = Effect.gen(function* () {
 
   const root = process.env.NOTES || process.env.DOT_NOTES_DIR || `${process.env.HOME ?? "~"}/Documents/notes`;
 
-  return `${root}/repo-notes`;
+  return `${root}/projects`;
 });
 
 export default Plugin.define({
