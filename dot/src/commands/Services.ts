@@ -529,7 +529,7 @@ const showUnits = Effect.fn("Services.showUnits")(function* (
     "--user",
     "show",
     "--timestamp=unix",
-    "--property=Id,LoadState,ActiveState,SubState,Type,Restart,Result,ExecMainExitTimestamp,UnitFileState,ActiveEnterTimestamp,NextElapseUSecRealtime,LastTriggerUSec,Unit,TimersCalendar,TimersMonotonic,ExecStart,FragmentPath,DropInPaths",
+    "--property=Id,LoadState,ActiveState,SubState,Type,Restart,Result,ExecMainStatus,ExecMainExitTimestamp,UnitFileState,ActiveEnterTimestamp,NextElapseUSecRealtime,LastTriggerUSec,Unit,TimersCalendar,TimersMonotonic,ExecStart,FragmentPath,DropInPaths",
     "--",
     ...units,
   ]);
@@ -1288,11 +1288,14 @@ export const collectServiceStatus = Effect.fn("Services.collect")(function* (
       );
 
       // A trimmed journal can lose a job's runs, but systemd keeps the last
-      // one's result itself.
+      // one's result itself. Dismissing a failure resets Result but not the
+      // exit status.
       const lastSuccessAt =
         lastSuccess?.finished ??
         lastSuccess?.started ??
-        ((timer || oneshot) && properties.Result === "success"
+        ((timer || oneshot) &&
+        properties.Result === "success" &&
+        properties.ExecMainStatus === "0"
           ? unixMillis(properties.ExecMainExitTimestamp)
           : undefined);
 
