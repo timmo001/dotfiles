@@ -120,6 +120,13 @@ export function isTransientRemoteError(message: string): boolean {
   return TRANSIENT_REMOTE_ERROR.test(message);
 }
 
+/**
+ * Another fetch of the same repository (the background status check's, say)
+ * updated the ref first. Git fails the slower one, and fetching again works.
+ */
+const CONCURRENT_FETCH_ERROR =
+  /cannot lock ref .*(is at \S+ but expected|File exists)/i;
+
 /** Retry options accepted by `Effect.retry` for remote operations. */
 export interface TransientRemoteRetry<E> {
   readonly schedule: Schedule.Schedule<Duration.Duration>;
@@ -156,8 +163,9 @@ export function isRemoteTimeout(message: string): boolean {
  * Credential prompts are disabled with `GIT_TERMINAL_PROMPT=0` and SSH runs in
  * batch mode, so a private or unreachable remote fails instead of prompting.
  * Each attempt has a hard timeout that kills the spawned process (see
- * `killOnAbort` in CommandExecutor). Transient connection failures are retried
- * twice with exponential backoff (see {@link isTransientRemoteError}).
+ * `killOnAbort` in CommandExecutor). Transient connection failures (see
+ * {@link isTransientRemoteError}) and refs another fetch was updating are
+ * retried twice with exponential backoff.
  */
 export function gitRemoteOutput(
   args: readonly string[],
@@ -196,6 +204,7 @@ export function gitRemoteOutput(
       Effect.retry(
         transientRemoteRetry<{ readonly message: string }>(
           (error) => error.message,
+          CONCURRENT_FETCH_ERROR,
         ),
       ),
     );
