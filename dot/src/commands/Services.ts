@@ -1288,15 +1288,23 @@ export const collectServiceStatus = Effect.fn("Services.collect")(function* (
       );
 
       // A trimmed journal can lose a job's runs, but systemd keeps the last
-      // one's result itself. Dismissing a failure resets Result but not the
-      // exit status.
-      const lastSuccessAt =
-        lastSuccess?.finished ??
-        lastSuccess?.started ??
-        ((timer || oneshot) &&
+      // one's result itself. Any run the journal still has says more, since a
+      // stopped one also reads as a success there. Dismissing a failure resets
+      // Result, but not the exit status or time.
+      const exitedAt =
+        (timer || oneshot) &&
+        runs.every((run) => run.result === "skipped") &&
         properties.Result === "success" &&
         properties.ExecMainStatus === "0"
           ? unixMillis(properties.ExecMainExitTimestamp)
+          : undefined;
+
+      const lastSuccessAt =
+        lastSuccess?.finished ??
+        lastSuccess?.started ??
+        (exitedAt !== undefined &&
+        (dismissedAt === undefined || exitedAt > dismissedAt)
+          ? exitedAt
           : undefined);
 
       let recoveredAfter = 0;
