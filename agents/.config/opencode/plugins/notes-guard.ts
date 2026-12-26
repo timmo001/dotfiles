@@ -2,6 +2,7 @@
  * @file Blocks direct file access to the repository notes vault.
  */
 
+import { resolve } from "node:path";
 import { Plugin } from "@opencode/plugin/effect";
 import { Tool } from "@opencode/schema/tool";
 import { Effect } from "effect";
@@ -39,18 +40,42 @@ export default Plugin.define({
         `Direct '${tool}' access to the notes vault is blocked.\n` +
         `Use the Notes CLI to access the vault at ${expandedVaultPath}.`;
 
+      const inVault = (target: string) =>
+        targetIsInsideDirectory(expandedVaultPath, target);
+
+      const block = (tool: string) =>
+        Effect.fail(new Tool.Error({ message: message(tool) }));
+
       yield* context.tool.hook("execute.before", (event) => {
+        if (!PATH_ARG_TOOLS.has(event.tool)) return Effect.void;
+
         const args = argRecord(event.input);
 
-        const pathBlocked =
-          PATH_ARG_TOOLS.has(event.tool) &&
+        if (
           [args.filePath, args.path, args.pattern].some((value) =>
-            targetIsInsideDirectory(expandedVaultPath, stringArg(value)),
-          );
+            inVault(stringArg(value)),
+          )
+        ) {
+          return block(event.tool);
+        }
 
-        return pathBlocked
-          ? Effect.fail(new Tool.Error({ message: message(event.tool) }))
-          : Effect.void;
+        if (event.tool !== "glob") return Effect.void;
+
+        // A glob pattern is relative to its path, so a parent folder and a pattern can reach the vault together.
+        return context.session.get({ sessionID: event.sessionID }).pipe(
+          Effect.orDie,
+          Effect.flatMap((session) =>
+            inVault(
+              resolve(
+                session.location.directory,
+                expandHome(stringArg(args.path)),
+                expandHome(stringArg(args.pattern)),
+              ),
+            )
+              ? block(event.tool)
+              : Effect.void,
+          ),
+        );
       });
     }),
 });
