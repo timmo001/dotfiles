@@ -1,10 +1,11 @@
 // Generates the command reference from the executable Effect command tree.
 import { Effect } from 'effect';
-import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { commandDocs, commandHelp, dotCommand } from '../../dot/src/cli/spec.ts';
 import { agentToolManifest } from '../../dot/src/commands/AgentTools.ts';
+import { checking, removeGenerated, writeGenerated } from './generated-files.ts';
 
 type AnyCommand = (typeof dotCommand.subcommands)[number]['commands'][number];
 
@@ -164,14 +165,14 @@ for (const command of commands) {
   summaries.set(command.name, sentence);
 }
 
-await mkdir(commandsDir, { recursive: true });
+if (!checking) await mkdir(commandsDir, { recursive: true });
 for (const entry of await readdir(commandsDir, { withFileTypes: true })) {
   if (
     entry.isFile() &&
     entry.name.endsWith('.md') &&
     !summaries.has(path.basename(entry.name, '.md'))
   ) {
-    await unlink(path.join(commandsDir, entry.name));
+    await removeGenerated(path.join(commandsDir, entry.name));
   }
 }
 
@@ -216,7 +217,7 @@ for (const command of commands) {
     '',
     ...body,
   ];
-  await writeFile(
+  await writeGenerated(
     path.join(commandsDir, `${name}.md`),
     `${page
       .join('\n')
@@ -256,11 +257,13 @@ for (const [label, names] of Object.entries(groupMap)) {
 const moved = Object.fromEntries([...oldAnchors].sort().map((id) => [id, sections.get(id)]));
 index.push(`<MovedSections sections={${JSON.stringify(moved, null, 2)}} />`);
 
-await writeFile(path.join(commandsDir, 'index.mdx'), `${index.join('\n')}\n`);
-await writeFile(path.join(root, 'dot-commands.json'), `${JSON.stringify(sidebar, null, 2)}\n`);
-console.log(
-  `Wrote ${commands.length} command pages, the index with ${sections.size} moved sections and dot-commands.json`,
-);
+await writeGenerated(path.join(commandsDir, 'index.mdx'), `${index.join('\n')}\n`);
+await writeGenerated(path.join(root, 'dot-commands.json'), `${JSON.stringify(sidebar, null, 2)}\n`);
+if (!checking) {
+  console.log(
+    `Wrote ${commands.length} command pages, the index with ${sections.size} moved sections and dot-commands.json`,
+  );
+}
 
 const agentsFile = path.join(root, 'src/content/docs/dot/agents.md');
 const { tools } = Effect.runSync(agentToolManifest);
@@ -306,5 +309,5 @@ const agents = [
   ),
 ];
 
-await writeFile(agentsFile, `${agents.join('\n')}\n`);
-console.log(`Wrote ${path.relative(root, agentsFile)}`);
+await writeGenerated(agentsFile, `${agents.join('\n')}\n`);
+if (!checking) console.log(`Wrote ${path.relative(root, agentsFile)}`);

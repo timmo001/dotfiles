@@ -6,9 +6,10 @@
 //
 // Do not edit the generated pages by hand. Change the source assets and re-run
 // this script (the docs-drift workflow checks they are current).
-import { readFile, readdir, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, readdir, mkdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { checking, writeGenerated } from './generated-files.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(root, '..');
@@ -125,7 +126,7 @@ async function generateCommands(): Promise<void> {
     );
   }
   lines.push('');
-  await writeFile(path.join(outDir, 'commands.md'), `${lines.join('\n')}`);
+  await writeGenerated(path.join(outDir, 'commands.md'), `${lines.join('\n')}`);
 }
 
 async function generatePlugins(): Promise<void> {
@@ -185,12 +186,12 @@ async function generatePlugins(): Promise<void> {
     lines.push(`| [\`${name}\`](${link}) | ${escapeCell(desc)} |`);
   }
   lines.push('');
-  await writeFile(path.join(outDir, 'plugins.md'), `${lines.join('\n')}`);
+  await writeGenerated(path.join(outDir, 'plugins.md'), `${lines.join('\n')}`);
 }
 
-await mkdir(outDir, { recursive: true });
+if (!checking) await mkdir(outDir, { recursive: true });
 await Promise.all([
   generateCommands(),
   generatePlugins(),
 ]);
-console.log('Wrote agents/opencode/{commands,plugins}.md');
+if (!checking) console.log('Wrote agents/opencode/{commands,plugins}.md');

@@ -237,6 +237,18 @@ description = "Regenerate all generated reference pages"
 dir = "docs"
 run = "bun run gen"
 
+[tasks."docs:drift"]
+description = "Fail if a generated reference page is out of date, writing nothing"
+dir = "docs"
+depends = ["docs:install", "dot:install"]
+# Both run before failing, so every stale file is named at once
+run = '''
+status=0
+bun scripts/generate-cli-reference.ts --check || status=1
+bun scripts/generate-opencode-reference.ts --check || status=1
+exit "$status"
+'''
+
 [tasks."docs:check"]
 description = "Check the docs site's pages, links and types without disturbing a running dev server"
 dir = "docs"
@@ -248,4 +260,4 @@ run = "bun run check -- --isolated"
 
 [tasks.check]
 description = "Run every lint, check, test, and docs check in parallel"
-depends = ["lint", "dot:check", "extension:typecheck", "test", "docs:check"]
+depends = ["lint", "dot:check", "extension:typecheck", "test", "docs:check", "docs:drift"]

@@ -2,8 +2,8 @@
 name: Docs drift
 
 # Fails a pull request or push to the default branch when the generated docs
-# are stale: it regenerates the command reference and OpenCode reference, then
-# fails if the committed pages differ.
+# are stale: `mise run docs:drift` compares the committed command reference and
+# OpenCode reference with what the generators would write now.
 
 on:
   push:
@@ -18,6 +18,7 @@ on:
       - 'dotfiles-skills/.agents/skills/**'
       - 'docs/scripts/generate-cli-reference.ts'
       - 'docs/scripts/generate-opencode-reference.ts'
+      - 'docs/scripts/generated-files.ts'
       - 'docs/src/content/docs/dot/commands/**'
       - 'docs/dot-commands.json'
       - 'docs/src/content/docs/dot/agents.md'
@@ -34,6 +35,7 @@ on:
       - 'dotfiles-skills/.agents/skills/**'
       - 'docs/scripts/generate-cli-reference.ts'
       - 'docs/scripts/generate-opencode-reference.ts'
+      - 'docs/scripts/generated-files.ts'
       - 'docs/src/content/docs/dot/commands/**'
       - 'docs/dot-commands.json'
       - 'docs/src/content/docs/dot/agents.md'
@@ -73,19 +75,5 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: docs
 
-      - name: Regenerate generated docs
-        run: mise run docs:gen
-
       - name: Verify generated docs are in sync
-        run: |
-          drift=$(git status --porcelain --untracked-files=all -- \
-            docs/src/content/docs/dot/commands/ \
-            docs/dot-commands.json \
-            docs/src/content/docs/dot/agents.md \
-            docs/src/content/docs/agents/opencode/commands.md \
-            docs/src/content/docs/agents/opencode/plugins.md)
-          if [ -n "$drift" ]; then
-            echo "$drift"
-            echo "::error::Generated docs are out of date. Run 'mise run docs:gen' and commit the result (the dot command reference also pairs with 'dot completions')."
-            exit 1
-          fi
+        run: mise run docs:drift
