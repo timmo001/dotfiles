@@ -126,14 +126,20 @@ export function shepherded(
 }
 
 const Refusal = Schema.fromJsonString(
-  Schema.Struct({ error: Schema.Struct({ message: Schema.String }) }),
+  Schema.Struct({
+    error: Schema.Union([
+      // A refused pull request comes with its reason and no message
+      Schema.Struct({ reason: Schema.String }),
+      Schema.Struct({ message: Schema.String }),
+    ]),
+  }),
 );
 
 /** Why an `upkeep` command failed, in Upkeep's words where it gave them. */
 const upkeepReason = (error: CommandError) =>
   Option.match(Schema.decodeOption(Refusal)(error.stderr), {
     onNone: () => error.stderr.trim() || error.message,
-    onSome: (refusal) => refusal.error.message,
+    onSome: ({ error }) => ("reason" in error ? error.reason : error.message),
   });
 
 const readGit = (args: readonly string[]) =>
