@@ -161,18 +161,16 @@ dot git commit -m "<subject>" --push
 - Before pushing a change to an Omarchy shell plugin's source (an
   `omarchy-plugin/` folder or a managed plugin repository), apply
   `omarchy-shell-quickshell` so the dotfiles bump is settled with the push.
-- Upkeep's Shepherd is opt in: a push never hands a new pull request to it.
-  Pass `--shepherd` only when the user asks for Shepherd on this pull request;
-  it hands the pull request (or the branch, until one opens) over with a copy
-  of this session and its Inbox thread. When the output says Shepherd isn't
-  looking after it, you may ask the user whether to hand it over, in the
-  closing next-steps question, and run `dot git shepherd` only on a yes. A
-  push to a pull request Shepherd already has sends it this session again by
-  itself; then Shepherd looks after its CI and reviews (`upkeep-shepherd`), so
-  don't watch or fix them yourself.
-- A push also lets go of any stack this session held from Shepherd while it
-  worked on it (`upkeep shepherd hold`, see `upkeep-shepherd`), so Shepherd
-  carries on with it.
+- Upkeep's Shepherd is opt in: a push never hands a pull request to it by
+  itself. Pass `--shepherd` only when the user asks for Shepherd on this pull
+  request; it hands over the branch's open pull request with Upkeep's default
+  setting and hours. With no open pull request nothing is handed over, so run
+  `dot git shepherd` once it's open. When the output says Shepherd isn't looking
+  after it, you may ask the user whether to hand it over, in the closing
+  next-steps question, and run `dot git shepherd` only on a yes. Once Shepherd
+  has a pull request, a push needs nothing more, and Shepherd looks after its CI
+  and reviews, so don't watch or fix them yourself. Follow it in Upkeep's
+  dashboard, or with `upkeep_github_shepherdList`.
 
 ## 7. Report
 

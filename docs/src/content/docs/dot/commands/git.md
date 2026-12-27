@@ -155,7 +155,7 @@ Create a commit through dot's guarded gateway instead of raw git commit. The sub
 
 Pass --amend to rewrite the previous commit instead of creating a new one; it keeps the existing message unless you pass --message. With --push, an amend force-pushes with --force-with-lease, never a plain force.
 
-Upkeep's Shepherd is opt in. With --push --shepherd on a branch other than the default, and with upkeep installed, the pull request gh finds for the branch, or else the branch until its pull request opens, is handed to Shepherd, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine; dot git shepherd does the same after a push. Without --shepherd, a push sends Shepherd only a pull request it already looks after, so its fixes start from the latest session, and says so when it isn't looking after one. Someone else's pull request goes with --theirs. It never fails the commit or push. Every push from a session also lets go of the stacks it held from Shepherd while it worked on them (upkeep shepherd hold), so Shepherd carries on with them.
+Upkeep's Shepherd is opt in. With --push --shepherd on a branch other than the default, and with upkeep installed, the open pull request gh finds for the branch is handed to Shepherd with Upkeep's default setting and hours; dot git shepherd does the same after a push. With no open pull request nothing is handed over: open it, then run dot git shepherd. One Shepherd already has isn't added again, so its setting and hours stay. Without --shepherd, a push hands nothing over, and says so when Shepherd isn't looking after the branch's open pull request. It never fails the commit or push.
 
 In repositories opted into agent Oxlint, the files being committed are linted and only findings on added or modified lines are reported. Warnings print and the commit continues; errors refuse the commit until they are fixed or --skip-agent-oxlint is passed. Agents are routed here by the dot-git-commit skill and blocked from raw git commit in the OpenCode permission config.
 
@@ -178,7 +178,7 @@ In repositories opted into agent Oxlint, the files being committed are linted an
 | `--push` | Push after committing |
 | `--dry-run` | Preview without changing anything |
 | `--skip-agent-oxlint` | Commit despite agent Oxlint errors on changed lines |
-| `--shepherd` | After the push, hand the pull request to Upkeep's Shepherd |
+| `--shepherd` | After the push, hand the branch's open pull request to Upkeep's Shepherd |
 | `--help` `-h` | Show help information |
 
 **Message guards**
@@ -214,13 +214,13 @@ dot git commit -m "Preview only" --dry-run
 
 ## `dot git shepherd`
 
-Hand the current branch's pull request to Upkeep's Shepherd, with this session
+Hand the current branch's open pull request to Upkeep's Shepherd
 
 ```text
 dot git shepherd [flags]
 ```
 
-Shepherd is opt in: run this after a push only when the user asks for it, or says yes when an agent asks. It hands Shepherd the pull request gh finds for the current branch, or else the branch until its pull request opens, with an export of the OpenCode session in $OPENCODE_SESSION_ID, that session's newest Plannotator Inbox thread and this machine, as dot git commit --push --shepherd does. Someone else's pull request goes with --theirs. While Shepherd is paused it hands over nothing.
+Shepherd is opt in: run this after a push only when the user asks for it, or says yes when an agent asks. It hands Shepherd the open pull request gh finds for the current branch, with Upkeep's default setting and hours, as dot git commit --push --shepherd does. With no open pull request there's nothing to hand over, so open it first. One Shepherd already has isn't added again, and when Upkeep refuses one, such as someone else's fork, its reason is printed. Follow a pull request in Upkeep's dashboard, or with upkeep_github_shepherdList from an agent.
 
 **Options**
 
