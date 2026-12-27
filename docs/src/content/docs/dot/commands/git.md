@@ -155,7 +155,7 @@ Create a commit through dot's guarded gateway instead of raw git commit. The sub
 
 Pass --amend to rewrite the previous commit instead of creating a new one; it keeps the existing message unless you pass --message. With --push, an amend force-pushes with --force-with-lease, never a plain force.
 
-Upkeep's Shepherd is opt in. With --push --shepherd on a branch other than the default, and with upkeep installed, the open pull request gh finds for the branch is handed to Shepherd with Upkeep's default setting and hours; dot git shepherd does the same after a push. With no open pull request nothing is handed over: open it, then run dot git shepherd. One Shepherd already has isn't added again, so its setting and hours stay. Without --shepherd, a push hands nothing over, and says so when Shepherd isn't looking after the branch's open pull request. It never fails the commit or push.
+Upkeep's Shepherd is opt in. With --push --shepherd on a branch other than the default, and with upkeep installed, the open pull request gh finds for the branch is handed to Shepherd with Upkeep's default setting and hours; dot git shepherd does the same after a push. With no open pull request nothing is handed over: open it, then run dot git shepherd. One Shepherd is looking after isn't added again, so its setting and hours stay; one it has stopped on is handed back with them. Without --shepherd, a push hands nothing over, and says so when Shepherd isn't looking after the branch's open pull request. It never fails the commit or push.
 
 In repositories opted into agent Oxlint, the files being committed are linted and only findings on added or modified lines are reported. Warnings print and the commit continues; errors refuse the commit until they are fixed or --skip-agent-oxlint is passed. Agents are routed here by the dot-git-commit skill and blocked from raw git commit in the OpenCode permission config.
 
@@ -220,7 +220,7 @@ Hand the current branch's open pull request to Upkeep's Shepherd
 dot git shepherd [flags]
 ```
 
-Shepherd is opt in: run this after a push only when the user asks for it, or says yes when an agent asks. It hands Shepherd the open pull request gh finds for the current branch, with Upkeep's default setting and hours, as dot git commit --push --shepherd does. With no open pull request there's nothing to hand over, so open it first. One Shepherd already has isn't added again, and when Upkeep refuses one, such as someone else's fork, its reason is printed. Follow a pull request in Upkeep's dashboard, or with upkeep_github_shepherdList from an agent.
+Shepherd is opt in: run this after a push only when the user asks for it, or says yes when an agent asks. It hands Shepherd the open pull request gh finds for the current branch, with Upkeep's default setting and hours, as dot git commit --push --shepherd does. With no open pull request there's nothing to hand over, so open it first. One Shepherd is looking after isn't added again, one it has stopped on is handed back with its own setting and hours, and when Upkeep refuses one, such as someone else's fork, its reason is printed. Follow a pull request in Upkeep's dashboard, or with upkeep_github_shepherdList from an agent.
 
 **Options**
 

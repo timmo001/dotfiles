@@ -5,9 +5,10 @@
  * Shepherd watches a pull request's CI, checks, reviews and conflicts, and
  * fixes what comes in. It's opt in: a pull request joins only when you ask,
  * with `--shepherd` on the push or `dot git shepherd` afterwards, never by
- * itself, and only once it's open. One Shepherd already has isn't added
- * again, as that resets its setting and hours. A push without `--shepherd`
- * only says when Shepherd isn't looking after the branch's pull request.
+ * itself, and only once it's open. One Shepherd is looking after isn't added
+ * again, as that resets its setting and hours; one it has stopped on is
+ * handed back with its own. A push without `--shepherd` only says when
+ * Shepherd isn't looking after the branch's pull request.
  * Nothing here ever fails the commit: without `upkeep`, or on any error, it
  * carries on.
  */
@@ -106,11 +107,13 @@ const Listed = Schema.fromJsonString(
       repo: Schema.String,
       number: Schema.Int,
       state: Schema.String,
+      setting: Schema.optionalKey(Schema.String),
+      hours: Schema.optionalKey(Schema.String),
     }),
   ),
 );
 
-/** Shepherd's entry for a pull request, when it already has it. Pure. */
+/** Shepherd's entry for a pull request, stopped ones included. Pure. */
 export function shepherded(
   listed: typeof Listed.Type,
   repo: string,
@@ -218,25 +221,31 @@ const handOver = Effect.fn("gitCommit.shepherdHandOver")(function* ({
 
   const known = shepherded(listed.success, repo, pull.number);
 
-  if (known !== undefined)
-    return yield* explain(
-      `Shepherd already has ${pull.html_url}${known.state === "stopped" ? ", but has stopped on it" : ""}`,
-    );
+  if (known !== undefined && known.state !== "stopped")
+    return yield* explain(`Shepherd already has ${pull.html_url}`);
 
   if (!add)
     return yield* say(
       `${label} Shepherd isn't looking after ${pull.html_url}; hand it over only if asked, with dot git shepherd\n`,
     );
 
+  // A stopped one goes back under its own entry, so nothing is reset
   const handed = yield* executor
     .run("upkeep", [
       "github",
       "shepherdAdd",
       "--json",
-      JSON.stringify({ repo, number: pull.number }),
+      JSON.stringify({
+        repo: known?.repo ?? repo,
+        number: pull.number,
+        setting: known?.setting,
+        hours: known?.hours,
+      }),
     ])
     .pipe(
-      Effect.as(`handed ${pull.html_url} to Shepherd`),
+      Effect.as(
+        `handed ${pull.html_url}${known === undefined ? "" : " back"} to Shepherd`,
+      ),
       Effect.catch((error) =>
         Effect.succeed(
           `warning: couldn't hand ${pull.html_url} to Shepherd: ${upkeepReason(error)}`,

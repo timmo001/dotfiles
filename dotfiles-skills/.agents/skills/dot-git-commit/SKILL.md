@@ -167,10 +167,12 @@ dot git commit -m "<subject>" --push
   setting and hours. With no open pull request nothing is handed over, so run
   `dot git shepherd` once it's open. When the output says Shepherd isn't looking
   after it, you may ask the user whether to hand it over, in the closing
-  next-steps question, and run `dot git shepherd` only on a yes. Once Shepherd
-  has a pull request, a push needs nothing more, and Shepherd looks after its CI
-  and reviews, so don't watch or fix them yourself. Follow it in Upkeep's
-  dashboard, or with `upkeep_github_shepherdList`.
+  next-steps question, and run `dot git shepherd` only on a yes. One Shepherd
+  has stopped on counts as not looked after, and handing it over gives it back
+  with its own setting and hours. While Shepherd is looking after a pull request,
+  a push needs nothing more, and Shepherd looks after its CI and reviews, so
+  don't watch or fix them yourself. Follow it in Upkeep's dashboard, or with
+  `upkeep_github_shepherdList`.
 
 ## 7. Report
 
