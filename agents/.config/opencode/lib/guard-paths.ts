@@ -14,6 +14,7 @@ export function stringArg(value: unknown): string {
 
 export function expandHome(filePath: string): string {
   const home = process.env.HOME ?? ""
+  if (home && filePath === "~") return home
   return home && filePath.startsWith("~/")
     ? `${home}/${filePath.slice(2)}`
     : filePath

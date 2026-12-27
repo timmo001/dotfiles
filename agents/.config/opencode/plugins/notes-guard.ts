@@ -2,7 +2,7 @@
  * @file Blocks direct file access to the repository notes vault.
  */
 
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { Plugin } from "@opencode/plugin/effect";
 import { Tool } from "@opencode/schema/tool";
 import { Effect } from "effect";
@@ -62,20 +62,20 @@ export default Plugin.define({
         if (event.tool !== "glob") return Effect.void;
 
         // A glob pattern is relative to its path, so a parent folder and a pattern can reach the vault together.
-        return context.session.get({ sessionID: event.sessionID }).pipe(
-          Effect.orDie,
-          Effect.flatMap((session) =>
-            inVault(
-              resolve(
-                session.location.directory,
-                expandHome(stringArg(args.path)),
-                expandHome(stringArg(args.pattern)),
-              ),
-            )
-              ? block(event.tool)
-              : Effect.void,
-          ),
-        );
+        const path = expandHome(stringArg(args.path));
+
+        const check = (base: string) =>
+          inVault(resolve(base, path, expandHome(stringArg(args.pattern))))
+            ? block(event.tool)
+            : Effect.void;
+
+        // Only a relative path needs the session's folder.
+        return isAbsolute(path)
+          ? check("/")
+          : context.session.get({ sessionID: event.sessionID }).pipe(
+              Effect.orDie,
+              Effect.flatMap((session) => check(session.location.directory)),
+            );
       });
     }),
 });
