@@ -7,6 +7,9 @@ Type=simple
 ExecStart=%h/.local/share/mise/shims/ollaya serve
 Restart=on-failure
 RestartSec=15
+# Loading a model reads 8 GB. At full speed that slows everything else that
+# reads the same disk, so cap it: a load takes about a minute instead of 20 s.
+IOReadBandwidthMax=/home 150M
 
 [Install]
 WantedBy=default.target
