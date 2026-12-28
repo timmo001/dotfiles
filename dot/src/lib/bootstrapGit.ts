@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from "fs";
+import { constants } from "os";
 import { dirname, join } from "path";
 
 /** Append-only logger used by pre-Effect init bootstrap helpers. */
@@ -21,7 +22,14 @@ function runBootstrapCommand(
   appendLog(proc.stdout);
   appendLog(proc.stderr);
 
-  return proc.exitCode;
+  if (proc.exitCode !== null) return proc.exitCode;
+
+  // Killed by a signal: report `128 + signal` like a POSIX shell
+  const signal = Object.entries(constants.signals).find(
+    ([name, number]) => name === proc.signalCode || number === proc.signalCode,
+  )?.[1];
+
+  return 128 + (signal ?? 0);
 }
 
 /** Pull an existing repository with rebase during pre-Effect bootstrap. */

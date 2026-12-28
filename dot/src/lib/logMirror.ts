@@ -9,10 +9,13 @@ export function isGvfsPath(path: string): boolean {
 
 function copyFile(command: readonly string[]): number {
   try {
-    return Bun.spawnSync([...command], {
+    const { exitCode } = Bun.spawnSync([...command], {
       stdout: "ignore",
       stderr: "ignore",
-    }).exitCode;
+    });
+
+    // Null when a signal ended the copy
+    return exitCode ?? 1;
   } catch {
     return 127;
   }
