@@ -85,29 +85,29 @@ jobs:
         run: mise run lint:oxlint
 
   validate-skills:
-    uses: timmo001/workflows/.github/workflows/lint-agent-skills.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-agent-skills.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
     with:
       skill-roots: .agents/skills dotfiles-skills/.agents/skills
 
   actionlint:
-    uses: timmo001/workflows/.github/workflows/lint-actionlint.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-actionlint.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
 
   markdownlint:
-    uses: timmo001/workflows/.github/workflows/lint-markdownlint.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-markdownlint.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
 
   yamllint:
-    uses: timmo001/workflows/.github/workflows/lint-yamllint.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-yamllint.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
 
   jsonlint:
-    uses: timmo001/workflows/.github/workflows/lint-jsonlint.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-jsonlint.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
 
   markdown-links:
-    uses: timmo001/workflows/.github/workflows/lint-markdown-links.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-markdown-links.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
     with:
       allow-failure: true
 
   shellcheck:
-    uses: timmo001/workflows/.github/workflows/lint-shellcheck.yml@ec83ce0c29daba5e0b7beac14cf27ec2f2b814ec # 20261215.0
+    uses: timmo001/workflows/.github/workflows/lint-shellcheck.yml@637dc264365ccb89a21275deb5c95f12d08e4ccf # 20261223.1
     with:
       scandir: ./scripts/.local/bin
       severity: warning
