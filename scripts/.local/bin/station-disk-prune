@@ -9,6 +9,10 @@
 #   plus every one from the folder that was current when the oldest running
 #   OpenCode process started, and any a process still has open.
 # - The pacman cache, down to the last two versions of each package.
+# - Both of bun's download caches: ~/.bun/install/cache and
+#   ~/.cache/.bun/install/cache. Which one an install fills depends on its
+#   environment, `bun pm cache rm` only clears one, and neither drops old
+#   versions by itself.
 # - What finished agents leave behind, by station-agent-prune.
 set -euo pipefail
 
@@ -102,7 +106,32 @@ prune_pacman() {
   sudo -n paccache -rk2 || error "Couldn't prune the pacman cache"
 }
 
+prune_bun() {
+  local dir
+
+  if ! command -v bun >/dev/null; then
+    echo "No bun to clear the caches of"
+    return
+  fi
+
+  # Clearing the cache under a running install can fail it.
+  if pgrep -u "$UID" -f '(^|/)(bunx|bun (install|i|add|update|ci|x))( |$)' >/dev/null; then
+    echo "Left bun's caches alone: an install is running"
+    return
+  fi
+
+  for dir in "$HOME/.bun/install/cache" "${XDG_CACHE_HOME:-$HOME/.cache}/.bun/install/cache"; do
+    [[ -d $dir ]] || continue
+    if BUN_INSTALL_CACHE_DIR="$dir" bun pm cache rm >/dev/null; then
+      echo "Cleared bun's cache in $dir"
+    else
+      error "Couldn't clear bun's cache in $dir"
+    fi
+  done
+}
+
 prune_nix || error "Couldn't collect the nix-portable store"
 prune_opencode_plugins || error "Couldn't prune old OpenCode plugin installs"
 prune_pacman
+prune_bun
 "$(dirname "${BASH_SOURCE[0]}")/station-agent-prune" || error "Couldn't clear what finished agents left behind"

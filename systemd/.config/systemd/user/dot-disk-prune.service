@@ -1,5 +1,5 @@
 [Unit]
-Description=Prune the Nix store, old OpenCode plugin installs and the pacman cache
+Description=Prune the Nix store, old OpenCode plugin installs and the pacman and bun caches
 OnFailure=dot-service-failed@%n.service
 
 [Service]
