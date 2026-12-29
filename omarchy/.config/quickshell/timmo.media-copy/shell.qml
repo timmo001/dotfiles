@@ -81,10 +81,32 @@ ShellRoot {
     }
   }
 
+  // Changes ease, so a chat opening or a video ending doesn't jump
+  component Ease: NumberAnimation {
+    duration: 220
+    easing.type: Easing.InOutQuad
+  }
+
   PanelWindow {
     id: panel
     readonly property var box: root.view.box || { x: 0, y: 0, w: 1, h: 1 }
     readonly property var target: root.screenNamed(root.view.screen)
+    // It appears in place, and eases only once it's there
+    property bool settled: false
+    property real boxX: panel.box.x
+    property real boxY: panel.box.y
+    property real boxW: panel.box.w
+    property real boxH: panel.box.h
+
+    Behavior on boxX { enabled: panel.settled; Ease {} }
+    Behavior on boxY { enabled: panel.settled; Ease {} }
+    Behavior on boxW { enabled: panel.settled; Ease {} }
+    Behavior on boxH { enabled: panel.settled; Ease {} }
+
+    onVisibleChanged: {
+      panel.settled = false
+      if (panel.visible) Qt.callLater(() => panel.settled = true)
+    }
 
     visible: root.shown && panel.target !== null
     screen: panel.target
@@ -92,9 +114,9 @@ ShellRoot {
     WlrLayershell.namespace: "timmo-media-copy"
     exclusionMode: ExclusionMode.Ignore
     anchors { top: true; left: true }
-    margins { left: panel.box.x; top: panel.box.y }
-    implicitWidth: panel.box.w
-    implicitHeight: panel.box.h
+    margins { left: Math.round(panel.boxX); top: Math.round(panel.boxY) }
+    implicitWidth: Math.round(panel.boxW)
+    implicitHeight: Math.round(panel.boxH)
     // Clicks go to what's under it
     mask: Region {}
     color: "transparent"
@@ -119,11 +141,28 @@ ShellRoot {
             || { rect: { x: 0, y: 0, w: 0, h: 0 }, crop: { x: 0, y: 0, w: 1, h: 1 } }
           readonly property var toplevel: Hyprland.toplevels.values.find(
             t => "0x" + t.address === piece.modelData) ?? null
+          property real atX: piece.spec.rect.x
+          property real atY: piece.spec.rect.y
+          property real atW: piece.spec.rect.w
+          property real atH: piece.spec.rect.h
+          property real cropX: piece.spec.crop.x
+          property real cropY: piece.spec.crop.y
+          property real cropW: piece.spec.crop.w
+          property real cropH: piece.spec.crop.h
 
-          x: piece.spec.rect.x * panel.box.w
-          y: piece.spec.rect.y * panel.box.h
-          width: piece.spec.rect.w * panel.box.w
-          height: piece.spec.rect.h * panel.box.h
+          Behavior on atX { enabled: panel.settled; Ease {} }
+          Behavior on atY { enabled: panel.settled; Ease {} }
+          Behavior on atW { enabled: panel.settled; Ease {} }
+          Behavior on atH { enabled: panel.settled; Ease {} }
+          Behavior on cropX { enabled: panel.settled; Ease {} }
+          Behavior on cropY { enabled: panel.settled; Ease {} }
+          Behavior on cropW { enabled: panel.settled; Ease {} }
+          Behavior on cropH { enabled: panel.settled; Ease {} }
+
+          x: piece.atX * panel.width
+          y: piece.atY * panel.height
+          width: piece.atW * panel.width
+          height: piece.atH * panel.height
           // Drawn in the order given, lowest first
           z: (root.view.windows || []).findIndex(other => other.address === piece.modelData)
           clip: true
@@ -144,10 +183,10 @@ ShellRoot {
 
             captureSource: piece.toplevel && !copy.lost ? piece.toplevel.wayland : null
             live: false
-            width: piece.width / piece.spec.crop.w
-            height: piece.height / piece.spec.crop.h
-            x: -piece.spec.crop.x * copy.width
-            y: -piece.spec.crop.y * copy.height
+            width: piece.width / piece.cropW
+            height: piece.height / piece.cropH
+            x: -piece.cropX * copy.width
+            y: -piece.cropY * copy.height
 
             Connections {
               target: root
