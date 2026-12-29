@@ -24,8 +24,6 @@ search:
     - overlay copy
     - overlay copy workspace
     - overlay copy stop
-    - overlay copy run
-    - overlay copy release
     - overlay open
     - overlay camera
     - overlay app
@@ -531,46 +529,6 @@ dot overlay copy stop [flags]
 
 ```bash
 dot overlay copy stop
-```
-
-### `dot overlay copy run`
-
-Keep the copy going (run by the dot-overlay-copy unit)
-
-```text
-dot overlay copy run [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay copy run
-```
-
-### `dot overlay copy release`
-
-Put back the sound the copy muted (run as the unit stops)
-
-```text
-dot overlay copy release [flags]
-```
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--help` `-h` | Show help information |
-
-**Examples**
-
-```bash
-dot overlay copy release
 ```
 
 ## `dot overlay open`

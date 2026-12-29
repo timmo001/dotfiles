@@ -189,6 +189,7 @@ for (const command of commands) {
 
   function renderChildren(parent: AnyCommand, parentPath: string[]): void {
     for (const child of parent.subcommands.flatMap((group) => group.commands)) {
+      if (commandDocs(child)?.internal) continue;
       const childPath = [...parentPath, child.name];
       const keyword = childPath.join(' ');
       words.add(keyword);

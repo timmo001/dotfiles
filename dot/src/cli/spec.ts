@@ -232,6 +232,8 @@ export interface CliDocs {
     readonly title: string;
     readonly lines: readonly string[];
   }[];
+  /** Run by dot itself, so left out of the command reference. */
+  readonly internal?: boolean;
 }
 
 /** Command annotation key for generated documentation extensions. */
@@ -3906,11 +3908,13 @@ const overlayCommand = describe(
               Command.make("run", {}, () => overlayCopyRun),
               "Keep the copy going (run by the dot-overlay-copy unit)",
               ["dot overlay copy run"],
+              { internal: true },
             ),
             describe(
               Command.make("release", {}, () => overlayCopyRelease),
               "Put back the sound the copy muted (run as the unit stops)",
               ["dot overlay copy release"],
+              { internal: true },
             ),
           ]),
         ),
