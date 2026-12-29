@@ -465,16 +465,31 @@ const setMuted = Effect.fn("OverlayCopy.setMuted")(function* (
   writeFileAtomic(mutedFile(), JSON.stringify(listed));
 });
 
+/** Where mpv/scripts/dot-media-copy.lua puts each mpv's socket, by its pid. */
+const socketDir = () => runtimeFile("dot-mpv");
+
+/** Removes the sockets killed mpvs left behind. */
+const dropDeadSockets = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  for (const name of yield* fs.readDirectory(socketDir())) {
+    const pid = /^(\d+)\.sock$/.exec(name)?.[1];
+
+    if (pid && !(yield* fs.exists(`/proc/${pid}`)))
+      yield* fs.remove(join(socketDir(), name), { force: true });
+  }
+}).pipe(Effect.ignore);
+
 /**
- * Whether an mpv with its dot socket (mpv/scripts/dot-media-copy.lua) draws
- * while hidden. Anything without one is left as it is.
+ * Whether an mpv with its dot socket draws while hidden. Anything without one
+ * is left as it is.
  */
 const forceRender = Effect.fn("OverlayCopy.forceRender")(function* (
   pid: number,
   on: boolean,
 ) {
   yield* Effect.callback<void>((resume) => {
-    const socket = createConnection(runtimeFile(`dot-mpv-${pid}.sock`));
+    const socket = createConnection(join(socketDir(), `${pid}.sock`));
 
     const end = () => {
       socket.destroy();
@@ -667,6 +682,7 @@ export const overlayCopyRun = Effect.gen(function* () {
   let watched: ReadonlySet<string> = new Set();
   let written = "";
 
+  yield* dropDeadSockets;
   yield* watchChanges(changed, () => watched);
   yield* Effect.addFinalizer(() => overlayCopyRelease.pipe(Effect.ignore));
   yield* Effect.forkScoped(draw(changed));
