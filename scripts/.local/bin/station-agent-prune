@@ -118,7 +118,8 @@ has_secrets_or_data() {
     ':(glob)**/*.sqlite' ':(glob)**/*.sqlite3' \
     ':(exclude,glob)**/.env.*example' ':(exclude,glob)**/.env.*sample' \
     ':(exclude,glob)**/.env.*template' \
-    ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/.venv/**') || return 0
+    ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/.venv/**' \
+    ':(exclude,glob)**/.mypy_cache/**') || return 0
   [[ -n $files ]]
 }
 
