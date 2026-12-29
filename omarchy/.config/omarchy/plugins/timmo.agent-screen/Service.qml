@@ -42,7 +42,10 @@
 // at first). Tile and full screen are always solid. When they
 // share a place, they stack, at the larger of their paddings.
 //
-// BarWidget.qml shows an icon while either kind is on, and its Panel.qml
+// A copy of a window or workspace (dot overlay copy) is drawn outside the
+// shell; here it's only named, in the bar's tooltip and the panel.
+//
+// BarWidget.qml shows an icon while any of them is on, and its Panel.qml
 // does what the keys do. The panel goes through `toggle` here, since this
 // service owns the IPC target (Ctrl + Alt + O).
 import QtQuick
@@ -197,6 +200,30 @@ Item {
       if ((track.length > 1 && title.indexOf(track) !== -1) || (artist.length > 1 && title.indexOf(artist) !== -1)) return players[i]
     }
     return null
+  }
+
+  // The copy of a window or workspace (dot overlay copy), from the view file
+  // dot keeps for as long as one is on
+  FileView {
+    id: copyFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-overlay-copy-view.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  // What's copied and whether the copy shows, or null with none on
+  readonly property var copy: {
+    var view
+    try { view = JSON.parse(copyFile.text() || "null") } catch (e) { return null }
+    if (!view || !view.target) return null
+    if (view.target.kind === "workspace")
+      return { workspace: true, name: "Workspace " + view.target.id, shown: view.shown === true }
+    var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    var name = ""
+    for (var i = 0; i < toplevels.length; i++)
+      if ("0x" + toplevels[i].address === view.target.address) name = String(toplevels[i].title || "")
+    return { workspace: false, name: name || "A window", shown: view.shown === true }
   }
 
   // The bar widget showing the panel, so `toggle` can reach it

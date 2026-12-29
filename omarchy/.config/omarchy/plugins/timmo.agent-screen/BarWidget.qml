@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import qs.Ui
 
-// Shows while the media screen or an agent screen is on. Left click opens
+// Shows while the media screen, an agent screen or a copy is on. Left click opens
 // the Overlays panel, middle click shows or hides the media screen.
 BarWidget {
   id: root
@@ -33,10 +33,12 @@ BarWidget {
   readonly property string icon: String.fromCodePoint(0xf0e57)
   readonly property bool mediaOn: !!service && service.mediaScreen !== null
   readonly property bool agentsOn: !!service && service.agentScreens.length > 0
-  readonly property bool shown: mediaOn || agentsOn || opened
+  readonly property bool copyOn: !!service && service.copy !== null
+  readonly property bool shown: mediaOn || agentsOn || copyOn || opened
   readonly property string tooltipText: {
     if (!service) return "Overlays"
     var lines = []
+    if (copyOn) lines.push((service.copy.shown ? "Copy showing: " : "Copy waiting until you leave: ") + service.copy.name)
     if (mediaOn) lines.push("Media screen: " + service.mediaWindows.length + " open")
     if (agentsOn) lines.push("Agent screens: " + service.busyScreens.length + " in use")
     if (service.anyFlagged) lines.push("Needs you: " + service.flagged.join(", "))

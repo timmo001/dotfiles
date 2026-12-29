@@ -7,8 +7,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "../../components"
 
-// What the Overlays panel shows: the media screen and the agent screens, how
-// they show and where they sit, and the keys that work them. Every control
+// What the Overlays panel shows: the copy, the media screen and the agent
+// screens, how they show and where they sit, and the keys that work them. Every control
 // runs the dot command its key or agent tool runs, so all of them do the same
 // things. Kept apart from Panel.qml's popup so it can be drawn offscreen.
 Item {
@@ -37,6 +37,8 @@ Item {
   readonly property string mediaView: service ? service.mediaView : "hidden"
   readonly property var mediaWindows: service ? service.mediaWindows : []
   readonly property bool mediaPlayer: !!service && service.mediaPlayer
+  readonly property var copy: service ? service.copy : null
+  readonly property bool copyShown: copy !== null && copy.shown
   readonly property bool agentsOn: !!service && service.agentScreens.length > 0
   readonly property string agentMode: service ? service.mode : "overlay"
   readonly property var busyScreens: service ? service.busyScreens : []
@@ -66,7 +68,9 @@ Item {
     { title: "Media screen", binds: [
       ["Media screen: show or hide", "Show or hide"],
       ["Media screen: corner, tile or full screen", "Next view"],
-      ["Media screen: move window on or off", "Move window on or off"]
+      ["Media screen: move window on or off", "Move window on or off"],
+      ["Media screen: copy window", "Copy window or end its copy"],
+      ["Media screen: copy workspace", "Copy workspace or end its copy"]
     ] },
     { title: "Agent screens", binds: [
       ["Agent screen view", "Next view"],
@@ -87,7 +91,7 @@ Item {
   readonly property string stateStamp: service ? JSON.stringify([
     service.mediaView, service.mode, service.places, service.sizes, service.opacities, service.paddings,
     service.borders, service.labels, service.mediaAspect, mediaWindows.length, busyScreens.length,
-    mediaOn, agentsOn
+    mediaOn, agentsOn, copy
   ]) : ""
   onStateStampChanged: pendingKey = ""
 
@@ -145,6 +149,7 @@ Item {
 
   function heroMeta() {
     var parts = []
+    if (copy) parts.push(copyShown ? "Copy showing" : "Copy waiting")
     parts.push(mediaOn ? "Media screen " + (mediaView === "hidden" ? "hidden" : viewLabel(mediaViews, mediaView)) : "Media screen off")
     parts.push(agentsOn ? busyScreens.length + " agent " + (busyScreens.length === 1 ? "screen" : "screens") + " in use" : "No agent screens")
     return parts.join(" · ")
@@ -195,6 +200,7 @@ Item {
     var result = []
     function add(key, extra) { result.push(Object.assign({ key: key }, extra || {})) }
 
+    if (copy) add("copy:end")
     if (!mediaOn) add("media:on")
     for (var i = 0; i < mediaWindows.length; i++) add("media:window:" + mediaWindows[i].address, { address: mediaWindows[i].address })
     if (mediaOn && mediaPlayer) add("media:playback", { adjustable: true })
@@ -233,7 +239,8 @@ Item {
 
   function activateEntry(entry) {
     var key = entry.key
-    if (key === "media:on") run(key, ["overlay", "on"])
+    if (key === "copy:end") run(key, ["overlay", "copy", "stop"])
+    else if (key === "media:on") run(key, ["overlay", "on"])
     else if (key.indexOf("media:window:") === 0) run(key, ["overlay", "close", entry.address])
     else if (key === "media:playback") run(key, ["overlay", "play-pause"])
     else if (key === "media:next") run(key, ["overlay", "next"])
@@ -307,6 +314,43 @@ Item {
               color: root.foreground
               font.family: root.fontFamily
               font.pixelSize: Style.font.title
+            }
+          }
+        }
+
+        // ---------- Copy ----------
+        PanelCard {
+          visible: root.copy !== null
+          look: root.look
+
+          SectionHeading {
+            title: "Copy"
+            detail: root.copyShown ? "showing" : "waiting"
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            look: root.look
+          }
+
+          PanelRow {
+            controller: filterController
+            entryKey: "copy:end"
+            showDivider: false
+            icon: root.copy && root.copy.workspace ? "󰕰" : "󰖯"
+            primaryText: root.copy ? root.copy.name : ""
+            secondaryText: root.copyShown ? "Showing until you go back to its workspace" : "Shows when you leave its workspace"
+            pending: root.pendingKey === entryKey
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            look: root.look
+            onActivated: root.activateEntry({ key: entryKey })
+            trailingControl: Component {
+              PanelButton {
+                text: "End"
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                look: root.look
+                onClicked: root.activateEntry({ key: "copy:end" })
+              }
             }
           }
         }
