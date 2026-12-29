@@ -302,6 +302,23 @@ export const clientTools =
     /** Another namespace's tool that covers this call better, when `run` runs its operation instead. */
     readonly redirect?: (input: S["Type"]) => Redirect | undefined;
     readonly run: (input: S["Type"], context: ClientContext) => Effect.Effect<A, E, R>;
+    /**
+     * Work done before the permission check that decides what the call asks and how it runs, in
+     * place of `resource` and `run`. Undefined leaves those as they are.
+     */
+    readonly plan?: (
+      input: S["Type"],
+      context: ClientContext,
+    ) => Effect.Effect<
+      | {
+          readonly resource?: string;
+          readonly permission?: ClientCall["permission"];
+          readonly run: Effect.Effect<A, E, R>;
+        }
+      | undefined,
+      E,
+      R
+    >;
   }): ClientTool => ({
     name: tool.name,
     description: tool.description,
@@ -319,21 +336,32 @@ export const clientTools =
         Effect.mapError(
           (error) => new Tool.Error({ message: `Invalid input for ${tool.name}: ${error.message}` }),
         ),
-        Effect.map((decoded) => ({
-          summary: tool.summary?.(decoded) ?? `${tool.name} ${JSON.stringify(input)}`,
-          resource: tool.resource?.(decoded, context),
-          redirect: tool.redirect?.(decoded),
-          run: tool.run(decoded, context).pipe(
-            Effect.map((output) => (output === undefined ? { ok: true } : plain(output))),
-            Effect.provide(layer),
-            Effect.mapError(toToolError),
-            Effect.timeoutOrElse({
-              duration: tool.timeout ?? "2 minutes",
-              orElse: () =>
-                Effect.fail(new Tool.Error({ message: `${tool.name} timed out` })),
-            }),
-          ),
-        })),
+        Effect.flatMap((decoded) => {
+          const bounded = <B>(effect: Effect.Effect<B, E, R>) =>
+            effect.pipe(
+              Effect.provide(layer),
+              Effect.mapError(toToolError),
+              Effect.timeoutOrElse({
+                duration: tool.timeout ?? "2 minutes",
+                orElse: () => Effect.fail(new Tool.Error({ message: `${tool.name} timed out` })),
+              }),
+            );
+
+          const planning =
+            tool.plan === undefined ? Effect.succeed(undefined) : bounded(tool.plan(decoded, context));
+
+          return Effect.map(planning, (planned) => ({
+            summary: tool.summary?.(decoded) ?? `${tool.name} ${JSON.stringify(input)}`,
+            resource: planned === undefined ? tool.resource?.(decoded, context) : planned.resource,
+            permission: planned?.permission,
+            redirect: tool.redirect?.(decoded),
+            run: bounded(
+              Effect.map(planned?.run ?? tool.run(decoded, context), (output) =>
+                output === undefined ? { ok: true } : plain(output),
+              ),
+            ),
+          }));
+        }),
       ),
   });
 
