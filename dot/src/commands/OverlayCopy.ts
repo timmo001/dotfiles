@@ -731,6 +731,8 @@ export const overlayCopyRun = Effect.gen(function* () {
 
     const view = JSON.stringify({
       pid: process.pid,
+      // For the bar and the Overlays panel, which name what's copied
+      target: target.value,
       ...plan,
       opacity: layout.opacity,
       border,
