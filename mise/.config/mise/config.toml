@@ -27,6 +27,10 @@ pnpm = "latest"
 "npm:rift-snapshot" = "latest"
 # Deterministic simulation and model-based testing; the tear skill drives it.
 "npm:@anomaly/tear" = "latest"
+# Wiki search. qmd.service and qmd-index.service name this version too, so change them together:
+# mise prune removes a version no config lists. The date keeps out stdout-update 4.1.1 (broken) and
+# 4.1.2 (published without provenance, so the install is refused).
+"npm:@tobilu/qmd" = { version = "2.9.0", minimum_release_age = "2026-12-21" }
 # Hold on 3.14 until pyyaml publishes Python 3.15 wheels for yamllint.
 python = "3.14.11"
 ripgrep = "latest"
