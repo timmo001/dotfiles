@@ -17,7 +17,7 @@
       },
       "devDependencies": {
         "@anomaly/tear": "0.4.0",
-        "@effect/tsgo": "0.80.0",
+        "@effect/tsgo": "0.81.0",
         "@types/bun": "1.5.0",
         "@types/semver": "7.8.0",
         "prettier": "3.10.3",
@@ -48,21 +48,21 @@
 
     "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.2", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.2" } }, "sha512-Q61yhwkWlxfDVQnkl32talb9ZXkeE+Y9TL3l/3iOrpeaSyAz+s2m3HBKlcj9dREdtcaXc4C2IXmWpWkXw3HC5A=="],
 
-    "@effect/tsgo": ["@effect/tsgo@0.80.0", "", { "optionalDependencies": { "@effect/tsgo-darwin-arm64": "0.80.0", "@effect/tsgo-darwin-x64": "0.80.0", "@effect/tsgo-linux-arm": "0.80.0", "@effect/tsgo-linux-arm64": "0.80.0", "@effect/tsgo-linux-x64": "0.80.0", "@effect/tsgo-win32-arm64": "0.80.0", "@effect/tsgo-win32-x64": "0.80.0" }, "bin": { "effect-tsgo": "dist/effect-tsgo.cjs" } }, "sha512-Daom5OUeRo1ShSkudDJF3kGiJnVqNcr1e13KpvIHkRcobXfLcSUVWpq/zdv/gUbXvG/U06H/Wk7fZaLUz8PtkQ=="],
+    "@effect/tsgo": ["@effect/tsgo@0.81.0", "", { "optionalDependencies": { "@effect/tsgo-darwin-arm64": "0.81.0", "@effect/tsgo-darwin-x64": "0.81.0", "@effect/tsgo-linux-arm": "0.81.0", "@effect/tsgo-linux-arm64": "0.81.0", "@effect/tsgo-linux-x64": "0.81.0", "@effect/tsgo-win32-arm64": "0.81.0", "@effect/tsgo-win32-x64": "0.81.0" }, "bin": { "effect-tsgo": "dist/effect-tsgo.cjs" } }, "sha512-/nj3okUUb7Q62Rn0KIfDtfdfYWqzx32RggKPlBPwW4jHf+HmHhP9L4fVxxXMWXLHfvKlhQAwPo6dpTx4x74QDA=="],
 
-    "@effect/tsgo-darwin-arm64": ["@effect/tsgo-darwin-arm64@0.80.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-lMd3ZhtsMOOQ01pn9Nn1Sjzf0muKYaMK49oS3AivjMuuGII3KcMjH6TGDTKw7989ebbTXhZQXhKHBoRmpucajQ=="],
+    "@effect/tsgo-darwin-arm64": ["@effect/tsgo-darwin-arm64@0.81.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-3uFt3hyBneXlDnKf6wEGmyFDR1tubC8zV5HmawOpjJaAGYAgrcFx4rYWwF9apBW5GwvJttdK965En3R2KF29Pw=="],
 
-    "@effect/tsgo-darwin-x64": ["@effect/tsgo-darwin-x64@0.80.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-aJktY9RCx6kwK5AbGillpS2ytMcAvRgszqhKqQAnfFuIZ9MfwkWwJ5ywDhVmpbeM5nRXd2DYNuUJXM2F/lINZA=="],
+    "@effect/tsgo-darwin-x64": ["@effect/tsgo-darwin-x64@0.81.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-Ij3JwW37q+IikRoruUxQqCQU3B+InrddC+j/uhhlJ+MCL7GHxgZpl1dm1/4Jm+RdCH1Ux3U16xM9y2k+Cha8Jg=="],
 
-    "@effect/tsgo-linux-arm": ["@effect/tsgo-linux-arm@0.80.0", "", { "os": "linux", "cpu": "arm" }, "sha512-zVjA+Vj5W9hmPlEXGYNpeAAdQFnVQWGAVRZvFmrtL26I9Dhht/KRBMGDWalw/fk+IjPVgDYr8JnSQu9jMezFsQ=="],
+    "@effect/tsgo-linux-arm": ["@effect/tsgo-linux-arm@0.81.0", "", { "os": "linux", "cpu": "arm" }, "sha512-YJqEEU1HP/niM1xyHYxcVf1GTwAiJn2CieHsYsY776eueNhkhuL75vTjWGcNuONNK59dkngt2z5SQx+IECN6Zw=="],
 
-    "@effect/tsgo-linux-arm64": ["@effect/tsgo-linux-arm64@0.80.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-ii3pDdGxDJT9e06sD/VJ90Kzlr9yZD71LGX7x9AlxpUQSfrpfHNtKUw0TRqlx1wI7dwyUJH0MhqzeAbRF8jGRw=="],
+    "@effect/tsgo-linux-arm64": ["@effect/tsgo-linux-arm64@0.81.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-8fvGC6cHjnVRc79F6i/qnn3VCL3KQAdQ3kGMKSuO6YeydlYuq0cQpEIk79+g06apgw7e8Y5+w5b1XpGqPDvXzQ=="],
 
-    "@effect/tsgo-linux-x64": ["@effect/tsgo-linux-x64@0.80.0", "", { "os": "linux", "cpu": "x64" }, "sha512-lTh06tQHK9COeS8RmDa+Jn5aOdVJQqDDo/GrLkpfcFgcyU2U2D407vepJyLOGXtwFw70LDAK8mdJ36bLHLpKBg=="],
+    "@effect/tsgo-linux-x64": ["@effect/tsgo-linux-x64@0.81.0", "", { "os": "linux", "cpu": "x64" }, "sha512-SV/Fi79FjSfxRg4G9krcfNK7NNgriPQ0EdqLE2F8c0a9XBza64s1pD4zf9HcbUNY5ncL5Xw/weoirs8O+piljw=="],
 
-    "@effect/tsgo-win32-arm64": ["@effect/tsgo-win32-arm64@0.80.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-0c1uqwx9vz8xzYF7y91Mi+i8vhooEYRMPKQZJU1Ho1jl2HJmZYfFglQgfssqPCAGjeYGwyDV+/0xX8bsAvPkGQ=="],
+    "@effect/tsgo-win32-arm64": ["@effect/tsgo-win32-arm64@0.81.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-s9w0g5M9F1+BICAuBICKXkzTJO0hmI3ODo0Yd8ZlwNR1cKo0+ZUpHQ31Is+BW0q3uLCy0zQhZVVaXhQr9pd2Vw=="],
 
-    "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.80.0", "", { "os": "win32", "cpu": "x64" }, "sha512-e6Q3Z9QMoSAUvmrElbyd8hDG234G8KflPZup+p/rm/aJt3PvLWCioWVEr1yTHfZRD1IDgF5JYWRtDB6exNlszw=="],
+    "@effect/tsgo-win32-x64": ["@effect/tsgo-win32-x64@0.81.0", "", { "os": "win32", "cpu": "x64" }, "sha512-vRa31Hdx9zQYx785LtaR2RVDekVKSZD9VgbQgfV5wQO3PrHPwfM1/khZ1LThSXpw+jWNJKo24qn11/AIVhe4xA=="],
 
     "@opencode/client": ["@opencode/client@2.7.0", "", { "dependencies": { "@opencode/protocol": "2.7.0", "@opencode/schema": "2.7.0" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-o2KF++i1Td+06a1rtfZa02IVeuHXmXoAWB53iVLmrQDsPep/ChjZ0axxVEmHzJNLntnDO2t/w2nzSIOf1ykDjA=="],
 
