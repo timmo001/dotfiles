@@ -172,7 +172,9 @@ test("work changed after the copy is left alone", async () => {
   const prepared = await call("restore", { paths: ["file.txt"] });
   await writeFile(join(repo, "file.txt"), "second\n");
 
-  await expect(Effect.runPromise(prepared.run)).rejects.toThrow("changed after it was checked");
+  const stale = await Effect.runPromise(prepared.run).catch(String);
+
+  expect(stale).toContain("changed after it was checked");
   expect(await bytes(join(repo, "file.txt"))).toEqual(Buffer.from("second\n"));
 });
 
@@ -220,7 +222,9 @@ test("removing without force copies an unreferenced commit, asks for ignored fil
   expect(asked.resource).toBe(`worktree_remove ${tree} would lose build/.env, build/nested/`);
   await rm(join(tree, "build"), { recursive: true });
   await writeFile(join(tree, "file.txt"), "changed\n");
-  await expect(Effect.runPromise((await call("worktree_remove", { path: tree })).run)).rejects.toThrow("modified");
+  const refused = await Effect.runPromise((await call("worktree_remove", { path: tree })).run).catch(String);
+
+  expect(refused).toContain("modified");
   sh("git checkout --quiet file.txt", tree);
 
   const recover = await discardAndRecover("worktree_remove", { path: tree });
