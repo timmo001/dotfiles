@@ -6,6 +6,7 @@
   "devDependencies": {
     "@oxlint/plugins": "1.99.0",
     "@timmo001/oxlint-rules": "0.7.1",
+    "@types/bun": "1.5.0",
     "@types/chrome": "0.3.10",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",

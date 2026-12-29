@@ -83,9 +83,9 @@ async function run(
     stderr: "pipe",
   });
 
-  if (options.stdin !== undefined) {
-    child.stdin.write(options.stdin);
-    child.stdin.end();
+  if (options.stdin !== undefined && child.stdin) {
+    void child.stdin.write(options.stdin);
+    void child.stdin.end();
   }
 
   const [stdout, stderr, exitCode] = await Promise.all([

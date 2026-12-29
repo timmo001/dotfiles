@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["bun"]
+  },
+  "include": [
+    "pi-coding-agent.d.ts",
+    "pi/.pi/agent/extensions/*.ts",
+    "scripts/.local/share/herdr-plugins/plannotator/*.ts"
+  ]
+}
