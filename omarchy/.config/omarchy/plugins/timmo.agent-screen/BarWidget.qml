@@ -89,9 +89,13 @@ BarWidget {
     panel.hostWidget = root
     panel.service = root.service
   }
-  // The service owns the IPC target, so it reaches the panel through here
+  // The service owns the IPC target, so it reaches the panel through here. As
+  // a screen goes, its bar's widget can look active just before it's
+  // destroyed, so it never takes over from one that is.
   function register() {
-    if (root.service && root.activeInstance) root.service.panelHost = root
+    if (!root.service || !root.activeInstance) return
+    if (root.service.panelHost && root.service.panelHost.activeInstance) return
+    root.service.panelHost = root
   }
 
   visible: activeInstance && shown
