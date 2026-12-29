@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { Effect, FileSystem, Schema } from "effect";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -12,6 +13,16 @@ import type { RecapEntry } from "./updateSummary.js";
 
 /** Native messaging host name the dot links extension connects to. */
 export const DOT_LINKS_HOST_NAME = "dev.timmo.dot_links";
+
+/** Chromium's ID for an unpacked extension with no key: a hash of its folder. */
+export const unpackedExtensionId = (folder: string): string =>
+  createHash("sha256")
+    .update(folder)
+    .digest("hex")
+    .slice(0, 32)
+    .replace(/./g, (digit) =>
+      String.fromCharCode("a".charCodeAt(0) + Number.parseInt(digit, 16)),
+    );
 
 /** Extension ID, fixed by the `key` in `chromium-extension/manifest.json`. */
 export const DOT_LINKS_EXTENSION_ID = "gpoammoojdfocbjjmlkoklijfiflmpic";

@@ -56,6 +56,8 @@ const targetFile = () => runtimeFile("dot-overlay-copy.json");
 /** The copy as it is now; read by Quickshell and the native messaging host. */
 export const copyViewFile = () => runtimeFile("dot-overlay-copy-view.json");
 
+const videoFile = () => runtimeFile("dot-overlay-copy-video.json");
+
 /** The streams silenced, so they can be given their sound back. */
 const mutedFile = () => runtimeFile("dot-overlay-copy-muted.json");
 
@@ -170,6 +172,13 @@ const monitors = hyprctl("monitors").pipe(
   Effect.flatMap(Schema.decodeEffect(Monitors)),
 );
 
+const Page = Schema.Struct({
+  address: Schema.String,
+  title: Schema.String,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+
 const View = Schema.fromJsonString(
   Schema.Struct({
     pid: Schema.Finite,
@@ -181,15 +190,38 @@ const View = Schema.fromJsonString(
       w: Schema.Finite,
       h: Schema.Finite,
     }),
-    pages: Schema.Array(
-      Schema.Struct({
-        title: Schema.String,
-        width: Schema.Finite,
-        height: Schema.Finite,
-      }),
-    ),
+    pages: Schema.Array(Page),
+    copied: Schema.Array(Page),
     forced: Schema.Array(Schema.Finite),
   }),
+);
+
+const Span = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
+
+const Area = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  w: Span,
+  h: Span,
+});
+
+const Video = Schema.Struct({ crop: Area, part: Area });
+
+/** What the dot links extension says about one copied window's video. */
+const VideoMessage = Schema.fromJsonString(
+  Schema.Struct({
+    type: Schema.Literal("video"),
+    address: Schema.String,
+    video: Schema.NullOr(Video),
+  }),
+);
+
+/** The videos in copied windows, each with the native host that reported it. */
+const Videos = Schema.fromJsonString(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({ pid: Schema.Finite, ...Video.fields }),
+  ),
 );
 
 /** A file's text, or `""` while there is none. */
@@ -507,6 +539,7 @@ export const overlayCopyRelease = Effect.gen(function* () {
   for (const pid of yield* forced) yield* forceRender(pid, false);
 
   yield* remove(copyViewFile());
+  yield* remove(videoFile());
 
   if ((yield* readMuted).length > 0) yield* setMuted(() => []);
 }).pipe(Effect.withSpan("OverlayCopy.release"));
@@ -519,18 +552,68 @@ const alive = (pid: number) => {
   }
 };
 
+/** The videos reported by native hosts that are still running. */
+const readVideos = Effect.suspend(() => readText(videoFile())).pipe(
+  Effect.map((text) =>
+    Object.entries(
+      Option.getOrElse(Schema.decodeOption(Videos)(text), () => ({})),
+    ).filter(([, video]) => alive(video.pid)),
+  ),
+  Effect.map((entries) => new Map(entries)),
+);
+
+/** Records a window's video, or forgets the one this process reported. */
+const saveVideo = Effect.fn("OverlayCopy.saveVideo")(function* (
+  change: typeof VideoMessage.Type,
+) {
+  const videos = yield* readVideos;
+
+  if (change.video)
+    videos.set(change.address, { pid: process.pid, ...change.video });
+  else if (videos.get(change.address)?.pid === process.pid)
+    videos.delete(change.address);
+  else return;
+
+  writeFileAtomic(videoFile(), JSON.stringify(Object.fromEntries(videos)));
+});
+
+/** Chromium's messages from `input`, each after its length in 4 bytes. */
+const onMessages = (
+  input: NodeJS.ReadableStream,
+  received: (message: string) => void,
+) => {
+  let buffered = Buffer.alloc(0);
+
+  input.on("data", (chunk: Buffer) => {
+    buffered = Buffer.concat([buffered, chunk]);
+
+    while (buffered.length >= 4) {
+      const end = 4 + buffered.readUInt32LE(0);
+
+      if (buffered.length < end) break;
+
+      received(buffered.toString("utf8", 4, end));
+      buffered = buffered.subarray(end);
+    }
+  });
+};
+
 /**
- * The browser windows to mute, sent each time they change until `input`
- * closes, for the dot links extension. None once the copy's process has gone,
- * however it ended.
+ * The browser windows copied and to mute, sent each time they change until
+ * `input` closes, for the dot links extension, which sends back the videos in
+ * them. None once the copy's process has gone, however it ended.
  */
 export const followCopiedPages = Effect.fn("OverlayCopy.followPages")(
   function* (
     input: NodeJS.ReadableStream,
-    send: (pages: readonly CopyPage[]) => void,
+    send: (message: {
+      readonly pages: readonly CopyPage[];
+      readonly copied: readonly CopyPage[];
+    }) => void,
   ) {
     const fs = yield* FileSystem.FileSystem;
     const changed = yield* Queue.unbounded<void>();
+    const reports = yield* Queue.unbounded<string>();
     const name = basename(copyViewFile());
 
     yield* fs.watch(dirname(copyViewFile())).pipe(
@@ -539,22 +622,45 @@ export const followCopiedPages = Effect.fn("OverlayCopy.followPages")(
       Effect.forkScoped,
     );
 
+    onMessages(input, (message) => Queue.offerUnsafe(reports, message));
+
+    const reported = new Set<string>();
+
+    yield* Queue.take(reports).pipe(
+      Effect.flatMap(Schema.decodeEffect(VideoMessage)),
+      Effect.tap((change) => Effect.sync(() => reported.add(change.address))),
+      Effect.flatMap(saveVideo),
+      Effect.ignore,
+      Effect.forever,
+      Effect.forkScoped,
+    );
+
+    // The browser closing or the extension reloading takes its videos with it
+    yield* Effect.addFinalizer(() =>
+      Effect.forEach(reported, (address) =>
+        saveVideo({ type: "video", address, video: null }),
+      ).pipe(Effect.ignore),
+    );
+
     const follow = Effect.gen(function* () {
       let sent = "";
 
       while (true) {
         const view = yield* readView;
+        const live = Option.isSome(view) && alive(view.value.pid);
 
-        const pages =
-          Option.isSome(view) && alive(view.value.pid) ? view.value.pages : [];
+        const message = {
+          pages: live ? view.value.pages : [],
+          copied: live ? view.value.copied : [],
+        };
 
-        const next = JSON.stringify(pages);
+        const next = JSON.stringify(message);
 
-        if (next !== sent) send(pages);
+        if (next !== sent) send(message);
         sent = next;
 
-        // A process that dies can't say so, so look while anything is muted
-        yield* pages.length > 0
+        // A process that dies can't say so, so look while anything is copied
+        yield* message.copied.length > 0
           ? Queue.take(changed).pipe(Effect.timeoutOption("2 seconds"))
           : Queue.take(changed);
       }
@@ -628,7 +734,11 @@ const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
 
   const fs = yield* FileSystem.FileSystem;
 
-  for (const file of [targetFile(), join(stateDir(), "overlays.json")])
+  for (const file of [
+    targetFile(),
+    videoFile(),
+    join(stateDir(), "overlays.json"),
+  ])
     yield* fs.watch(dirname(file)).pipe(
       Stream.filter((event) => basename(event.path) === basename(file)),
       Stream.runForEach(() => Queue.offer(changed, "file")),
@@ -722,7 +832,16 @@ export const overlayCopyRun = Effect.gen(function* () {
 
     const { layout, border, colour } = yield* readLayout;
     const views = yield* mediaViews(screens);
-    const plan = planCopy(target.value, windows, screens, layout, views);
+    const videos = yield* readVideos;
+
+    const plan = planCopy(
+      target.value,
+      windows,
+      screens,
+      layout,
+      views,
+      videos,
+    );
 
     if (!plan) {
       // Nothing left to copy, so nothing to come back to
@@ -746,6 +865,7 @@ export const overlayCopyRun = Effect.gen(function* () {
       border,
       colour,
       pages: plan.shown ? copiedPages(copied) : [],
+      copied: copiedPages(copied),
       forced: drawing,
     });
 

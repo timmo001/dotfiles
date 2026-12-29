@@ -1,5 +1,7 @@
-import { Effect, Option, Schema, Stdio, Stream } from "effect";
+import { join } from "node:path";
+import { Effect, FileSystem, Option, Schema, Stdio, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { unpackedExtensionId } from "../lib/dotLinksExtension.js";
 import {
   type TrackedCheckout,
   trackedCheckouts,
@@ -111,7 +113,13 @@ type NativeReply =
   | { readonly ok: false; readonly error: string };
 
 const writeFrame = (
-  message: NativeReply | { readonly pages: readonly CopyPage[] },
+  message:
+    | NativeReply
+    | {
+        readonly pages: readonly CopyPage[];
+        readonly copied: readonly CopyPage[];
+        readonly defluffer?: string;
+      },
 ) => {
   const payload = new TextEncoder().encode(JSON.stringify(message));
   const frame = new Uint8Array(4 + payload.byteLength);
@@ -171,13 +179,29 @@ const itemCheckout = Effect.fn("LinkNativeHost.itemCheckout")(function* (
   return checkouts.get(item.repo.toLowerCase()) ?? null;
 });
 
+/**
+ * Site Defluffer's ID, loaded unpacked from its tracked checkout; without one,
+ * a copy shows the whole window.
+ */
+const siteDefluffer = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const repo = "timmo001/site-defluffer";
+  const checkout = (yield* trackedCheckouts([repo])).get(repo);
+
+  return checkout
+    ? unpackedExtensionId(yield* fs.realPath(join(checkout.path, "extension")))
+    : undefined;
+}).pipe(Effect.catchCause(() => Effect.undefined));
+
 const answer = Effect.gen(function* () {
   const request = yield* readRequest;
 
   // The one request that keeps the port open, for `dot overlay copy`
   if (request.type === "listen") {
-    yield* followCopiedPages(process.stdin, (pages) => {
-      process.stdout.write(writeFrame({ pages }));
+    const defluffer = yield* siteDefluffer;
+
+    yield* followCopiedPages(process.stdin, (copy) => {
+      process.stdout.write(writeFrame({ ...copy, defluffer }));
     });
 
     return undefined;

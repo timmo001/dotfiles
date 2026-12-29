@@ -3922,7 +3922,7 @@ const overlayCommand = describe(
         ["dot overlay copy", "dot overlay copy workspace"],
         {
           description:
-            "Super + Shift + O runs it. The window stays where it is; its copy shows at the media screen's place and size while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit. While one is on, shown or waiting, the Overlays bar icon shows, and its panel (Ctrl + Alt + O) names what's copied and can end it.",
+            "Super + Shift + O runs it. The window stays where it is; its copy shows at the media screen's place and size while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit. While one is on, shown or waiting, the Overlays bar icon shows, and its panel (Ctrl + Alt + O) names what's copied and can end it. On a site Site Defluffer runs on, with a video playing in the window's front tab, the copy shows the video alone: dot links asks Site Defluffer, loaded from its tracked checkout, where it is.",
         },
       ),
       describe(

@@ -72,11 +72,20 @@ export interface CopyLayout {
   readonly pinned: string;
 }
 
-/** A browser window whose tab the dot links extension mutes. */
+/** A browser window whose tab the dot links extension mutes and crops to. */
 export interface CopyPage {
+  readonly address: string;
   readonly title: string;
   readonly width: number;
   readonly height: number;
+}
+
+/** The video in a copied window, as the dot links extension reports it. */
+export interface CopyVideo {
+  /** The part of the window to show, in fractions of the window. */
+  readonly crop: Rect;
+  /** Where that part sits in the whole video, in fractions of the video. */
+  readonly part: Rect;
 }
 
 /** One window of the copy. */
@@ -210,7 +219,7 @@ export const copyBox = (
  * the window closed, or the workspace has none left.
  *
  * @param taken - The media screen's views, by monitor name, from its monitor's top left.
- * @param crops - The part of a window to show, by address; all of it without one.
+ * @param videos - The video in a window, by address; all of the window shows without one.
  */
 export const planCopy = (
   target: CopyTarget,
@@ -218,7 +227,7 @@ export const planCopy = (
   monitors: readonly CopyMonitor[],
   layout: CopyLayout,
   taken: ReadonlyMap<string, readonly Rect[]> = new Map(),
-  crops: ReadonlyMap<string, Rect> = new Map(),
+  videos: ReadonlyMap<string, CopyVideo> = new Map(),
 ): CopyPlan | undefined => {
   const copied = copiedClients(target, clients);
   const first = copied[0];
@@ -255,35 +264,68 @@ export const planCopy = (
       ? { x: first.at[0], y: first.at[1], w: first.size[0], h: first.size[1] }
       : { x: source.x, y: source.y, ...whole };
 
-  const aspect = Math.max(1, frame.h) / Math.max(1, frame.w);
+  // The whole video, in its window's pixels
+  const heightPerWidth = ({ crop, part }: CopyVideo, { size }: CopyClient) =>
+    ((crop.h / part.h) * size[1]) / ((crop.w / part.w) * size[0]);
+
+  const only = target.kind === "window" ? videos.get(first.address) : undefined;
+
+  const aspect = only
+    ? heightPerWidth(only, first)
+    : Math.max(1, frame.h) / Math.max(1, frame.w);
+
+  const piece = (client: CopyClient): CopyPiece => {
+    const video = videos.get(client.address);
+    const { address } = client;
+
+    if (target.kind === "window")
+      return {
+        address,
+        rect: video?.part ?? WHOLE,
+        crop: video?.crop ?? WHOLE,
+      };
+
+    const [width, height] = client.size;
+    let [x, y] = client.at;
+    let [w, h] = client.size;
+    let part = WHOLE;
+
+    // The video alone, in the middle of its window's place
+    if (video) {
+      w = Math.min(width, height / heightPerWidth(video, client));
+      h = w * heightPerWidth(video, client);
+      x += (width - w) / 2;
+      y += (height - h) / 2;
+      part = video.part;
+    }
+
+    return {
+      address,
+      rect: {
+        x: (x - frame.x + part.x * w) / frame.w,
+        y: (y - frame.y + part.y * h) / frame.h,
+        w: (part.w * w) / frame.w,
+        h: (part.h * h) / frame.h,
+      },
+      crop: video?.crop ?? WHOLE,
+    };
+  };
 
   return {
     shown: !visible,
     source: source.name,
     screen: screen.name,
     box: copyBox(screen, layout, aspect, taken.get(screen.name) ?? []),
-    windows: copied.map((client) => ({
-      address: client.address,
-      rect:
-        target.kind === "window"
-          ? WHOLE
-          : {
-              x: (client.at[0] - frame.x) / frame.w,
-              y: (client.at[1] - frame.y) / frame.h,
-              w: client.size[0] / frame.w,
-              h: client.size[1] / frame.h,
-            },
-      crop: crops.get(client.address) ?? WHOLE,
-    })),
+    windows: copied.map(piece),
   };
 };
 
-/** The copied browser windows, for the dot links extension to mute. */
+/** The copied browser windows, for the dot links extension to mute and crop to. */
 export const copiedPages = (
   copied: readonly CopyClient[],
 ): readonly CopyPage[] =>
-  copied.flatMap(({ class: kind, title, size: [width, height] }) =>
-    isBrowser(kind) ? [{ title, width, height }] : [],
+  copied.flatMap(({ address, class: kind, title, size: [width, height] }) =>
+    isBrowser(kind) ? [{ address, title, width, height }] : [],
   );
 
 /** A stream playing sound, as PipeWire reports it. */
