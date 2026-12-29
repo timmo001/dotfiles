@@ -1,16 +1,14 @@
 /**
- * @file Nudges a session that goes idle with edited files and no change-review-handoff.
+ * @file Nudges a session that goes idle with edited files it hasn't handed over.
  */
 
 import { Plugin } from "@opencode/plugin/effect";
 import { Effect, Option, Schema, Stream } from "effect";
 
 const REVIEW_NUDGE =
-  "You changed files in this turn but have not handed the change off for review. " +
-  "Apply the change-review-handoff skill now. " +
-  "If it does not apply (the user said not to review, they already reviewed this exact diff, " +
-  "or the change is not finished because you are stopping to ask the user something), " +
-  "say which in one line and end the turn.";
+  "You changed files in this turn but haven't handed the change over. " +
+  "Follow the global agent instructions for what happens to a finished change. " +
+  "If it isn't finished, or this doesn't apply, say which in one line and end the turn.";
 
 const EDIT_TOOLS = new Set(["edit", "write", "patch", "apply_patch"]);
 
@@ -29,8 +27,9 @@ const isEdit = (tool: string, { path }: typeof ToolInput.Type) =>
 const isHandoff = (tool: string, { id, command }: typeof ToolInput.Type) =>
   tool === "plannotator" ||
   tool === "plannotator_inbox" ||
-  (tool === "skill" && id === "change-review-handoff") ||
-  ((tool === "bash" || tool === "shell") && command !== undefined && /\bplannotator\b/.test(command));
+  tool === "dot_git_commit" ||
+  (tool === "skill" && (id === "change-review-handoff" || id === "dot-ask-first")) ||
+  ((tool === "bash" || tool === "shell") && command !== undefined && /\b(plannotator|dot git commit)\b/.test(command));
 
 export default Plugin.define({
   id: "review-handoff-guard",

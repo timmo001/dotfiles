@@ -80,7 +80,7 @@ const STEERS: readonly Steer[] = [
   {
     matches: (resource) => /^git(\s+-C\s+\S+)?\s+(commit|ci)(\s|$)/.test(resource),
     message:
-      "Don't run `git commit`. Commit with the `dot_git_commit` tool (`dot git commit`), following the dot-git-commit skill, and only when the user has asked for a commit.",
+      "Don't run `git commit`. Commit with the `dot_git_commit` tool (`dot git commit`), following the dot-git-commit skill.",
   },
   ...GUIDANCE,
 ];
