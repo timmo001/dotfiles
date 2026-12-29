@@ -584,7 +584,7 @@ export const followCopiedPages = Effect.fn("OverlayCopy.followPages")(
 );
 
 const EVENTS =
-  /^(workspacev2|focusedmonv2|activespecial|moveworkspacev2|openwindow|closewindow|movewindowv2|changefloatingmode|fullscreen|pin|openlayer|closelayer|monitoraddedv2|monitorremovedv2|configreloaded)>>/;
+  /^(workspacev2|focusedmonv2|activespecial|moveworkspacev2|openwindow|closewindow|movewindowv2|changefloatingmode|fullscreen|pin|openlayer|closelayer|monitoraddedv2|monitorremovedv2|configreloaded|togglegroup|moveintogroup|moveoutofgroup)>>/;
 
 /** Anything that may change what the copy shows or what it mutes. */
 const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
