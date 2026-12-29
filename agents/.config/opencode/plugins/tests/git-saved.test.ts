@@ -1,0 +1,197 @@
+// oxlint-disable timmo-effect/prefer-platform-services -- these drive real git repositories and files directly
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { gitNamespace } from "../lib/cli-tools/git";
+
+let root: string;
+let repo: string;
+
+const sh = (command: string, cwd = repo) => {
+  const run = Bun.spawnSync(["sh", "-c", command], { cwd, env: process.env });
+
+  if (run.exitCode !== 0) throw new Error(`${command}\n${run.stderr.toString()}`);
+
+  return run.stdout.toString().trim();
+};
+
+const call = async (name: string, input: Record<string, string | boolean | string[]>) => {
+  const tool = gitNamespace.tools.find((entry) => entry.name === name);
+
+  if (tool === undefined) throw new Error(name);
+
+  return Effect.runPromise(tool.prepare(input, { directory: repo, sessionID: "test" }));
+};
+
+/** Run a call and the command its result gives, after git has collected all the garbage it can. */
+const discardAndRecover = async (name: string, input: Record<string, string | boolean | string[]>) => {
+  const prepared = await call(name, input);
+
+  expect(prepared.permission).toBeUndefined();
+
+  const output = String(await Effect.runPromise(prepared.run));
+  const recover = /Get it back until \S+ with: (.+)/.exec(output)?.[1];
+
+  expect(recover).toBeDefined();
+  sh("git reflog expire --expire=now --all && git gc --quiet --prune=now");
+
+  return () => sh(recover ?? "false", root);
+};
+
+const bytes = (path: string) => readFile(path);
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "git-saved-test-"));
+  repo = join(root, "repo");
+  await mkdir(repo);
+  Object.assign(process.env, {
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "test",
+    GIT_AUTHOR_EMAIL: "test@localhost",
+    GIT_COMMITTER_NAME: "test",
+    GIT_COMMITTER_EMAIL: "test@localhost",
+  });
+  sh("git init --quiet --initial-branch=main");
+  await writeFile(join(repo, ".gitignore"), ".env\n*.db\nnode_modules/\n");
+  await writeFile(join(repo, ".gitattributes"), "*.txt text eol=crlf\n");
+  await writeFile(join(repo, "file.txt"), "one\n");
+  await writeFile(join(repo, "gone.md"), "gone\n");
+  sh("git add . && git commit --quiet -m first");
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+test("a removed worktree comes back byte for byte", async () => {
+  const tree = join(root, "a tree");
+  sh(`git worktree add --quiet -b work '${tree}'`);
+  await writeFile(join(tree, "file.txt"), "staged\n");
+  sh("git add file.txt", tree);
+  await writeFile(join(tree, "file.txt"), "changed\nmixed\r\n");
+  await writeFile(join(tree, "new.bin"), new Uint8Array([0, 13, 10, 255, 10]));
+  sh("rm gone.md && ln -s new.bin link", tree);
+  await mkdir(join(tree, "node_modules"));
+  await writeFile(join(tree, "node_modules", "x.db"), "cache");
+  const hook = join(repo, ".git", "hooks", "reference-transaction");
+  await writeFile(hook, `#!/bin/sh\ntouch '${join(root, "hooked")}'\n`, { mode: 0o755 });
+  const before = sh("git status --porcelain", tree);
+  const index = sh("git rev-parse --path-format=absolute --git-path index", tree);
+  const untouched = await bytes(index);
+  const prepared = await call("worktree_remove", { path: tree, force: true });
+
+  expect(prepared.resource).toBe(`--force ${tree}`);
+  expect(await bytes(index)).toEqual(untouched);
+  expect(sh("git status --porcelain", tree)).toBe(before);
+  expect(await Bun.file(join(root, "hooked")).exists()).toBe(false);
+  await rm(hook);
+
+  const recover = await discardAndRecover("worktree_remove", { path: tree, force: true });
+
+  expect(await Bun.file(join(tree, "file.txt")).exists()).toBe(false);
+  recover();
+
+  expect(await bytes(join(tree, "file.txt"))).toEqual(Buffer.from("changed\nmixed\r\n"));
+  expect(await bytes(join(tree, "new.bin"))).toEqual(Buffer.from([0, 13, 10, 255, 10]));
+  expect(sh("readlink link", tree)).toBe("new.bin");
+  expect(sh("git status --porcelain", tree)).toBe(before);
+  expect(sh("git show :file.txt", tree)).toBe("staged");
+  expect(sh("git branch --show-current", tree)).toBe("work");
+});
+
+test("a force deleted branch comes back", async () => {
+  sh("git switch --quiet -c side && echo side > side.md && git add side.md && git commit --quiet -m side");
+  const sha = sh("git rev-parse HEAD");
+  sh("git switch --quiet main");
+
+  const recover = await discardAndRecover("branch_delete", { branch: "side", force: true });
+
+  recover();
+  expect(sh("git rev-parse side")).toBe(sha);
+});
+
+test("a dropped stash goes back on the list", async () => {
+  await writeFile(join(repo, "file.txt"), "stashed\r\n");
+  sh("git stash push --quiet -m 'keep me'");
+  const sha = sh("git rev-parse stash@{0}");
+
+  const recover = await discardAndRecover("stash_drop", {});
+
+  expect(sh("git stash list")).toBe("");
+  recover();
+  expect(sh("git rev-parse stash@{0}")).toBe(sha);
+  expect(sh("git stash list")).toContain("keep me");
+});
+
+test("restored files come back byte for byte", async () => {
+  await writeFile(join(repo, "file.txt"), "staged\n");
+  sh("git add file.txt");
+  await writeFile(join(repo, "file.txt"), "changed\n");
+  await writeFile(join(repo, "gone.md"), "edited\n");
+
+  const recover = await discardAndRecover("restore", { paths: ["."], both: true });
+
+  expect(await bytes(join(repo, "gone.md"))).toEqual(Buffer.from("gone\n"));
+  recover();
+  expect(await bytes(join(repo, "file.txt"))).toEqual(Buffer.from("changed\n"));
+  expect(await bytes(join(repo, "gone.md"))).toEqual(Buffer.from("edited\n"));
+  expect(sh("git show :file.txt")).toBe("staged");
+});
+
+test("restoring from a revision copies the untracked file it overwrites", async () => {
+  sh("git rm --quiet gone.md && git commit --quiet -m removed");
+  await writeFile(join(repo, "gone.md"), "untracked\n");
+
+  const recover = await discardAndRecover("restore", { paths: ["gone.md"], source: "HEAD~1" });
+
+  recover();
+  expect(await bytes(join(repo, "gone.md"))).toEqual(Buffer.from("untracked\n"));
+});
+
+test("ignored files that aren't build output, and large files, ask", async () => {
+  const tree = join(root, "tree");
+  sh(`git worktree add --quiet --detach '${tree}'`);
+  await mkdir(join(tree, "config", "node_modules"), { recursive: true });
+  await writeFile(join(tree, "config", ".env"), "secret");
+  await writeFile(join(tree, "config", "node_modules", "a.db"), "cache");
+  await writeFile(join(tree, "app.db"), "data");
+  await writeFile(join(tree, "big"), "");
+  await truncate(join(tree, "big"), 60 * 1024 * 1024);
+
+  const prepared = await call("worktree_remove", { path: tree, force: true });
+
+  expect(prepared.permission).toEqual({ namespace: "git", tool: "discard" });
+  expect(prepared.resource).toBe(`worktree_remove ${tree} would lose app.db, config/.env, big (60 MB, too large to copy)`);
+  expect((await stat(join(tree, "app.db"))).isFile()).toBe(true);
+});
+
+test("work changed after the copy is left alone", async () => {
+  await writeFile(join(repo, "file.txt"), "first\n");
+  const prepared = await call("restore", { paths: ["file.txt"] });
+  await writeFile(join(repo, "file.txt"), "second\n");
+
+  await expect(Effect.runPromise(prepared.run)).rejects.toThrow("changed after it was checked");
+  expect(await bytes(join(repo, "file.txt"))).toEqual(Buffer.from("second\n"));
+});
+
+test("copies older than 30 days go, and newer ones stay", async () => {
+  sh("git update-ref refs/dot/saved/20000101T000000000Z-branch-old HEAD");
+  sh("git branch side");
+  await Effect.runPromise((await call("branch_delete", { branch: "side", force: true })).run);
+
+  expect(sh("git for-each-ref --format='%(refname)' refs/dot")).toMatch(/^refs\/dot\/saved\/\d+T\d+Z-branch-side$/);
+});
+
+test("a worktree mid merge asks", async () => {
+  const tree = join(root, "tree");
+  sh(`git worktree add --quiet -b work '${tree}'`);
+  sh("echo theirs > gone.md && git commit --quiet -am theirs");
+  sh("echo ours > gone.md && git commit --quiet -am ours", tree);
+  sh("git merge main >/dev/null 2>&1 || true", tree);
+
+  const prepared = await call("worktree_remove", { path: "tree", force: true });
+
+  expect(prepared.resource).toContain("would lose the merge in progress, unresolved conflicts");
+});
