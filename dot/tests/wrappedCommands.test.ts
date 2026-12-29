@@ -113,6 +113,23 @@ describe("a wrapped shell command", () => {
   });
 });
 
+describe("a substitution before a command", () => {
+  test.each([
+    'X="$(date)" ls',
+    'env X="$(date)" ls',
+    'X="$(date)" dot run -- ls',
+    'X="$(date)" /usr/bin/time ls',
+  ])("runs when both are harmless: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+
+  test("still judges what's inside it and after it", async () => {
+    expect(await effect('X="$(gh pr comment 1)" ls')).toBe("ask");
+    expect(await effect('env X="$(gh auth token)" ls')).toBe("deny");
+    expect(await effect('X="$(date)" gh pr comment 1')).toBe("ask");
+  });
+});
+
 describe("a listed command", () => {
   test.each([
     "op read op://a/b/c",

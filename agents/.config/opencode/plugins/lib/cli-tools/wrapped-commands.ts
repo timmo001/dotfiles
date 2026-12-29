@@ -431,7 +431,7 @@ const read = async (
       return;
     }
 
-    const { args, assigns } = stmt.cmd;
+    const { args } = stmt.cmd;
     const words = args.map((word) => readWord(word, source));
     const head = words[0];
 
@@ -455,14 +455,7 @@ const read = async (
       found.denied ??= DISGUISED_MESSAGE;
     }
 
-    // A substitution before a command runs another one first.
-    if (assigns.some((assign) => /\$\(|`/.test(source(assign)))) found.unreadable = true;
-
-    if (programName(program.value) === "env") {
-      if (words.some((word) => word.value.includes("=") && /\$\(|`/.test(word.value))) found.unreadable = true;
-
-      if (!readEnv(words).runs) found.denied ??= NO_COMMAND;
-    }
+    if (programName(program.value) === "env" && !readEnv(words).runs) found.denied ??= NO_COMMAND;
 
     const allowed = covered || namedAllow(rules, written) || namedAllow(rules, whole);
     const asWritten = stmt.start === first.start;
