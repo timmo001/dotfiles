@@ -1,5 +1,6 @@
 import { Duration, Effect, Layer, Schema } from "effect";
 import { type ClientNamespace, clientTools, commandExists, runCliOutput, toToolError } from "./tool";
+import { trustResource } from "./trust-resource";
 
 const tool = clientTools(Layer.empty);
 
@@ -176,7 +177,7 @@ export const miseNamespace: ClientNamespace = {
         directory,
         path: Schema.optionalKey(Schema.String).annotate({ description: "A config file or directory" }),
       }),
-      resource: (input) => input.path ?? input.directory ?? "here",
+      resource: (input, context) => trustResource(cwd(input, context), input.path),
       summary: (input) => `mise trust ${input.path ?? ""}`.trim(),
       run: (input, context) => mise(["trust", ...(input.path === undefined ? [] : [input.path])], cwd(input, context)),
     }),
