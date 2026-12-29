@@ -32,6 +32,7 @@ import {
   streamsToMute,
 } from "../lib/overlayCopy.js";
 import { HOME_DIR } from "../lib/paths.js";
+import { acquireFileLock } from "../lib/fileLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { fail, isHiddenOutput, notify, say } from "./AgentScreen.js";
 
@@ -847,6 +848,11 @@ const toggle = Effect.fn("OverlayCopy.toggle")(function* (
   next: CopyTarget,
   what: string,
 ) {
+  // A second press waits here, then finds what the first one started
+  yield* acquireFileLock(runtimeFile("dot-overlay-copy.lock"), {
+    wait: "5 seconds",
+  });
+
   const current = yield* readTarget;
   const active = yield* running;
 
@@ -870,7 +876,7 @@ const toggle = Effect.fn("OverlayCopy.toggle")(function* (
 
   yield* say(message);
   yield* notify("Media screen", message);
-});
+}, Effect.scoped);
 
 /** `dot overlay copy`: copy the focused window, or end its copy. */
 export const overlayCopyWindow = Effect.gen(function* () {
