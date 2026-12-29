@@ -15,22 +15,48 @@ export interface PermissionRule {
 /** What a request resolves to. */
 export type PermissionEffect = PermissionRule["effect"];
 
+/** `*` as any run of characters, found piece by piece so that a long input can't make it backtrack. */
+const glob = (input: string, pattern: string): boolean => {
+  const [first = "", ...rest] = pattern.split("*");
+  const last = rest.pop();
+
+  if (last === undefined) return input === first;
+
+  if (input.length < first.length + last.length || !input.startsWith(first) || !input.endsWith(last)) return false;
+
+  let at = first.length;
+
+  for (const part of rest) {
+    const found = input.indexOf(part, at);
+
+    if (found < 0) return false;
+
+    at = found + part.length;
+  }
+
+  return at <= input.length - last.length;
+};
+
 /**
  * Whether `input` matches the `*` and `?` pattern. `*` matches anything including `/`, and a trailing ` *`
  * also matches with no argument. Case-sensitive, as OpenCode is outside Windows.
  */
 export const wildcardMatch = (input: string, pattern: string): boolean => {
   const normalized = input.replaceAll("\\", "/");
+  const wanted = pattern.replaceAll("\\", "/");
 
-  let escaped = pattern
-    .replaceAll("\\", "/")
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*")
-    .replace(/\?/g, ".");
+  if (wanted.includes("?")) {
+    let escaped = wanted
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*")
+      .replace(/\?/g, ".");
 
-  if (escaped.endsWith(" .*")) escaped = `${escaped.slice(0, -3)}( .*)?`;
+    if (escaped.endsWith(" .*")) escaped = `${escaped.slice(0, -3)}( .*)?`;
 
-  return new RegExp(`^${escaped}$`, "s").test(normalized);
+    return new RegExp(`^${escaped}$`, "s").test(normalized);
+  }
+
+  return glob(normalized, wanted) || (wanted.endsWith(" *") && glob(normalized, wanted.slice(0, -2)));
 };
 
 /** The effect of the last rule matching the action and resource, or `ask` when none matches. */

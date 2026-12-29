@@ -14,7 +14,7 @@ import { hyprctlNamespace } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
 import { denialMessage } from "./lib/cli-tools/denial-message";
-import { mayWrapCommand, type Steer, wrapperVerdict } from "./lib/cli-tools/env-permission";
+import { judgeShell, LISTED_ACTION, loadParser, type ShellVerdict } from "./lib/cli-tools/wrapped-commands";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { omarchyNamespace } from "./lib/cli-tools/omarchy";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
@@ -26,7 +26,7 @@ import {
   yarnNamespace,
 } from "./lib/cli-tools/package-managers";
 import { pacmanNamespace } from "./lib/cli-tools/pacman";
-import type { PermissionRule } from "./lib/cli-tools/permission-policy";
+import { type PermissionRule, strictest } from "./lib/cli-tools/permission-policy";
 import { pitchforkNamespace } from "./lib/cli-tools/pitchfork";
 import { type CodeModeCatalogue, type CodeModeTool, shellNudge } from "./lib/cli-tools/shell-nudge";
 import { shellSteer } from "./lib/cli-tools/shell-steer";
@@ -341,36 +341,102 @@ export default Plugin.define({
           return rules;
         }).pipe(Effect.catchCause(() => Effect.succeed(undefined)));
 
-      // `env ...` and `VAR=value ...` reach the rules as one resource, so the wrapped command's own rules
-      // never run on them: judge the command they run instead. A command that would only ask, with a
-      // proper route, is denied with that route: the agent retries instead of waiting on a prompt. A rule
-      // that allows the command still wins. A command word written in disguise or held in a variable is denied
-      // with a message to write it plainly. Requests the rules themselves deny never reach this hook, so they
-      // carry no message.
+      // Each shell call's command line, for what the resources leave out, and what was approved for it.
+      const calls = new Map<string, { readonly line: string; readonly approved: Set<string> }>();
+      const decodeShellInput = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }));
+      const isUpkeepRun = Schema.is(Schema.Struct({ upkeep: Schema.Struct({ run: Schema.String }) }));
+      const parser = loadParser();
+
+      yield* context.tool.hook("execute.before", (event) =>
+        Effect.sync(() => {
+          if (event.tool !== "shell" && event.tool !== "bash") return;
+
+          const input = decodeShellInput(event.input);
+
+          if (Option.isNone(input)) return;
+
+          // A call that is stopped never reaches execute.after, so the oldest make way.
+          if (calls.size >= 200) calls.delete(calls.keys().next().value ?? "");
+
+          calls.set(event.id, { line: input.value.command, approved: new Set() });
+        }),
+      );
+
+      // Commands wrapped in `env`, `bash -c`, `xargs` and the like reach the rules as one resource, so their own
+      // rules never run on them: judge every command the line runs. A command that would only ask, with a proper
+      // route, is denied with that route: the agent retries instead of waiting on a prompt. One the rules list
+      // under `shell.listed` gets a prompt of its own, raised here, after every deny. Requests the rules
+      // themselves deny never reach this hook, so they carry no message.
       yield* context.permission.hook("evaluate", (event) =>
         Effect.gen(function* () {
-          const catalogue = event.action === "shell" && event.effect !== "deny" ? yield* listed : undefined;
-          const steer: Steer = (commands, rules) => shellSteer(event.action, commands, { rules, catalogue });
+          if (event.action !== "shell" || event.effect === "deny") return;
 
-          if (event.action === "shell" && event.effect !== "deny" && event.resources.some(mayWrapCommand)) {
-            const verdict = wrapperVerdict(event.resources, event.effect, yield* readRules(event), steer);
+          const rules = yield* readRules(event);
+          const catalogue = yield* listed;
+          const call = event.source === undefined ? undefined : calls.get(event.source.id);
+          const incoming = event.effect;
 
-            if (verdict !== undefined) {
-              event.effect = verdict.effect;
-              event.message = verdict.message;
+          const verdict: ShellVerdict = yield* Effect.tryPromise(() =>
+            judgeShell({
+              resources: event.resources,
+              line: call?.line,
+              incoming,
+              rules,
+              steer: (commands, rules) => shellSteer(event.action, commands, { rules, catalogue }),
+              parser,
+            }),
+          ).pipe(
+            Effect.timeout("2 seconds"),
+            Effect.orElseSucceed((): ShellVerdict => ({ effect: strictest([incoming, "ask"]), listed: [] })),
+          );
+
+          event.effect = verdict.effect;
+          event.message = verdict.message;
+
+          // An Upkeep run has nobody to answer for rules that can't be read, so it is refused.
+          if (rules === undefined && verdict.effect === "ask") {
+            const metadata = yield* context.session.get({ sessionID: event.sessionID }).pipe(
+              Effect.map((session) => session.metadata),
+              Effect.orElseSucceed(() => undefined),
+            );
+
+            if (isUpkeepRun(metadata)) {
+              event.effect = "deny";
+              event.message = "The permission rules of this run couldn't be read, so the command is refused.";
 
               return;
             }
           }
 
-          if (event.effect !== "ask") return;
+          const unapproved = verdict.listed.filter((command) => !call?.approved.has(command));
 
-          const message = steer(event.resources, yield* readRules(event));
+          if (unapproved.length === 0) return;
 
-          if (message === undefined) return;
-
+          // Denied until approved, so that whatever stops the prompt leaves the command refused.
           event.effect = "deny";
-          event.message = message;
+
+          yield* context.permission
+            .assert({
+              sessionID: event.sessionID,
+              agent: event.agent,
+              source: event.source,
+              action: LISTED_ACTION,
+              resources: unapproved,
+            })
+            .pipe(
+              Effect.matchEffect({
+                onFailure: (error) =>
+                  Effect.sync(() => {
+                    event.message = error.message;
+                  }),
+                onSuccess: () =>
+                  Effect.sync(() => {
+                    event.effect = verdict.effect;
+
+                    for (const command of unapproved) call?.approved.add(command);
+                  }),
+              }),
+            );
         }),
       );
 
@@ -381,13 +447,16 @@ export default Plugin.define({
         Effect.gen(function* () {
           if (event.tool !== "shell" && event.tool !== "bash") return;
 
+          calls.delete(event.id);
+
           if (event.status !== "error") return;
 
           const rules = yield* readRules(event);
 
           if (rules === undefined) return;
 
-          const message = denialMessage(event.error.error, rules);
+          const cause = event.error.error;
+          const message = yield* Effect.promise(() => denialMessage(cause, rules, parser));
 
           if (message === undefined) return;
 

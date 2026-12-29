@@ -1,0 +1,194 @@
+import { describe, expect, test } from "bun:test";
+import type { PermissionRule } from "../../agents/.config/opencode/plugins/lib/cli-tools/permission-policy";
+import {
+  judgeShell,
+  loadParser,
+} from "../../agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands";
+
+const shell = (
+  resource: string,
+  effect: PermissionRule["effect"],
+): PermissionRule => ({ action: "shell", resource, effect });
+
+const listed = (resource: string): PermissionRule => ({
+  action: "shell.listed",
+  resource,
+  effect: "ask",
+});
+
+const rules: PermissionRule[] = [
+  { action: "*", resource: "*", effect: "allow" },
+  shell("env *", "ask"),
+  shell("timeout *", "ask"),
+  shell("gh *", "ask"),
+  shell("gh pr view*", "allow"),
+  shell("gh auth *", "deny"),
+  shell("env MODE=dry bash -c 'gh mytool *'", "allow"),
+  listed("op read *"),
+  listed("docker stop immich*"),
+];
+
+const parser = loadParser();
+
+/**
+ * What a request comes to when it reaches the rules as one command, which they allow unless `incoming` says
+ * otherwise.
+ */
+const judge = (line: string, incoming: PermissionRule["effect"] = "allow") =>
+  judgeShell({ resources: [line], line, incoming, rules, parser });
+
+const effect = async (line: string, incoming?: PermissionRule["effect"]) =>
+  (await judge(line, incoming)).effect;
+
+describe("a wrapped shell command", () => {
+  test.each([
+    'bash -lc "cd /tmp && gh pr comment 1 -b x"',
+    "bash -c $'gh pr comment 1 -b \\'x\\''",
+    "eval 'gh pr comment 1 -b x'",
+    "xargs -I{} gh pr comment 1 -b {}",
+    "xargs -I{} sh -c '{}'",
+    "find . -name x -exec gh pr comment 1 -b {} \\;",
+    "setsid nice -n 5 mise x -- dot run --timeout 5s -- gh pr comment 1",
+    "mise x -c 'gh pr comment 1'",
+    "bash <<'EOF'\ngh pr comment 1\nEOF",
+    "ssh host 'gh pr comment 1'",
+    "ssh -o ConnectTimeout=5 host gh pr comment 1",
+    "ssh host 'cd /tmp && gh pr comment 1'",
+    "bash -c 'for i in 1 2; do echo \"$(gh pr comment $i)\"; done'",
+    "/usr/bin//gh pr comment 1 -b x",
+    "nice /usr/bin/gh pr comment 1",
+    ">/dev/null gh pr comment 1",
+    "time -p gh pr comment 1",
+    "B=echo; eval 'B=gh'; $B pr comment 1",
+    "B=echo; printf -vB gh; $B pr comment 1",
+    "B=echo; read B; $B pr comment 1",
+    "G=$(which gh); $G pr comment 1",
+    "bash -c '((gh pr comment 1) && (true))'",
+    "bash -c 'echo \"'",
+    "env -C relative ls",
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "bash -c 'echo hi; gh pr view 1'",
+    'eval "echo hi"',
+    "xargs -I{} gh pr view {}",
+    "bash -c 'export A=1; x=$(date); if [ -f a ]; then echo \"$x\"; fi'",
+    "bash x.sh",
+    "G=echo; $G pr comment 1",
+    "env MODE=dry bash -c 'gh mytool go'",
+    "command -v gh",
+    "adb=/opt/platform-tools/adb; $adb devices",
+    "mise exec -- go env GOBIN",
+    "mise exec -- nix eval --apply 'p: p'",
+    "bash -c 'env X=1 ls'",
+    "ssh host systemctl list-units 'up*'",
+    "ssh $OPTS host uptime",
+    "ssh host",
+    "ssh host uptime",
+    "setsid ~/sdk/emulator/emulator -avd x",
+    'sdk=/opt/sdk; setsid "$sdk/emulator/emulator" -avd x',
+    "TOKEN=x ~/bin/tool run",
+    'find . -name "*.ts" -exec grep -l "gh pr" {} +',
+  ])("leaves alone: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+
+  test.each([
+    "timeout 5 bash -c 'gh auth token'",
+    "env X=1 gh auth token",
+    "\\gh pr view 1",
+    "env",
+    "env -u HOME",
+  ])("denies: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test("never turns an ask into allow, except the one `env` gets for itself", async () => {
+    expect(await effect("bash -c 'echo hi'", "ask")).toBe("ask");
+    expect(await effect("env X=1 ls", "ask")).toBe("allow");
+    expect(await effect("timeout 5 ls", "ask")).toBe("ask");
+    expect(await effect("env X=1 gh pr comment 1", "ask")).toBe("ask");
+  });
+});
+
+describe("a listed command", () => {
+  test.each([
+    "op read op://a/b/c",
+    "bash -c 'op read op://a/b/c'",
+    "env X=1 op read op://a/b/c",
+    'docker stop "immich_server"',
+    "ssh nas docker stop immich_server",
+  ])("is prompted for on its own: %s", async (line) => {
+    const verdict = await judge(line, line.startsWith("env") ? "ask" : "allow");
+
+    expect(verdict.effect).toBe("allow");
+    expect(verdict.listed).toHaveLength(1);
+  });
+
+  test("is one prompt for all of a call, and leaves the rest asking", async () => {
+    const verdict = await judge(
+      "bash -c 'op read a; op read b; gh pr comment 1'",
+    );
+
+    expect(verdict.listed).toEqual(["op read a", "op read b"]);
+    expect(verdict.effect).toBe("ask");
+  });
+
+  test("is never prompted for beside a denied one", async () => {
+    const verdict = await judge("bash -c 'op read a; gh auth token'");
+
+    expect(verdict).toMatchObject({ effect: "deny", listed: [] });
+  });
+
+  test("is refused when the session's rules deny it", async () => {
+    const session: PermissionRule[] = [
+      ...rules,
+      shell("gh *", "deny"),
+      shell("*/gh *", "deny"),
+    ];
+
+    for (const line of [
+      "env X=1 gh pr comment 1",
+      'bash -c "gh pr comment 1"',
+      "G=gh; $G pr comment 1",
+      "bash -c 'op read a; gh pr comment 1'",
+    ]) {
+      const verdict = await judgeShell({
+        resources: [line],
+        line,
+        incoming: "allow",
+        rules: session,
+        parser,
+      });
+
+      expect(verdict).toMatchObject({ effect: "deny", listed: [] });
+    }
+  });
+});
+
+describe("without the parser", () => {
+  const missing = loadParser(() => Promise.reject(new Error("missing")));
+
+  const without = (line: string) =>
+    judgeShell({
+      resources: [line],
+      line,
+      incoming: "allow",
+      rules,
+      parser: missing,
+    });
+
+  test("wrapped commands ask", async () => {
+    for (const line of ["bash -c ls", "env X=1 ls", "X=1 ls", "ssh host ls"]) {
+      expect((await without(line)).effect).toBe("ask");
+    }
+  });
+
+  test("plain commands keep their effect, and listed ones their prompt", async () => {
+    expect((await without("git status")).effect).toBe("allow");
+    expect((await without("ssh host")).effect).toBe("allow");
+    expect((await without("op read a")).listed).toEqual(["op read a"]);
+  });
+});
