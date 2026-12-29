@@ -15,7 +15,33 @@ apt-get -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold -y upgrade
 apt-get -o DPkg::Lock::Timeout=600 -y autoremove --purge
 apt-get autoclean
 
-# The NVIDIA driver may have changed, so the GPU's CDI spec follows it
+# The NVIDIA driver may have changed, so the GPU's CDI spec, which names its
+# files by version, follows it. The new driver can't be read until a reboot
+# loads its kernel module, so this unit refreshes the spec at each boot, before
+# the user's containers start.
 if command -v nvidia-ctk >/dev/null 2>&1; then
-	nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+	cat >/etc/systemd/system/dot-nvidia-cdi.service <<'EOF'
+# Written by dot-system-upgrade
+[Unit]
+Description=Refresh the GPU's CDI spec for the loaded NVIDIA driver
+Wants=nvidia-persistenced.service
+After=nvidia-persistenced.service
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	systemctl daemon-reload
+	systemctl enable dot-nvidia-cdi.service
+
+	if [ "$(cat /sys/module/nvidia/version 2>/dev/null)" = "$(modinfo -F version nvidia)" ]; then
+		systemctl start dot-nvidia-cdi.service
+	else
+		echo "The NVIDIA driver changed: the GPU's CDI spec is refreshed at the next boot"
+	fi
 fi
