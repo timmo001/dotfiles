@@ -1,5 +1,5 @@
 /**
- * @file Exposes everyday CLIs and Effect clients as typed Code Mode tools.
+ * @file Exposes everyday CLIs and Effect clients as typed Code Mode tools, and judges wrapped shell commands (`bash -c`, `ssh`, `xargs` and the like) by the permission rules.
  */
 
 import { resolve } from "node:path";

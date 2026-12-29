@@ -20,6 +20,15 @@ export const LISTED_ACTION = "shell.listed";
 const NO_COMMAND =
   `\`env\` with no command prints the whole environment, which can hold secrets. Run the command itself, or \`printenv NAME\` for one variable. ${SECRETS_MESSAGE}`;
 
+/** The variable that lets mise load config files nobody has trusted. */
+const TRUST_VARIABLE = "MISE_TRUSTED_CONFIG_PATHS";
+
+const TRUST_MESSAGE = `Don't set \`${TRUST_VARIABLE}\`: it goes round mise's trust check. Trust the config file with the mise trust tool (\`tools.mise.trust\` through execute) instead.`;
+
+/** A folder of its own under `/tmp/opencode`, such as a test's, may be trusted this way. */
+const isScratchFolders = (value: string): boolean =>
+  value.split(":").every((path) => /^\/tmp\/opencode\/[^/.]/.test(path) && !path.split("/").includes(".."));
+
 const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 
 /** Programs that run another one named somewhere after them. */
@@ -32,6 +41,12 @@ const USUAL_FOLDERS = /^(?:\/usr(?:\/local)?)?\/s?bin\//;
 
 /** Arguments of a runner that can't be the program it runs. */
 const NOT_A_PROGRAM = /^-|=|\s|^\d+(?:\.\d+)?[smhd]?$|^\{\}$|^$/;
+
+/** A piece of a variable's value that splitting can't turn into anything but itself. */
+const PLAIN_TEXT = /^[\w./=:@%+,~-]+$/;
+
+/** A word that starts with a command substitution, rather than arithmetic. */
+const SUBSTITUTION = /^(?:\$\((?!\()|`)/;
 const MAX_LENGTH = 200_000;
 const MAX_SCRIPTS = 64;
 const MAX_DEPTH = 4;
@@ -72,8 +87,8 @@ interface Command {
   readonly seen: boolean;
   /** Whether it is inside a command an allow rule names. */
   readonly covered: boolean;
-  /** Whether it is an `env` that runs something, which is judged on its own. */
-  readonly hides?: boolean;
+  /** Whether it is an `env` or `timeout` that runs something, which is judged on its own. */
+  readonly wraps?: boolean;
 }
 
 /** A directory `env -C` moves to before it runs the command. */
@@ -124,8 +139,10 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
   };
 
   const value = word.parts.map((part) => text(part, false)).join("");
+  const raw = source(word);
 
-  return { raw: source(word), value, plain };
+  // `$=name` and the like expand in zsh, though they read as text.
+  return { raw, value, plain: plain && !/^\$[=~^]/.test(raw) };
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -172,6 +189,10 @@ const readEnv = (words: readonly Arg[]) => {
   return { directories, scripts, runs: runs || scripts.length > 0 };
 };
 
+/** Whether the command is an `env` or `timeout` with something to run. */
+const wraps = (name: string, words: readonly Arg[]): boolean =>
+  name === "env" ? readEnv(words).runs : name === "timeout" && words.length > 2;
+
 /** How often the tree names a variable other than to expand it. */
 const mentions = (tree: Script, name: string): number => {
   const assignment = new RegExp(`^${name}(?:$|\\[|\\+?=)`);
@@ -186,6 +207,19 @@ const mentions = (tree: Script, name: string): number => {
   });
 
   return count;
+};
+
+/** The values the tree's assignments give the trust variable, however they are made. */
+const trustValues = (tree: Script): readonly Word[] => {
+  const found: Word[] = [];
+
+  JSON.stringify(tree, (_, node: Node | null) => {
+    if (node?.type === "Assign" && node.name?.value === TRUST_VARIABLE && node.value) found.push(node.value);
+
+    return node;
+  });
+
+  return found;
 };
 
 /** The statements that run one after another, so also the parts of `a && b` lists. */
@@ -230,18 +264,31 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
+  // Both walk the whole script, so each is worked out once however many commands use a variable.
+  let rewrites: boolean | undefined;
+  const mentioned = new Map<string, number>();
+
   /**
-   * What a variable holds where the script uses it: only when the script sets it once, to a plain word, before
-   * then, and nothing else in it could change it.
+   * The words a variable holds where the script uses it: only when the script sets it once, to plain text, before
+   * then, and nothing else in it could change it. Text with spaces is split as the shell splits it.
    */
-  const variable = (arg: Arg, at: number): Arg | undefined => {
+  const variable = (arg: Arg, at: number): readonly Arg[] | undefined => {
     const name = /^\$(?:(\w+)|\{(\w+)\})$/.exec(arg.value)?.slice(1).find(Boolean);
 
-    if (name === undefined || /(?:^|[;&|({\n])\s*(?:eval|source|\.)\s|\bprintf\s+-v|\b(?:declare|typeset|local)\s+-\w*n/.test(script))
-      return undefined;
+    if (name === undefined || overBudget(found)) return undefined;
+
+    rewrites ??= /(?:^|[;&|({\n])\s*(?:eval|source|\.)\s|\bprintf\s+-v|\b(?:declare|typeset|local)\s+-\w*n/.test(
+      script,
+    );
+
+    if (rewrites) return undefined;
 
     // The name anywhere but in a `$name` may be a second assignment, `read name`, `for name in` and the like.
-    if (mentions(tree, name) !== 1) return undefined;
+    const count = mentioned.get(name) ?? mentions(tree, name);
+
+    mentioned.set(name, count);
+
+    if (count !== 1) return undefined;
 
     for (const stmt of chained(tree.stmts)) {
       if (stmt.cmd?.type !== "CallExpr" || stmt.cmd.args.length > 0 || stmt.end > at) continue;
@@ -251,8 +298,12 @@ const read = async (
       if (assign?.value === undefined || assign.value === null || assign.append || assign.index) continue;
 
       const value = readWord(assign.value, source);
+      const words = value.value.split(/\s+/).filter(Boolean);
 
-      return value.plain && !/\s/.test(value.value) ? { ...value, raw: value.value } : undefined;
+      if (!value.plain || words.length === 0 || (words.length > 1 && words.some((word) => !PLAIN_TEXT.test(word))))
+        return undefined;
+
+      return words.map((word) => ({ raw: word, value: word, plain: true }));
     }
 
     return undefined;
@@ -286,9 +337,7 @@ const read = async (
       const text = [name === head.value ? head.raw : name, ...words.slice(1).map((word) => word.raw)].join(" ");
       const unquoted = [name, ...words.slice(1).map((word) => word.value)].join(" ");
 
-      const hides = name === "env" && readEnv(words).runs;
-
-      found.commands.push({ text, unquoted, seen: seen(text), covered: allowed, hides });
+      found.commands.push({ text, unquoted, seen: seen(text), covered: allowed, wraps: wraps(name, words) });
     }
 
     const name = tail ?? programName(head.value);
@@ -318,25 +367,55 @@ const read = async (
 
   /** The words of `env`, `mise` and `ssh` that hold a command line or move somewhere else. */
   const ownOptions = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean) => {
+    // These take `NAME=value` words, which the shell doesn't see as assignments.
+    if (/^(?:env|sudo|doas|pkexec)$/.test(name)) {
+      for (const word of words) {
+        const value = word.value.startsWith(`${TRUST_VARIABLE}=`) ? word.value.slice(TRUST_VARIABLE.length + 1) : "";
+
+        if (value !== "" && !isScratchFolders(value)) found.denied ??= TRUST_MESSAGE;
+      }
+    }
+
     if (name === "ssh") {
       // The remote shell runs what follows the host, joined. Which word the host is takes a table of ssh's
       // options, so the line from each word on is read as that script.
+      const quoted = /\s/.test(words.at(-1)?.value ?? "");
+      let parsed = false;
+      let failed = false;
+
       for (const [index, word] of words.entries()) {
         if (index < 2 || word.value.startsWith("-") || (index >= 12 && !/\s/.test(word.value))) continue;
+
+        // `-o Name=value` is an option's argument: what follows it isn't a command when it starts another option.
+        if (/^\w+=\S*$/.test(word.value) && words[index + 1]?.value.startsWith("-")) continue;
 
         // A quoted, globbed or variable word is an argument or the host, unless it is the whole script, as `"$CMD"`.
         const script = index === words.length - 1 && /^\$|`/.test(word.value);
 
         if ((!word.plain || word.raw !== word.value) && !/\s/.test(word.value) && !script) continue;
 
-        await inner(
-          words
-            .slice(index)
-            .map((item) => item.value)
-            .join(" "),
-          allowed,
-        );
+        const line = words
+          .slice(index)
+          .map((item) => item.value)
+          .join(" ");
+
+        const { unreadable } = found;
+
+        try {
+          await inner(line, allowed);
+          parsed = true;
+        } catch (error) {
+          // Starting at the host or an option's argument can split a loop in two, so only the quoted script must parse.
+          if (/\s/.test(word.value)) throw error;
+
+          failed = true;
+        }
+
+        // Before a quoted script, a variable it sets can't be followed from here, and its own reading says enough.
+        if (quoted && !/\s/.test(word.value)) found.unreadable = unreadable;
       }
+
+      if (failed && !parsed) found.unreadable = true;
 
       // A remote shell with no script of its own runs what it is given.
       const last = words.findLast((word) => !word.value.startsWith("-"));
@@ -371,7 +450,8 @@ const read = async (
       const at = words.findIndex((word) => (name === "dot" ? word.value === "run" : /^(?:exec|x)$/.test(word.value)));
 
       segments = at < 0 ? [] : [words.slice(at + 1)];
-    } else if (name === "find") {      segments = words.flatMap((word, at) => {
+    } else if (name === "find") {
+      segments = words.flatMap((word, at) => {
         if (!/^-(?:exec|ok)(?:dir)?$/.test(word.value)) return [];
 
         const end = words.findIndex((other, index) => index > at && /^[;+]$/.test(other.value));
@@ -383,25 +463,27 @@ const read = async (
     await ownOptions(name, words, stmt, allowed);
 
     for (const segment of segments) {
-      const first = segment.findIndex((word) => !NOT_A_PROGRAM.test(word.value));
+      // A substitution where the program goes, as in `env X=1 $(which tool)`, may be the program despite its spaces.
+      const first = segment.findIndex((word) => !NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value));
 
       // No program comes this far into a runner's words.
       for (const [index, word] of segment.slice(0, MAX_WORDS).entries()) {
         if (overBudget(found)) break;
 
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
-        const program = index === first && !word.plain ? (variable(word, stmt.start) ?? word) : word;
+        const held = index === first && !word.plain ? variable(word, stmt.start) : undefined;
+        const program = held?.[0] ?? word;
 
-        if (NOT_A_PROGRAM.test(program.value)) continue;
+        if (index !== first && NOT_A_PROGRAM.test(program.value)) continue;
 
         if (index !== first && (!program.plain || (program.raw !== program.value && !program.value.includes("/"))))
           continue;
 
-        const rest = segment.slice(index + 1);
+        const rest = [...(held?.slice(1) ?? []), ...segment.slice(index + 1)];
         const found_ = programName(program.value);
 
-        // `eval` is a builtin, so only another builtin runs it: after anything else it's a subcommand, as in `nix eval`.
-        if (found_ === "eval" && !/^(?:builtin|command|nocorrect|noglob|time)$/.test(name)) continue;
+        // `eval` and `export` are builtins, so only another builtin runs them: elsewhere they're subcommands, as in `nix eval`.
+        if (/^(?:eval|export)$/.test(found_) && !/^(?:builtin|command|nocorrect|noglob|time)$/.test(name)) continue;
 
         // What a runner in the list runs is among the words still to come.
         if (RUNNERS.has(found_)) {
@@ -413,7 +495,7 @@ const read = async (
             unquoted: [found_, ...rest.map((item) => item.value)].join(" "),
             seen: false,
             covered: allowed,
-            hides: found_ === "env" && readEnv(own).runs,
+            wraps: wraps(found_, own),
           });
         } else {
           await run([program, ...rest], stmt, allowed, () => false);
@@ -421,6 +503,14 @@ const read = async (
       }
     }
   };
+
+  // Before the assignments are left behind: each statement is judged without them.
+  for (const word of trustValues(tree)) {
+    const value = readWord(word, source);
+    const held = value.plain ? undefined : variable(value, word.start)?.[0];
+
+    if (!isScratchFolders((held ?? value).value)) found.denied ??= TRUST_MESSAGE;
+  }
 
   for (const stmt of statements(tree)) {
     if (stmt.cmd?.type !== "CallExpr") continue;
@@ -448,20 +538,22 @@ const read = async (
       end: Math.max(last.end, ...stmt.redirs.map((redirect) => redirect.word?.end ?? 0)),
     });
 
-    const program = head.plain ? head : (variable(head, stmt.start) ?? head);
+    const held = head.plain ? undefined : variable(head, stmt.start);
+    const program = held?.[0] ?? head;
+    const command = held === undefined ? words : [...held, ...words.slice(1)];
 
     // A quoted or escaped name is one the rules can't match, so it is refused, unless it's a quoted path.
     if (program === head && head.plain && head.raw !== head.value && !head.value.includes("/")) {
       found.denied ??= DISGUISED_MESSAGE;
     }
 
-    if (programName(program.value) === "env" && !readEnv(words).runs) found.denied ??= NO_COMMAND;
+    if (programName(program.value) === "env" && !readEnv(command).runs) found.denied ??= NO_COMMAND;
 
     const allowed = covered || namedAllow(rules, written) || namedAllow(rules, whole);
     const asWritten = stmt.start === first.start;
 
     await run(
-      [program, ...words.slice(1)],
+      command,
       stmt,
       allowed,
       (text) => depth === 0 && program === head && text === [head.raw, ...words.slice(1).map((word) => word.raw)].join(" ") &&
@@ -542,6 +634,9 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     ["shell", LISTED_ACTION, "external_directory"].some((action) => wildcardMatch(action, rule.action)),
   );
 
+  // Loading the parser doesn't count against the time to read the line.
+  const parse = await request.parser;
+
   const found: Found = {
     commands: [],
     directories: [],
@@ -549,8 +644,6 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     scripts: 0,
     deadline: Date.now() + TIME_LIMIT,
   };
-
-  const parse = await request.parser;
 
   if (parse === undefined) {
     found.commands.push(...resources.map((text) => ({ text, unquoted: text, seen: true, covered: false })));
@@ -599,17 +692,20 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     return { effect: "deny", message: "`env` moves to a directory the permission rules deny.", listed: [] };
   }
 
-  // `env *` asks about the form, not about what it runs.
-  const asksForEnv = (command: string) => {
+  // `env *` and `timeout *` ask about the form, not about what it runs.
+  const asksForForm = (command: string, form: RegExp) => {
     const rule = rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
 
-    return rule?.effect === "ask" && /^env\b/.test(rule.resource);
+    return rule?.effect === "ask" && form.test(rule.resource);
   };
+
+  // Inside a script, the form is the right one: `bash -c 'timeout 5 ls'` has no other way to stop `ls`.
+  const formOnly = (command: Command) => command.wraps === true && asksForForm(command.text, /^(?:env|timeout)\b/);
 
   const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.text))];
   // A listed command gets its own prompt, so an ask that comes only from that and from `env *` is settled by
   // judging what's inside.
-  const settles = (resource: string) => asksForEnv(resource) || listed.includes(resource.trim());
+  const settles = (resource: string) => asksForForm(resource, /^env\b/) || listed.includes(resource.trim());
 
   const settled =
     incoming === "ask" &&
@@ -618,7 +714,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
   const asks = commands.filter(
     (command) =>
-      !command.seen && !command.covered && command.shell === "ask" && !(command.hides && asksForEnv(command.text)),
+      !command.seen && !command.covered && command.shell === "ask" && !formOnly(command),
   );
 
   const effect = strictest([
@@ -628,7 +724,11 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   ]);
 
   if (effect === "ask" || asks.length > 0) {
-    const open = commands.filter((command) => !command.covered).map((command) => command.text);
+    // A request core allows had no `timeout` of its own to steer, only ones inside a script.
+    const open = commands
+      .filter((command) => !command.covered && !(incoming === "allow" && formOnly(command)))
+      .map((command) => command.text);
+
     const message = steer?.(open.length > 0 ? open : resources, request.rules);
 
     if (message !== undefined) return { effect: "deny", message, listed: [] };
