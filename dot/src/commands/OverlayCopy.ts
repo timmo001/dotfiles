@@ -650,7 +650,15 @@ const draw = Effect.fn("OverlayCopy.draw")(function* (
         ChildProcess.make(
           "qs",
           ["-p", join(configDir(), "quickshell", "timmo.media-copy")],
-          { stdin: "ignore", stdout: "inherit", stderr: "inherit" },
+          {
+            stdin: "ignore",
+            stdout: "inherit",
+            stderr: "inherit",
+            // Hyprland already scales it; the session-wide QT_SCALE_FACTOR would
+            // scale it twice and draw it off the screen
+            env: { QT_SCALE_FACTOR: "1" },
+            extendEnv: true,
+          },
         ),
       )
       .pipe(Effect.orElseSucceed(() => -1));
