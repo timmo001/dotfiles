@@ -2,8 +2,9 @@
 # Clear what finished agents leave on Station's disk. station-disk-prune runs it
 # daily; /tmp/opencode has its own rule in user-tmpfiles.d/opencode-scratch.conf.
 #
-# - Upkeep's worktrees, once every commit is on the default branch and nothing
-#   is uncommitted. Their branches stay.
+# - Worktrees made by Upkeep, by Herdr and by hand, once every commit is on the
+#   default branch and nothing is uncommitted. Their branches stay. Those
+#   Upkeep makes for its runs have an end date, and it removes them itself.
 # - node_modules and .venv in ~/.cache/agent-scratch. The rest of that folder
 #   (drafts, screenshots, rollback records) is meant to last, so it stays.
 # - Android emulators, which each project's Android task makes again.
@@ -15,13 +16,18 @@
 # Usage: station-agent-prune [--dry-run] [--idle-hours N] [--emulator-idle-hours N]
 set -euo pipefail
 
-WORKTREES="$HOME/repos/upkeep-worktrees"
+WORKTREES=(
+  "$HOME/repos/upkeep-worktrees"
+  "$HOME/.herdr/worktrees"
+  "$HOME/.cache/upkeep/worktrees"
+)
+UPKEEP_RUNS="$HOME/.cache/upkeep/worktrees"
 SCRATCH="$HOME/.cache/agent-scratch"
 EMULATORS="$HOME/.android/avd"
 
 dry_run=false
 idle_hours=24
-emulator_idle_hours=72
+emulator_idle_hours=24
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -110,16 +116,35 @@ remove_worktree() {
   git -C "$1" worktree remove "$1"
 }
 
-prune_worktrees() {
-  local dir git_dir changed removed=0 kept=0
-  for dir in "$WORKTREES"/*/; do
+# The linked worktrees up to N folders below a path, each ending in a null.
+# Nothing inside a repository is looked at, so its submodules are left out.
+worktrees_in() {
+  local dir
+  for dir in "$1"/*/; do
     dir=${dir%/}
-    # A linked worktree has a .git file, a clone of its own has a folder.
     # A symlink is skipped, as the checks would miss the folder it points at.
-    [[ ! -L $dir && -f $dir/.git ]] || continue
+    [[ -d $dir && ! -L $dir ]] || continue
+    # A linked worktree has a .git file, a clone of its own has a folder.
+    if [[ -f $dir/.git ]]; then
+      [[ $dir == "$UPKEEP_RUNS"/*/upkeep-* ]] || printf '%s\0' "$dir"
+    elif [[ ! -e $dir/.git && $2 -gt 1 ]]; then
+      worktrees_in "$dir" $(($2 - 1))
+    fi
+  done
+}
+
+prune_worktrees() {
+  local root dir git_dir changed removed=0 kept=0
+  local -a found=() some
+  for root in "${WORKTREES[@]}"; do
+    mapfile -d '' -t some < <(worktrees_in "$root" 3)
+    found+=("${some[@]}")
+  done
+  for dir in "${found[@]}"; do
     git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || continue
     changed=$(stat -c %Y "$git_dir/logs/HEAD" 2>/dev/null || echo "$now")
-    if [[ -e $git_dir/locked || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || used "$dir"; then
+    # Git won't remove a worktree with submodules checked out, so it's kept whole.
+    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || used "$dir"; then
       kept=$((kept + 1))
       continue
     fi
