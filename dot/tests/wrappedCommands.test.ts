@@ -211,6 +211,12 @@ describe("a listed command", () => {
     expect(verdict.listed).toHaveLength(1);
   });
 
+  test("is one prompt, not two, behind a plain assignment", async () => {
+    const verdict = await judge("A=1 B='x y' op read a", "ask");
+
+    expect(verdict).toMatchObject({ effect: "allow", listed: ["op read a"] });
+  });
+
   test("is one prompt for all of a call, and leaves the rest asking", async () => {
     const verdict = await judge(
       "bash -c 'op read a; op read b; gh pr comment 1'",
