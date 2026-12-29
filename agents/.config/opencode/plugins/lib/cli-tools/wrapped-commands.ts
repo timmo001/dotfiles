@@ -388,9 +388,14 @@ const read = async (
       const quoted = /\s/.test(words.at(-1)?.value ?? "");
       let parsed = false;
       let failed = false;
+      // Where the host comes, or soon after: the options and their values don't count towards the limit.
+      const operand = words.findIndex(
+        (word, index) => index > 0 && !word.value.startsWith("-") && !words[index - 1]?.value.startsWith("-"),
+      );
+      const limit = (operand < 0 ? words.length : operand) + 11;
 
       for (const [index, word] of words.entries()) {
-        if (index < 2 || word.value.startsWith("-") || (index >= 12 && !/\s/.test(word.value))) continue;
+        if (index < 2 || word.value.startsWith("-") || (index >= limit && !/\s/.test(word.value))) continue;
 
         // `-o Name=value` is an option's argument: what follows it isn't a command when it starts another option.
         if (/^\w+=\S*$/.test(word.value) && words[index + 1]?.value.startsWith("-")) continue;
