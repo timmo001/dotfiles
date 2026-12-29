@@ -199,33 +199,26 @@ const readEnv = (words: readonly Arg[]) => {
 const wraps = (name: string, words: readonly Arg[], depth: number): boolean =>
   name === "env" ? readEnv(words).runs : name === "timeout" && depth > 0 && words.length > 2;
 
-/** How often the tree names a variable other than to expand it. */
-const mentions = (tree: Script, name: string): number => {
-  const assignment = new RegExp(`^${name}(?:$|\\[|\\+?=)`);
-  let count = 0;
+/** What one walk of the whole tree finds, however deep it is nested. */
+const survey = (tree: Script) => {
+  /** Every literal other than the name in a `$name`. */
+  const literals: string[] = [];
+  /** The values assignments give the trust variable, however they are made. */
+  const trustValues: Word[] = [];
+  /** Every statement that runs a command or assigns. */
+  const statements: Stmt[] = [];
 
   JSON.stringify(tree, (key, node: Node | null) => {
-    if (key === "param") return undefined;
+    if (node?.type === "Lit" && key !== "param") literals.push(node.value);
 
-    if (node?.type === "Lit" && assignment.test(node.value)) count += 1;
+    if (node?.type === "Assign" && node.name?.value === TRUST_VARIABLE && node.value) trustValues.push(node.value);
 
-    return node;
-  });
-
-  return count;
-};
-
-/** The values the tree's assignments give the trust variable, however they are made. */
-const trustValues = (tree: Script): readonly Word[] => {
-  const found: Word[] = [];
-
-  JSON.stringify(tree, (_, node: Node | null) => {
-    if (node?.type === "Assign" && node.name?.value === TRUST_VARIABLE && node.value) found.push(node.value);
+    if (node?.type === "Stmt" && node.cmd?.type === "CallExpr") statements.push(node);
 
     return node;
   });
 
-  return found;
+  return { literals, trustValues, statements };
 };
 
 /** The statements that run one after another, so also the parts of `a && b` lists. */
@@ -235,19 +228,6 @@ const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
 
     return stmt.cmd?.type === "BinaryCmd" ? chained([stmt.cmd.x, stmt.cmd.y]) : [stmt];
   });
-
-/** Every statement in the tree that runs a command or assigns, wherever it is nested. */
-const statements = (tree: Script): readonly Stmt[] => {
-  const found: Stmt[] = [];
-
-  JSON.stringify(tree, (_, node: Node | null) => {
-    if (node?.type === "Stmt" && node.cmd?.type === "CallExpr") found.push(node);
-
-    return node;
-  });
-
-  return found;
-};
 
 const read = async (
   parse: Parse,
@@ -270,9 +250,18 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
-  // Both walk the whole script, so each is worked out once however many commands use a variable.
+  const { literals, trustValues, statements } = survey(tree);
+
+  // Worked out once however many commands use a variable.
   let rewrites: boolean | undefined;
   const mentioned = new Map<string, number>();
+
+  /** How often the script names a variable other than to expand it. */
+  const mentions = (name: string): number => {
+    const assignment = new RegExp(`^${name}(?:$|\\[|\\+?=)`);
+
+    return literals.filter((literal) => assignment.test(literal)).length;
+  };
 
   /**
    * The words a variable holds where the script uses it: only when the script sets it once, to plain text, before
@@ -290,7 +279,7 @@ const read = async (
     if (rewrites) return undefined;
 
     // The name anywhere but in a `$name` may be a second assignment, `read name`, `for name in` and the like.
-    const count = mentioned.get(name) ?? mentions(tree, name);
+    const count = mentioned.get(name) ?? mentions(name);
 
     mentioned.set(name, count);
 
@@ -525,14 +514,14 @@ const read = async (
   };
 
   // Before the assignments are left behind: each statement is judged without them.
-  for (const word of trustValues(tree)) {
+  for (const word of trustValues) {
     const value = readWord(word, source);
     const held = value.plain ? undefined : variable(value, word.start)?.[0];
 
     if (!isScratchFolders((held ?? value).value)) found.denied ??= TRUST_MESSAGE;
   }
 
-  for (const stmt of statements(tree)) {
+  for (const stmt of statements) {
     if (stmt.cmd?.type !== "CallExpr") continue;
 
     if (overBudget(found)) {
