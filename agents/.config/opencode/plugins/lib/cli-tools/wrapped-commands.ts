@@ -287,6 +287,7 @@ const read = async (
 
     for (const stmt of chained(tree.stmts)) {
       const cmd = stmt.cmd;
+
       // `export NAME=value` sets it as plainly as `NAME=value` on its own does.
       const assigns =
         cmd?.type === "CallExpr" && cmd.args.length === 0
@@ -386,10 +387,12 @@ const read = async (
       const quoted = /\s/.test(words.at(-1)?.value ?? "");
       let parsed = false;
       let failed = false;
+
       // Where the host comes, or soon after: the options and their values don't count towards the limit.
       const operand = words.findIndex(
         (word, index) => index > 0 && !word.value.startsWith("-") && !words[index - 1]?.value.startsWith("-"),
       );
+
       const limit = (operand < 0 ? words.length : operand) + 11;
 
       for (const [index, word] of words.entries()) {
@@ -717,6 +720,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   // spacing it was written with.
   const spaced = (command: string) => command.replace(/\s+/g, " ");
   const prompted = new Set(listed.map(spaced));
+
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 

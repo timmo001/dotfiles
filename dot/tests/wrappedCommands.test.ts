@@ -222,7 +222,10 @@ describe("a listed command", () => {
   test("is one prompt, not two, with extra spaces", async () => {
     const verdict = await judge("op   read   op://a/b/c", "ask");
 
-    expect(verdict).toMatchObject({ effect: "allow", listed: ["op read op://a/b/c"] });
+    expect(verdict).toMatchObject({
+      effect: "allow",
+      listed: ["op read op://a/b/c"],
+    });
   });
 
   test("is one prompt for all of a call, and leaves the rest asking", async () => {
