@@ -45,6 +45,9 @@ const NOT_A_PROGRAM = /^-|=|\s|^\d+(?:\.\d+)?[smhd]?$|^\{\}$|^$/;
 /** A piece of a variable's value that splitting can't turn into anything but itself. */
 const PLAIN_TEXT = /^[\w./=:@%+,~-]+$/;
 
+/** The plain `NAME=value` words in front of a command. */
+const ASSIGNMENTS = /^(?:\w+=(?:'[^']*'|"[^"$`\\]*"|[^\s'"$`\\;&|()<>]*)\s+)+/;
+
 /** A word that starts with a command substitution, rather than arithmetic. */
 const SUBSTITUTION = /^(?:\$\((?!\()|`)/;
 const MAX_LENGTH = 200_000;
@@ -705,9 +708,14 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const formOnly = (command: Command) => command.wraps === true && asksForForm(command.text, /^(?:env|timeout)\b/);
 
   const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.text))];
+
   // A listed command gets its own prompt, so an ask that comes only from that and from `env *` is settled by
-  // judging what's inside.
-  const settles = (resource: string) => asksForForm(resource, /^env\b/) || listed.includes(resource.trim());
+  // judging what's inside. The request may hold a listed command with its assignments still on it.
+  const settles = (resource: string) => {
+    const bare = resource.trim().replace(ASSIGNMENTS, "");
+
+    return asksForForm(resource, /^env\b/) || listed.includes(bare);
+  };
 
   const settled =
     incoming === "ask" &&
