@@ -189,9 +189,12 @@ const readEnv = (words: readonly Arg[]) => {
   return { directories, scripts, runs: runs || scripts.length > 0 };
 };
 
-/** Whether the command is an `env` or `timeout` with something to run. */
-const wraps = (name: string, words: readonly Arg[]): boolean =>
-  name === "env" ? readEnv(words).runs : name === "timeout" && words.length > 2;
+/**
+ * Whether the command is an `env`, or a `timeout` inside a script, with something to run. A script has no other
+ * way to limit one of its commands; a `timeout` on the line itself is still steered to the shell tool's own.
+ */
+const wraps = (name: string, words: readonly Arg[], depth: number): boolean =>
+  name === "env" ? readEnv(words).runs : name === "timeout" && depth > 0 && words.length > 2;
 
 /** How often the tree names a variable other than to expand it. */
 const mentions = (tree: Script, name: string): number => {
@@ -337,7 +340,7 @@ const read = async (
       const text = [name === head.value ? head.raw : name, ...words.slice(1).map((word) => word.raw)].join(" ");
       const unquoted = [name, ...words.slice(1).map((word) => word.value)].join(" ");
 
-      found.commands.push({ text, unquoted, seen: seen(text), covered: allowed, wraps: wraps(name, words) });
+      found.commands.push({ text, unquoted, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth) });
     }
 
     const name = tail ?? programName(head.value);
@@ -495,7 +498,7 @@ const read = async (
             unquoted: [found_, ...rest.map((item) => item.value)].join(" "),
             seen: false,
             covered: allowed,
-            wraps: wraps(found_, own),
+            wraps: wraps(found_, own, depth),
           });
         } else {
           await run([program, ...rest], stmt, allowed, () => false);
@@ -692,14 +695,13 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     return { effect: "deny", message: "`env` moves to a directory the permission rules deny.", listed: [] };
   }
 
-  // `env *` and `timeout *` ask about the form, not about what it runs.
+  // Any `env`, and a script's `timeout`, ask about the form, not about what they run.
   const asksForForm = (command: string, form: RegExp) => {
     const rule = rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
 
     return rule?.effect === "ask" && form.test(rule.resource);
   };
 
-  // Inside a script, the form is the right one: `bash -c 'timeout 5 ls'` has no other way to stop `ls`.
   const formOnly = (command: Command) => command.wraps === true && asksForForm(command.text, /^(?:env|timeout)\b/);
 
   const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.text))];
@@ -724,9 +726,8 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   ]);
 
   if (effect === "ask" || asks.length > 0) {
-    // A request core allows had no `timeout` of its own to steer, only ones inside a script.
     const open = commands
-      .filter((command) => !command.covered && !(incoming === "allow" && formOnly(command)))
+      .filter((command) => !command.covered && !formOnly(command))
       .map((command) => command.text);
 
     const message = steer?.(open.length > 0 ? open : resources, request.rules);

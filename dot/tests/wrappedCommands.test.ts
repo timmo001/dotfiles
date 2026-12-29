@@ -130,6 +130,41 @@ describe("a wrapped shell command", () => {
     expect(await effect(line)).toBe("deny");
   });
 
+  test.each(["X=1 timeout 40 ls", "env X=1 timeout 60 ls"])(
+    "still refuses a `timeout` on the line itself: %s",
+    async (line) => {
+      const steer = (commands: readonly string[]) =>
+        commands.some((command) => command.startsWith("timeout "))
+          ? "use the tool's timeout"
+          : undefined;
+
+      expect(
+        (
+          await judgeShell({
+            resources: [line],
+            line,
+            incoming: "allow",
+            rules,
+            steer,
+            parser,
+          })
+        ).effect,
+      ).toBe("deny");
+      expect(
+        (
+          await judgeShell({
+            resources: ["ls"],
+            line: `bash -c '${line}'`,
+            incoming: "allow",
+            rules,
+            steer,
+            parser,
+          })
+        ).effect,
+      ).toBe("allow");
+    },
+  );
+
   test("never turns an ask into allow, except the one `env` gets for itself", async () => {
     expect(await effect("bash -c 'echo hi'", "ask")).toBe("ask");
     expect(await effect("env X=1 ls", "ask")).toBe("allow");
