@@ -5,6 +5,8 @@
 # - Worktrees made by Upkeep, by Herdr and by hand, once every commit is on the
 #   default branch and nothing is uncommitted. Their branches stay. Those
 #   Upkeep makes for its runs have an end date, and it removes them itself.
+#   One that an unarchived OpenCode session works in stays, as does one with
+#   ignored files that can't be rebuilt, such as .env or a database.
 # - node_modules and .venv in ~/.cache/agent-scratch. The rest of that folder
 #   (drafts, screenshots, rollback records) is meant to last, so it stays.
 # - Android emulators, which each project's Android task makes again.
@@ -24,6 +26,7 @@ WORKTREES=(
 UPKEEP_RUNS="$HOME/.cache/upkeep/worktrees"
 SCRATCH="$HOME/.cache/agent-scratch"
 EMULATORS="$HOME/.android/avd"
+SESSIONS="$HOME/.local/share/opencode/opencode.db"
 
 dry_run=false
 idle_hours=24
@@ -106,6 +109,31 @@ landed() {
   [[ -z $merges ]] && ! grep -q '^+' <<<"$unlanded"
 }
 
+# Whether a worktree has ignored files that can't be rebuilt, which Git deletes
+# along with it without asking. A listing that fails counts as having some.
+has_secrets_or_data() {
+  local files
+  files=$(git -C "$1" ls-files --others --ignored --exclude-standard -- \
+    ':(glob)**/.env' ':(glob)**/.env.*' ':(glob)**/*.db' \
+    ':(glob)**/*.sqlite' ':(glob)**/*.sqlite3' \
+    ':(exclude,glob)**/.env.*example' ':(exclude,glob)**/.env.*sample' \
+    ':(exclude,glob)**/.env.*template' \
+    ':(exclude,glob)**/node_modules/**' ':(exclude,glob)**/.venv/**') || return 0
+  [[ -n $files ]]
+}
+
+# Whether an unarchived OpenCode session works in a folder or anything under it.
+# A database that can't be read counts as one that does.
+in_session() {
+  local found quote="'"
+  [[ -e $SESSIONS ]] || return 1
+  # instr compares literally, so nothing in a folder's name is a wildcard.
+  found=$(sqlite3 "file:$SESSIONS?mode=ro" "SELECT 1 FROM session_v2
+    WHERE time_archived IS NULL
+    AND instr(directory || '/', '${1//$quote/$quote$quote}/') = 1 LIMIT 1") || return 0
+  [[ -n $found ]]
+}
+
 # Remove a worktree, its packages first as they're nearly all of its files. No
 # --force, so Git still refuses one that has changes.
 remove_worktree() {
@@ -144,7 +172,7 @@ prune_worktrees() {
     git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || continue
     changed=$(stat -c %Y "$git_dir/logs/HEAD" 2>/dev/null || echo "$now")
     # Git won't remove a worktree with submodules checked out, so it's kept whole.
-    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || used "$dir"; then
+    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || has_secrets_or_data "$dir" || in_session "$dir" || used "$dir"; then
       kept=$((kept + 1))
       continue
     fi
