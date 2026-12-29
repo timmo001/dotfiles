@@ -34,6 +34,7 @@ jobs:
           filters: |
             dot:
               - 'dot/**'
+              - 'agents/.config/opencode/plugins/**'
               - 'mise.toml'
               - '.github/actions/setup-mise/**'
               - 'package.json'
