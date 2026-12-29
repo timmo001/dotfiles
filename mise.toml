@@ -69,7 +69,7 @@ run = "bun run build"
 [tasks."dot:typecheck"]
 description = "Type-check the dot source"
 dir = "dot"
-depends = ["dot:install"]
+depends = ["dot:install", "plugins:install"]
 run = "bunx tsc --noEmit"
 
 [tasks."dot:format"]
@@ -87,7 +87,7 @@ run = "bun run format:check"
 [tasks."dot:test"]
 description = "Run the dot test suite"
 dir = "dot"
-depends = ["dot:install"]
+depends = ["dot:install", "plugins:install"]
 run = "bun test tests --pass-with-no-tests"
 
 [tasks."dot:tear"]
