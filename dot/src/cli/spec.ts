@@ -56,6 +56,13 @@ import {
   overlayView,
   overlayVolume,
 } from "../commands/Overlay.js";
+import {
+  overlayCopyRelease,
+  overlayCopyRun,
+  overlayCopyStop,
+  overlayCopyWindow,
+  overlayCopyWorkspace,
+} from "../commands/OverlayCopy.js";
 import { agentsSync } from "../commands/AgentsSync.js";
 import { agentOxlint } from "../commands/AgentOxlint.js";
 import { agentLint } from "../commands/AgentLint.js";
@@ -3878,6 +3885,41 @@ const overlayCommand = describe(
         Command.make("status", {}, () => overlayStatus),
         "Say whether the media screen is on, how it shows and what's on it",
         ["dot overlay status"],
+      ),
+      describe(
+        Command.make("copy", {}, () => overlayCopyWindow).pipe(
+          Command.withSubcommands([
+            describe(
+              Command.make("workspace", {}, () => overlayCopyWorkspace),
+              "Copy the focused workspace, every window in its place, or end its copy",
+              ["dot overlay copy workspace"],
+              {
+                description: "Super + Alt + Shift + O runs it.",
+              },
+            ),
+            describe(
+              Command.make("stop", {}, () => overlayCopyStop),
+              "End the copy and give the sound back",
+              ["dot overlay copy stop"],
+            ),
+            describe(
+              Command.make("run", {}, () => overlayCopyRun),
+              "Keep the copy going (run by the dot-overlay-copy unit)",
+              ["dot overlay copy run"],
+            ),
+            describe(
+              Command.make("release", {}, () => overlayCopyRelease),
+              "Put back the sound the copy muted (run as the unit stops)",
+              ["dot overlay copy release"],
+            ),
+          ]),
+        ),
+        "Show a muted live copy of the focused window while you're elsewhere, or end it",
+        ["dot overlay copy", "dot overlay copy workspace"],
+        {
+          description:
+            "Super + Shift + O runs it. The window stays where it is; its copy shows at the media screen's place and size while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit.",
+        },
       ),
       describe(
         Command.make(

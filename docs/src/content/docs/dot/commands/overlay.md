@@ -21,6 +21,11 @@ search:
     - overlay send
     - overlay reload
     - overlay status
+    - overlay copy
+    - overlay copy workspace
+    - overlay copy stop
+    - overlay copy run
+    - overlay copy release
     - overlay open
     - overlay camera
     - overlay app
@@ -461,6 +466,111 @@ dot overlay status [flags]
 
 ```bash
 dot overlay status
+```
+
+## `dot overlay copy`
+
+Show a muted live copy of the focused window while you're elsewhere, or end it
+
+```text
+dot overlay copy <subcommand> [flags]
+```
+
+Super + Shift + O runs it. The window stays where it is; its copy shows at the media screen's place and size while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay copy
+dot overlay copy workspace
+```
+
+### `dot overlay copy workspace`
+
+Copy the focused workspace, every window in its place, or end its copy
+
+```text
+dot overlay copy workspace [flags]
+```
+
+Super + Alt + Shift + O runs it.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay copy workspace
+```
+
+### `dot overlay copy stop`
+
+End the copy and give the sound back
+
+```text
+dot overlay copy stop [flags]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay copy stop
+```
+
+### `dot overlay copy run`
+
+Keep the copy going (run by the dot-overlay-copy unit)
+
+```text
+dot overlay copy run [flags]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay copy run
+```
+
+### `dot overlay copy release`
+
+Put back the sound the copy muted (run as the unit stops)
+
+```text
+dot overlay copy release [flags]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot overlay copy release
 ```
 
 ## `dot overlay open`

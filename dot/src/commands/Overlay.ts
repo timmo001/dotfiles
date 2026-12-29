@@ -30,6 +30,7 @@ import {
   SHELL_TARGET,
   sizeView,
 } from "./AgentScreen.js";
+import { overlayCopyStatus } from "./OverlayCopy.js";
 
 /** The workspace hypr/monitors.lua puts on the media screen. */
 const WORKSPACE = "name:overlay";
@@ -1536,6 +1537,8 @@ export const overlayReload = Effect.fn("Overlay.reload")(function* (
 
 /** Say whether the media screen is on, how it shows, and what's on it. */
 export const overlayStatus = Effect.gen(function* () {
+  yield* overlayCopyStatus;
+
   const on = yield* mediaWindows;
 
   if (Option.isNone(on)) {
