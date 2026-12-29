@@ -2,7 +2,7 @@
 name: dot-git-commit
 license: Apache-2.0
 compatibility: Requires Git and the dot git commit gateway in a build-capable agent. Working-tree refresh uses the context CLI when injected commit context is unavailable or stale.
-description: Commit workflow using the dot git commit gateway, splitting a reviewed changeset into coherent commits by default. Use only after the user explicitly requests a commit or push, including /commit or /commit-push, or when the repository's AGENTS.md rollout rule allows one. Never infer authorisation for later changes; never run raw git commit.
+description: Commit workflow using the dot git commit gateway, splitting a changeset into coherent commits by default. Use for every commit or push, including /commit and /commit-push. The user's instructions, or the repository's AGENTS.md rollout rule, say when to commit and push; without either, only an explicit request allows it. Never run raw git commit.
 ---
 
 # Git Commit
@@ -13,15 +13,14 @@ staging, and message authoring around it.
 
 ## 1. Authorisation and posture
 
-- Only commit when the user asked to commit the current reviewed changeset (a
-  `/commit` or `/commit-push` invocation, or an explicit "commit this"
-  instruction). Drafting a message is not permission.
-- One request authorises the coherent commit series needed for that changeset.
-  It does not authorise a later change, a second changeset, or another push.
-  Ask or stop unless the user explicitly requests that follow-up work.
-- A repository whose `AGENTS.md` sets a rollout rule (such as committing and
-  pushing once a change is approved) stands in for the request there: commit
-  and push as that rule says.
+- The user's own instructions, or a rollout rule in the repository's
+  `AGENTS.md`, say when to commit and push: follow them.
+- Where they say nothing, only commit when the user asked to commit the current
+  reviewed changeset (a `/commit` or `/commit-push` invocation, or an explicit
+  "commit this" instruction). Drafting a message is not permission. One request
+  authorises the coherent commit series needed for that changeset, not a later
+  change, a second changeset or another push: ask or stop unless the user
+  requests that follow-up.
 - Run in a build agent. Raw `git commit` is denied in the OpenCode permission
   config; `dot git commit` is the allowed path. If `dot git commit` is denied,
   stop and report that this needs a build agent, do not fall back to `git commit`.
@@ -52,7 +51,7 @@ staging, and message authoring around it.
   step, or phase so each commit is concise and self-contained; do not lump an
   entire task into a single commit.
 - Make a single commit only when the user explicitly requests one or the
-  reviewed changeset contains only one coherent change.
+  changeset contains only one coherent change.
 - A staged set still requires relevance to the current request. Do not commit
   unrelated staged paths; ask before disturbing or partially committing a set
   the user staged.
@@ -130,7 +129,7 @@ dot git commit -m "<subject>" --dry-run       # preview, change nothing
   `upstream` remote without disabling protection for contribution forks. If the
   guard still rejects the commit, use a feature branch rather than bypassing it.
 
-## 6. Push (only when asked)
+## 6. Push
 
 ```bash
 dot git commit -m "<subject>" --push
@@ -140,9 +139,9 @@ dot git commit -m "<subject>" --push
   pushing so a moved-ahead remote fast-forwards, keeps merge commits (such as
   merging the base branch into a pull request branch) instead of flattening
   them, sets the upstream when missing, and never force-pushes. On a rebase conflict it aborts and keeps your commit for manual
-  integration. Only push when the user asked for this specific push (a
-  `/commit-push` invocation, or explicit "push") or the repository's rollout
-  rule allows it.
+  integration. Push when the user's instructions or the repository's rollout
+  rule say to; where they say nothing, only when the user asked for this
+  specific push (a `/commit-push` invocation, or explicit "push").
 - When a pre-push hook fails, don't ask what to do. Sort each failure by file:
   - In a file the push contains: fix it, commit the fix, and push again.
   - Only in files the push doesn't contain (such as the user's uncommitted
@@ -161,12 +160,12 @@ dot git commit -m "<subject>" --push
 - Before pushing a change to an Omarchy shell plugin's source (an
   `omarchy-plugin/` folder or a managed plugin repository), apply
   `omarchy-shell-quickshell` so the dotfiles bump is settled with the push.
-- Upkeep's Shepherd is opt in: a push never hands a pull request to it by
-  itself. Pass `--shepherd` only when the user asks for Shepherd on this pull
-  request; it hands over the branch's open pull request with Upkeep's default
-  setting and hours. With no open pull request nothing is handed over, so run
-  `dot git shepherd` once it's open. When the output says Shepherd isn't looking
-  after it, you may ask the user whether to hand it over, in the closing
+- A push never hands a pull request to Upkeep's Shepherd by itself; the user's
+  instructions say whether to. Pass `--shepherd` to hand over the branch's open
+  pull request with Upkeep's default setting and hours. With no open pull
+  request nothing is handed over, so run `dot git shepherd` once it's open.
+  Where the instructions say nothing, hand it over only when the user asks: when
+  the output says Shepherd isn't looking after it, you may ask in the closing
   next-steps question, and run `dot git shepherd` only on a yes. One Shepherd
   has stopped on counts as not looked after, and handing it over gives it back
   with its own setting and hours. While Shepherd is looking after a pull request,
