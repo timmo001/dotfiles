@@ -39,7 +39,11 @@ EOF
 	systemctl daemon-reload
 	systemctl enable dot-nvidia-cdi.service
 
-	if [ "$(cat /sys/module/nvidia/version 2>/dev/null)" = "$(modinfo -F version nvidia)" ]; then
+	loaded=$(cat /sys/module/nvidia/version 2>/dev/null || true)
+	installed=$(modinfo -F version nvidia 2>/dev/null || true)
+	if [ -z "$loaded" ]; then
+		echo "The NVIDIA driver isn't loaded, so the GPU's CDI spec is left as it is"
+	elif [ "$loaded" = "$installed" ]; then
 		systemctl start dot-nvidia-cdi.service
 	else
 		echo "The NVIDIA driver changed: the GPU's CDI spec is refreshed at the next boot"
