@@ -401,7 +401,7 @@ const setParams = Effect.fn("OverlayCopy.setParams")(function* (
   id: number,
   params:
     | { readonly softMute: boolean }
-    | { readonly mute: boolean; readonly channelVolumes: readonly number[] },
+    | { readonly mute: boolean; readonly channelVolumes?: readonly number[] },
 ) {
   const executor = yield* CommandExecutor;
 
@@ -457,7 +457,8 @@ const setMuted = Effect.fn("OverlayCopy.setMuted")(function* (
       yield* setParams(stream.id, { softMute: false }).pipe(Effect.ignore);
       yield* setParams(stream.id, {
         mute: stream.muted,
-        channelVolumes: stream.volumes,
+        // A stream on its way out can report none
+        ...(stream.volumes.length > 0 && { channelVolumes: stream.volumes }),
       }).pipe(Effect.ignore);
     }
 
@@ -706,7 +707,11 @@ export const overlayCopyRun = Effect.gen(function* () {
     const views = yield* mediaViews(screens);
     const plan = planCopy(target.value, windows, screens, layout, views);
 
-    if (!plan) break;
+    if (!plan) {
+      // Nothing left to copy, so nothing to come back to
+      yield* remove(targetFile());
+      break;
+    }
 
     const copied = copiedClients(target.value, windows);
     watched = new Set(copied.map((client) => client.address));
