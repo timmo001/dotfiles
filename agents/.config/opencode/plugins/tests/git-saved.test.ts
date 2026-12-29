@@ -162,7 +162,7 @@ test("ignored files that aren't build output, and large files, ask", async () =>
 
   const prepared = await call("worktree_remove", { path: tree, force: true });
 
-  expect(prepared.permission).toEqual({ namespace: "git", tool: "discard" });
+  expect(prepared.permission).toEqual({ namespace: "git", tool: "discard", alwaysAsk: true });
   expect(prepared.resource).toBe(`worktree_remove ${tree} would lose app.db, config/.env, big (60 MB, too large to copy)`);
   expect((await stat(join(tree, "app.db"))).isFile()).toBe(true);
 });
@@ -181,7 +181,78 @@ test("copies older than 30 days go, and newer ones stay", async () => {
   sh("git branch side");
   await Effect.runPromise((await call("branch_delete", { branch: "side", force: true })).run);
 
-  expect(sh("git for-each-ref --format='%(refname)' refs/dot")).toMatch(/^refs\/dot\/saved\/\d+T\d+Z-branch-side$/);
+  expect(sh("git for-each-ref --format='%(refname)' refs/dot")).toMatch(/^refs\/dot\/saved\/\d+T\d+Z-branch-side-\w+$/);
+});
+
+test("restoring before the first commit asks", async () => {
+  const empty = join(root, "empty");
+  sh(`git init --quiet '${empty}' && echo staged > '${empty}/f' && git -C '${empty}' add f && echo edited > '${empty}/f'`);
+
+  const prepared = await call("restore", { directory: empty, paths: ["f"] });
+
+  expect(prepared.resource).toContain("would lose uncommitted work");
+});
+
+test("a file name that isn't UTF-8 asks", async () => {
+  const tree = join(root, "tree");
+  sh(`git worktree add --quiet --detach '${tree}'`);
+  sh(`echo data > "$(printf 'bad\\377name')"`, tree);
+  await writeFile(join(tree, "file.txt"), "changed\n");
+
+  const prepared = await call("worktree_remove", { path: tree, force: true });
+
+  expect(prepared.resource).toContain("isn't valid UTF-8");
+});
+
+test("removing without force copies an unreferenced commit, asks for ignored files and refuses changes", async () => {
+  const tree = join(root, "tree");
+  sh(`git worktree add --quiet --detach '${tree}'`);
+  sh("echo side > side.md && git add side.md && git commit --quiet -m side", tree);
+  const sha = sh("git rev-parse HEAD", tree);
+  await mkdir(join(tree, "build", "nested"), { recursive: true });
+  await writeFile(join(tree, "build", ".env"), "secret");
+  await writeFile(join(tree, "build", "out.js"), "built");
+  sh("git init --quiet build/nested", tree);
+  await writeFile(join(repo, ".git", "info", "exclude"), "build/\n");
+
+  const asked = await call("worktree_remove", { path: tree });
+
+  expect(asked.resource).toBe(`worktree_remove ${tree} would lose build/.env, build/nested/`);
+  await rm(join(tree, "build"), { recursive: true });
+  await writeFile(join(tree, "file.txt"), "changed\n");
+  await expect(Effect.runPromise((await call("worktree_remove", { path: tree })).run)).rejects.toThrow("modified");
+  sh("git checkout --quiet file.txt", tree);
+
+  const recover = await discardAndRecover("worktree_remove", { path: tree });
+
+  recover();
+  expect(sh("git rev-parse HEAD", tree)).toBe(sha);
+});
+
+test("a removed worktree comes back with its renames, without its branch", async () => {
+  const tree = join(root, "tree");
+  sh(`git worktree add --quiet -b work '${tree}'`);
+  sh("git mv gone.md moved.md && echo more >> moved.md", tree);
+  const before = sh("git status --porcelain", tree);
+
+  const recover = await discardAndRecover("worktree_remove", { path: tree, force: true });
+
+  sh("git branch -D work");
+  recover();
+  expect(sh("git status --porcelain", tree)).toBe(before);
+  expect(await bytes(join(tree, "moved.md"))).toEqual(Buffer.from("gone\nmore\n"));
+});
+
+test("unstaging keeps a staged version the file no longer holds", async () => {
+  await writeFile(join(repo, "gone.md"), "staged\n");
+  sh("git add gone.md");
+  await writeFile(join(repo, "gone.md"), "later\n");
+
+  const recover = await discardAndRecover("restore", { paths: ["gone.md"], staged: true });
+
+  recover();
+  expect(sh("git show :gone.md")).toBe("staged");
+  expect(await bytes(join(repo, "gone.md"))).toEqual(Buffer.from("later\n"));
 });
 
 test("a worktree mid merge asks", async () => {
