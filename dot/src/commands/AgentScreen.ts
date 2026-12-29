@@ -38,7 +38,13 @@ export class AgentScreenError extends Schema.TaggedError<AgentScreenError>()(
   { message: Schema.String },
 ) {}
 
-const MonitorSchema = Schema.Struct({
+// Hyprland gives named workspaces, such as agent and overlay, no id
+const WorkspaceSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.Finite),
+  name: Schema.String,
+});
+
+export const MonitorSchema = Schema.Struct({
   id: Schema.Finite,
   name: Schema.String,
   x: Schema.Finite,
@@ -47,27 +53,26 @@ const MonitorSchema = Schema.Struct({
   height: Schema.Finite,
   scale: Schema.Finite,
   focused: Schema.Boolean,
-  // Hyprland gives named workspaces, such as agent and overlay, no id
-  activeWorkspace: Schema.Struct({
-    id: Schema.optionalKey(Schema.Finite),
-    name: Schema.String,
-  }),
+  activeWorkspace: WorkspaceSchema,
 });
 
-const ClientSchema = Schema.Struct({
+export const ClientSchema = Schema.Struct({
   address: Schema.String,
   class: Schema.String,
   pid: Schema.Finite,
   title: Schema.String,
   fullscreen: Schema.Finite,
   monitor: Schema.Finite,
-  workspace: Schema.Struct({ name: Schema.String }),
+  workspace: WorkspaceSchema,
 });
 
-const CursorSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+export const CursorSchema = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+});
 
 /** hyprctl reports `{}` when no window has focus. */
-const ActiveWindowSchema = Schema.Struct({
+export const ActiveWindowSchema = Schema.Struct({
   address: Schema.optionalKey(Schema.String),
 });
 

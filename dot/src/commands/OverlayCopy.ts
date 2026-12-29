@@ -34,7 +34,16 @@ import {
 import { HOME_DIR } from "../lib/paths.js";
 import { acquireFileLock } from "../lib/fileLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
-import { fail, isHiddenOutput, notify, say } from "./AgentScreen.js";
+import {
+  ActiveWindowSchema,
+  ClientSchema,
+  CursorSchema,
+  fail,
+  isHiddenOutput,
+  MonitorSchema,
+  notify,
+  say,
+} from "./AgentScreen.js";
 
 const UNIT = "dot-overlay-copy";
 
@@ -51,23 +60,16 @@ export const copyViewFile = () => runtimeFile("dot-overlay-copy-view.json");
 const mutedFile = () => runtimeFile("dot-overlay-copy-muted.json");
 
 const Pair = Schema.Tuple([Schema.Finite, Schema.Finite]);
-const Workspace = Schema.Struct({ id: Schema.Finite });
 
 const Clients = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
-      address: Schema.String,
-      class: Schema.String,
-      pid: Schema.Finite,
-      title: Schema.String,
+      ...ClientSchema.fields,
       mapped: Schema.Boolean,
       hidden: Schema.Boolean,
       floating: Schema.Boolean,
       pinned: Schema.Boolean,
-      fullscreen: Schema.Finite,
       focusHistoryID: Schema.Finite,
-      monitor: Schema.Finite,
-      workspace: Workspace,
       at: Pair,
       size: Pair,
     }),
@@ -77,21 +79,11 @@ const Clients = Schema.fromJsonString(
 const Monitors = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
-      id: Schema.Finite,
-      name: Schema.String,
-      x: Schema.Finite,
-      y: Schema.Finite,
-      width: Schema.Finite,
-      height: Schema.Finite,
-      scale: Schema.Finite,
+      ...MonitorSchema.fields,
       transform: Schema.Finite,
-      focused: Schema.Boolean,
       reserved: Schema.Array(Schema.Finite),
-      activeWorkspace: Workspace,
-      // Without an id while none is open
-      specialWorkspace: Schema.Struct({
-        id: Schema.optionalKey(Schema.Finite),
-      }),
+      // Empty while none is open
+      specialWorkspace: MonitorSchema.fields.activeWorkspace,
     }),
   ),
 );
@@ -821,13 +813,7 @@ const pointedAt = Effect.gen(function* () {
   if (Option.isNone(view) || !view.value.shown) return false;
 
   const cursor = yield* hyprctl("cursorpos").pipe(
-    Effect.flatMap(
-      Schema.decodeEffect(
-        Schema.fromJsonString(
-          Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
-        ),
-      ),
-    ),
+    Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(CursorSchema))),
   );
 
   const monitor = (yield* monitors).find(
@@ -882,11 +868,7 @@ const toggle = Effect.fn("OverlayCopy.toggle")(function* (
 export const overlayCopyWindow = Effect.gen(function* () {
   const active = yield* hyprctl("activewindow").pipe(
     Effect.flatMap(
-      Schema.decodeEffect(
-        Schema.fromJsonString(
-          Schema.Struct({ address: Schema.optionalKey(Schema.String) }),
-        ),
-      ),
+      Schema.decodeEffect(Schema.fromJsonString(ActiveWindowSchema)),
     ),
   );
 
@@ -925,10 +907,17 @@ export const overlayCopyWorkspace = Effect.gen(function* () {
     current.value.kind === "workspace" &&
     current.value.id === id;
 
-  if (!ours && copiedClients({ kind: "workspace", id }, all).length === 0) {
+  if (
+    id === undefined ||
+    (!ours && copiedClients({ kind: "workspace", id }, all).length === 0)
+  ) {
     if ((yield* running) && (yield* pointedAt)) return yield* overlayCopyStop;
 
-    return yield* fail("This workspace has no windows to copy");
+    return yield* fail(
+      id === undefined
+        ? "A named workspace can't be copied"
+        : "This workspace has no windows to copy",
+    );
   }
 
   yield* toggle({ kind: "workspace", id }, `workspace ${id}`);

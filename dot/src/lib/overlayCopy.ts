@@ -20,6 +20,12 @@ export type CopyTarget =
   | { readonly kind: "window"; readonly address: string }
   | { readonly kind: "workspace"; readonly id: number };
 
+/** Hyprland gives a named workspace, such as the media screen's, no id. */
+export interface CopyWorkspace {
+  readonly id?: number;
+  readonly name?: string;
+}
+
 /** A window, as `hyprctl -j clients` reports it. */
 export interface CopyClient {
   readonly address: string;
@@ -33,7 +39,7 @@ export interface CopyClient {
   readonly fullscreen: number;
   readonly focusHistoryID: number;
   readonly monitor: number;
-  readonly workspace: { readonly id: number };
+  readonly workspace: CopyWorkspace;
   readonly at: readonly [number, number];
   readonly size: readonly [number, number];
 }
@@ -51,8 +57,8 @@ export interface CopyMonitor {
   readonly focused: boolean;
   /** Left, top, right and bottom, as bars reserve them. */
   readonly reserved: readonly number[];
-  readonly activeWorkspace: { readonly id: number };
-  readonly specialWorkspace: { readonly id?: number };
+  readonly activeWorkspace: CopyWorkspace;
+  readonly specialWorkspace: CopyWorkspace;
 }
 
 /** Where the media screen's view goes, from its saved layout and theme. */
@@ -231,11 +237,13 @@ export const planCopy = (
 
   if (!source || !screen) return undefined;
 
+  const workspaceKey = ({ id, name }: CopyWorkspace) => id ?? name;
+
   const visible = real.some(
     (monitor) =>
-      [monitor.activeWorkspace.id, monitor.specialWorkspace.id].includes(
-        first.workspace.id,
-      ) ||
+      [monitor.activeWorkspace, monitor.specialWorkspace]
+        .map(workspaceKey)
+        .includes(workspaceKey(first.workspace)) ||
       // A pinned window shows on every workspace of its monitor
       (target.kind === "window" && first.pinned && monitor === source),
   );
