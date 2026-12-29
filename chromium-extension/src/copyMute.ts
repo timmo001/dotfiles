@@ -5,6 +5,7 @@
  * ends this, the next start gives the sound back.
  */
 import { type ActiveTab, type CopiedPage, tabFor } from "./copiedTab";
+import { type CopiedWindows, followVideo, watchCopiedVideos } from "./copyVideo";
 import { HOST_NAME } from "./dot";
 
 let port: chrome.runtime.Port | undefined;
@@ -60,19 +61,24 @@ function listen(): void {
   if (port) return;
 
   port = chrome.runtime.connectNative(HOST_NAME);
-  port.onMessage.addListener((message: { pages?: readonly CopiedPage[] }) =>
-    apply(message.pages ?? []),
+  port.onMessage.addListener(
+    (message: CopiedWindows & { pages?: readonly CopiedPage[] }) => {
+      apply(message.pages ?? []);
+      followVideo(port, message);
+    },
   );
   port.onDisconnect.addListener(() => {
     // Read, so Chromium doesn't report a machine without dot as an error
     console.debug(chrome.runtime.lastError?.message);
     port = undefined;
     apply([]);
+    followVideo(undefined, {});
   });
   port.postMessage({ type: "listen" });
 }
 
 export function muteCopiedTabs(): void {
+  watchCopiedVideos(activeTabs);
   apply([]);
   listen();
   chrome.runtime.onStartup.addListener(listen);
