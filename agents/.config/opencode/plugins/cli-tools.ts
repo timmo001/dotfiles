@@ -422,6 +422,9 @@ export default Plugin.define({
               source: event.source,
               action: LISTED_ACTION,
               resources: unapproved,
+              // As in `assertWrite`: nothing is saved, so the next call asks again.
+              save: [],
+              metadata: { required: true },
             })
             .pipe(
               Effect.matchEffect({
