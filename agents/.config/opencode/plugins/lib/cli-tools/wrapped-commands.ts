@@ -715,11 +715,14 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.text))];
 
   // A listed command gets its own prompt, so an ask that comes only from that and from `env *` is settled by
-  // judging what's inside. The request may hold a listed command with its assignments still on it.
+  // judging what's inside. The request may hold a listed command with its assignments still on it, or with the
+  // spacing it was written with.
+  const spaced = (command: string) => command.replace(/\s+/g, " ");
+  const prompted = new Set(listed.map(spaced));
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
-    return asksForForm(resource, /^env\b/) || listed.includes(bare);
+    return asksForForm(resource, /^env\b/) || prompted.has(spaced(bare));
   };
 
   const settled =
