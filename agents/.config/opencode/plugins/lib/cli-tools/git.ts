@@ -3,7 +3,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Tool } from "@opencode/schema/tool";
 import { layer as ghClientLayer, Repository } from "@timmo001/effect-gh/cli";
 import { Duration, Effect, FileSystem, Layer, Schema } from "effect";
-import { type Copy, describeLost, keep, keptUntil, saveBranch, saveStash, saveWork, worktrees } from "./git-saved";
+import { clean, type Copy, describeLost, keep, keptUntil, saveBranch, saveStash, saveWork, worktrees } from "./git-saved";
 import {
   type ClientNamespace,
   clientTools,
@@ -166,8 +166,8 @@ const succeeds = (args: readonly string[], dir: string) =>
   );
 
 /**
- * A call that copies what it would throw away before the permission check, then runs. It asks, as
- * `discard`, only when no copy can hold everything.
+ * A call that copies what it would throw away before the permission check, then runs. When no copy
+ * can hold everything it goes through `discard`, and otherwise the tool's own permission applies.
  */
 const discarding = (call: {
   readonly tool: string;
@@ -211,8 +211,8 @@ const discarding = (call: {
     return first.lost.length === 0
       ? { resource: call.resource, run }
       : {
-          permission: { namespace: "git", tool: "discard" },
-          resource: `${call.tool} ${call.target} ${describeLost(first.lost)}`,
+          permission: { namespace: "git", tool: "discard", alwaysAsk: true },
+          resource: `${call.tool} ${clean(call.target)} ${describeLost(first.lost)}`,
           run,
         };
   });
@@ -231,7 +231,7 @@ const deleteCommit = (args: readonly string[], dir: string, kind: string, name: 
   });
 
 const removeWorktree = (
-  input: { readonly directory?: string; readonly path: string },
+  input: { readonly directory?: string; readonly path: string; readonly force?: boolean },
   context: { readonly directory: string },
 ) =>
   Effect.gen(function* () {
@@ -261,10 +261,16 @@ const removeWorktree = (
     // Git refuses to remove the main worktree.
     if (match.listed === main) return undefined;
 
+    // Without force git also refuses one with changes, so there's nothing to copy for it.
+    const status = ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"];
+
+    if (!input.force && (yield* git(status, match.listed).pipe(Effect.orElseSucceed(() => ""))) !== "")
+      return undefined;
+
     return yield* discarding({
       tool: "worktree_remove",
       target: match.listed,
-      resource: `--force ${input.path}`,
+      resource: input.force ? `--force ${input.path}` : input.path,
       copy: (save) => saveWork(match.listed, {}, save),
       // With nothing to discard, leaving force off has git refuse should that stop being true.
       act: (copy) =>
@@ -272,7 +278,7 @@ const removeWorktree = (
           [
             "worktree",
             "remove",
-            ...flag("--force", copy.ref !== undefined || copy.lost.length > 0),
+            ...flag("--force", input.force && (copy.ref !== undefined || copy.lost.length > 0)),
             "--",
             match.listed,
           ],
@@ -847,7 +853,7 @@ export const gitNamespace: ClientNamespace = {
     tool({
       name: "restore",
       description:
-        "Unstage paths with staged, discard their working tree changes without it, or with both, do both, like checkout <source> -- <paths>. With a source, files it lacks are removed, so source, both and paths [':/'] replace the whole tree with that revision's or tree's, like read-tree -u --reset. Discarded working tree changes are copied first and kept for 30 days; the result says how to get them back.",
+        "Unstage paths with staged, discard their working tree changes without it, or with both, do both, like checkout <source> -- <paths>. With a source, files it lacks are removed, so source, both and paths [':/'] replace the whole tree with that revision's or tree's, like read-tree -u --reset. What would be discarded, including a staged version the working tree doesn't hold, is copied first and kept for 30 days; the result says how to get it back.",
       access: "write",
       input: Schema.Struct({
         directory,
@@ -863,15 +869,18 @@ export const gitNamespace: ClientNamespace = {
       plan: (input, context) =>
         Effect.gen(function* () {
           const dir = cwd(input, context);
+          const unstage = input.staged === true && input.both !== true;
+          // Git refuses a source it can't find, and unstaging before the first commit. A source such as
+          // main...side names a merge base, which only restore itself resolves.
+          const needs = input.source ?? (unstage ? "HEAD" : undefined);
 
-          if (input.staged && !input.both) return undefined;
-
-          if (!(yield* succeeds(["rev-parse", "--verify", `${input.source ?? "HEAD"}^{tree}`], dir))) return undefined;
+          if (needs !== undefined && !needs.includes("...") && !(yield* succeeds(["rev-parse", "--verify", needs], dir)))
+            return undefined;
 
           return yield* discarding({
             tool: "restore",
             target: `${dir} ${input.paths.join(" ")}`,
-            resource: "--worktree",
+            resource: unstage ? "--staged" : "--worktree",
             copy: (save) => saveWork(dir, { restore: input }, save),
             act: () => gitChange(restoreArgs(input), dir),
           });
@@ -951,7 +960,7 @@ export const gitNamespace: ClientNamespace = {
     tool({
       name: "worktree_remove",
       description:
-        "Remove a worktree and its directory, refusing one with changes or untracked files unless force. Force first copies its uncommitted work, kept for 30 days, and the result says how to get it back.",
+        "Remove a worktree and its directory, refusing one with changes or untracked files unless force. Uncommitted work and commits nothing else holds are first copied, kept for 30 days, and the result says how to get them back.",
       access: "write",
       input: Schema.Struct({
         directory,
@@ -959,7 +968,7 @@ export const gitNamespace: ClientNamespace = {
         force: Schema.optionalKey(Schema.Boolean),
       }),
       resource: (input) => (input.force ? `--force ${input.path}` : input.path),
-      plan: (input, context) => (input.force ? removeWorktree(input, context) : Effect.succeed(undefined)),
+      plan: removeWorktree,
       run: (input, context) =>
         gitChange(["worktree", "remove", ...flag("--force", input.force), "--", input.path], cwd(input, context)),
     }),

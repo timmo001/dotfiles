@@ -17,14 +17,10 @@ const DAY = 24 * 60 * 60 * 1000;
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MAX_COPY_BYTES = 200 * 1024 * 1024;
 
-/** Ignored files under one of these directories can be made again. Anything else ignored can't. */
-const BUILD_DIRECTORIES = new Set([
+/** Only tools make these directories, so what's ignored in one can be made again. */
+const TOOL_DIRECTORIES = new Set([
   "node_modules",
   "bower_components",
-  "dist",
-  "build",
-  "out",
-  "target",
   "coverage",
   ".next",
   ".nuxt",
@@ -42,19 +38,33 @@ const BUILD_DIRECTORIES = new Set([
   ".tox",
   ".venv",
   ".gradle",
+  ".blume",
+  ".blume-verify",
+  ".blood",
 ]);
 
-const BUILD_FILE = /\.(?:tsbuildinfo|pyc)$/;
+/** Builds write to these, but hand-kept files turn up in them too, so they're looked through. */
+const BUILD_DIRECTORIES = new Set(["build", "dist", "out", "target"]);
 
-/** A path ending in a slash is a directory, so its last part counts too. */
-const isBuildOutput = (path: string) =>
-  BUILD_FILE.test(path) ||
-  // Husky writes these again on install.
-  `/${path}`.includes("/.husky/_/") ||
-  path
-    .split("/")
-    .slice(0, -1)
-    .some((part) => BUILD_DIRECTORIES.has(part) || part.endsWith(".egg-info"));
+const BUILD_FILE = /(?:\.(?:tsbuildinfo|pyc)|(?:^|\/)(?:\.coverage|mise\.lock))$/;
+
+/** Secrets, databases and keys, which a build directory's name doesn't vouch for. */
+const HAND_KEPT =
+  /(?:^|\/)(?:\.env(?:\.[^/]*)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/]*\.(?:env|(?:db|db3|sqlite|sqlite3)(?:-wal|-shm|-journal)?|key|pem|p12|pfx|ppk|jks|keystore))$/;
+
+/** Whether an ignored path can be made again. A path ending in a slash is a directory. */
+export const isBuildOutput = (path: string) => {
+  const parents = path.split("/").slice(0, -1);
+
+  return (
+    BUILD_FILE.test(path) ||
+    // Husky writes these again on install, and mise its lock files.
+    /(?:^|\/)(?:\.husky\/_|\.mise\/locks)\//.test(path) ||
+    parents.some((part) => TOOL_DIRECTORIES.has(part) || part.endsWith(".egg-info")) ||
+    // A directory is listed to look inside it, where one still listed as a directory is a repository.
+    (!path.endsWith("/") && !HAND_KEPT.test(path) && parents.some((part) => BUILD_DIRECTORIES.has(part)))
+  );
+};
 
 /** What became of a call's work: the copy made, and what no copy holds. */
 export interface Copy {
@@ -74,9 +84,17 @@ const git = (
   options: { readonly env?: Record<string, string>; readonly stdin?: string; readonly exitCodes?: readonly number[] } = {},
 ) => runCliText("git", ["--no-pager", "--no-optional-locks", "-c", "core.hooksPath=/dev/null", ...args], { cwd: dir, ...options });
 
+const fail = (message: string) => Effect.fail(new Tool.Error({ message }));
+
+/** Git's output is read as UTF-8, so a name that isn't can't be found again, let alone copied. */
+const readable = (text: string) =>
+  text.includes("\ufffd") ? fail("a file name or link target isn't valid UTF-8") : Effect.succeed(text);
+
 /** Entries of `-z` output. */
 const entries = (dir: string, args: readonly string[], env?: Record<string, string>) =>
-  Effect.map(git(dir, args, { env }), (text) => text.split("\0").filter((entry) => entry !== ""));
+  Effect.map(Effect.flatMap(git(dir, args, { env }), readable), (text) =>
+    text.split("\0").filter((entry) => entry !== ""),
+  );
 
 /** What is at a path, without following a link, or undefined when there is nothing. */
 const look = (path: string) =>
@@ -93,16 +111,19 @@ const look = (path: string) =>
     return { link: undefined, directory: info.value.type === "Directory", size: Number(info.value.size), mode: info.value.mode };
   });
 
-const fail = (message: string) => Effect.fail(new Tool.Error({ message }));
-
 const quote = (value: string) => (/^[\w/.:@^=-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
 
 const command = (dir: string, args: readonly string[]) => ["git", "-C", dir, ...args].map(quote).join(" ");
 
-/** Options that write a copy's files back byte for byte, past line ending and filter settings. */
+/**
+ * Options that write a copy's files back byte for byte, past line ending and filter settings. The
+ * repository's info/attributes and the system's attributes file still apply.
+ */
 const rawCheckout = (dir: string) =>
   Effect.map(git(dir, ["hash-object", "-t", "tree", "--stdin"], { stdin: "" }), (empty) => [
     `--attr-source=${empty}`,
+    "-c",
+    "core.attributesFile=/dev/null",
     "-c",
     "core.autocrlf=false",
     "-c",
@@ -133,16 +154,19 @@ const prune = (dir: string) =>
     for (const ref of refs.split("\n")) {
       const time = ref.slice(PREFIX.length).split("-")[0] ?? "";
 
-      if (/^\d{8}T\d{9}Z$/.test(time) && time < oldest) yield* git(dir, ["update-ref", "-d", ref]);
+      // One that can't go, such as one another call is removing, leaves the rest to go.
+      if (/^\d{8}T\d{9}Z$/.test(time) && time < oldest)
+        yield* git(dir, ["update-ref", "-d", ref]).pipe(Effect.ignore);
     }
   }).pipe(Effect.ignore);
 
-/** Point a new ref at a commit. */
+/** Point a new ref at a commit, removing expired ones on the way. */
 export const keep = (dir: string, kind: string, name: string, sha: string) =>
   Effect.gen(function* () {
+    yield* prune(dir);
     const time = new Date().toISOString().replaceAll(/[-:.]/g, "");
     const slug = name.replaceAll(/[^A-Za-z0-9_-]+/g, "-").slice(0, 60);
-    const ref = `${PREFIX}${time}-${kind}-${slug}`;
+    const ref = `${PREFIX}${time}-${kind}-${slug}-${crypto.randomUUID().slice(0, 8)}`;
 
     yield* git(dir, ["update-ref", ref, sha, ""]);
 
@@ -154,7 +178,6 @@ export const keptUntil = () => new Date(Date.now() + KEEP_DAYS * DAY).toISOStrin
 /** Keep a branch's commit. */
 export const saveBranch = (dir: string, branch: string, save: boolean) =>
   Effect.gen(function* () {
-    yield* prune(dir);
     const sha = yield* git(dir, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]);
 
     if (!save) return { lost: [], state: sha } satisfies Copy;
@@ -168,7 +191,6 @@ export const saveBranch = (dir: string, branch: string, save: boolean) =>
 /** Keep a stash, which can go back on the stash list as it was. */
 export const saveStash = (dir: string, stash: string, save: boolean) =>
   Effect.gen(function* () {
-    yield* prune(dir);
     const sha = yield* git(dir, ["rev-parse", "--verify", `${stash}^{commit}`]);
 
     if (!save) return { lost: [], state: sha } satisfies Copy;
@@ -192,6 +214,7 @@ export interface Discard {
   /** Restoring paths, or with no restore, removing the whole worktree. */
   readonly restore?: {
     readonly paths: readonly string[];
+    readonly staged?: boolean;
     readonly both?: boolean;
     readonly source?: string;
   };
@@ -213,8 +236,6 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
         "index",
       ])).split("\n");
 
-      yield* prune(top);
-
       if ((yield* look(join(gitDir, "index.lock"))) !== undefined)
         return yield* fail("another git command holds the index, such as a checkout in progress");
 
@@ -227,6 +248,63 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
       const scoped = (args: readonly string[]) => entries(from, [...args, "--", ...paths]);
       // Status, unlike diff, never writes the index. Each entry is two columns, index then working tree.
       const status = yield* scoped(["status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", "--ignore-submodules=all"]);
+
+      /** The tree of an index after adding these files, and first dropping these paths. */
+      const tree = (name: string, drop: readonly string[], add: readonly { path: string; mode: string; sha: string }[], base: boolean) =>
+        Effect.gen(function* () {
+          const env = { GIT_INDEX_FILE: join(scratch, name) };
+
+          if (base && (yield* look(index)) !== undefined) yield* fs.copyFile(index, env.GIT_INDEX_FILE);
+
+          const zero = "0".repeat(head.length);
+
+          const info = [
+            ...drop.map((path) => `0 ${zero}\t${path}\0`),
+            ...add.map((file) => `${file.mode} ${file.sha}\t${file.path}\0`),
+          ].join("");
+
+          if (info !== "") yield* git(top, ["update-index", "-z", "--index-info"], { env, stdin: info });
+
+          return yield* git(top, ["write-tree"], { env });
+        });
+
+      const identity = {
+        GIT_AUTHOR_NAME: "dot",
+        GIT_AUTHOR_EMAIL: "dot@localhost",
+        GIT_COMMITTER_NAME: "dot",
+        GIT_COMMITTER_EMAIL: "dot@localhost",
+      };
+
+      const commit = (content: string, parents: readonly string[]) =>
+        git(top, ["commit-tree", content, ...parents.flatMap((parent) => ["-p", parent]), "-m", `Saved from ${top}`], {
+          env: identity,
+        });
+
+      // Unstaging leaves the working tree alone, so only a staged version it doesn't also hold goes.
+      if (restore?.staged && !restore.both) {
+        const hidden = new Set(
+          (yield* scoped(["ls-files", "-v", "-z", "--full-name"]))
+            .filter((entry) => /^(?:[a-z]|S) /.test(entry))
+            .map((entry) => entry.slice(2)),
+        );
+
+        const only = status.filter(
+          (entry) => /^[MTA][MTD]/.test(entry) || (/^[MTA] /.test(entry) && hidden.has(entry.slice(3))),
+        );
+
+        if (only.length === 0) return { lost: [], state: head } satisfies Copy;
+
+        const staged = yield* tree("staged", [], [], true);
+        const state = JSON.stringify([head, staged, only]);
+
+        if (!save) return { lost: [], state } satisfies Copy;
+
+        const ref = yield* keep(top, "restore", basename(top), yield* commit(staged, [head]));
+        const recover = command(dir, ["restore", `--source=${ref}`, "--staged", "--", ...paths]);
+
+        return { lost: [], state, ref, recover } satisfies Copy;
+      }
+
       const stagedToo = restore?.both === true || restore?.source !== undefined;
       const changed = new Set(status.filter((entry) => stagedToo || entry[1] !== " ").map((entry) => entry.slice(3)));
 
@@ -320,14 +398,14 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
         if (initialised) lost.add("submodule repositories");
       }
 
-      const sized: { path: string; size: number }[] = [];
+      const sized: { path: string; size: number; link: string | undefined; mode: number }[] = [];
       const removed: string[] = [];
 
       for (const path of [...changed, ...untracked]) {
         const found = yield* look(join(top, path));
 
         if (found === undefined || found.directory) removed.push(path);
-        else sized.push({ path, size: found.size });
+        else sized.push({ path, ...found });
       }
 
       sized.sort((a, b) => a.size - b.size || a.path.localeCompare(b.path));
@@ -336,20 +414,19 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
       const regular: { path: string; mode: string }[] = [];
       let total = 0;
 
-      for (const { path, size } of sized) {
+      for (const { path, size, link, mode } of sized) {
         if (size > MAX_FILE_BYTES || total + size > MAX_COPY_BYTES) {
           lost.add(`${path} (${Math.ceil(size / 1024 / 1024)} MB, too large to copy)`);
           continue;
         }
 
         total += size;
-        const found = yield* look(join(top, path));
 
-        if (found?.link !== undefined) {
-          const sha = yield* git(top, ["hash-object", "-w", "--stdin"], { stdin: found.link });
+        if (link !== undefined) {
+          const sha = yield* git(top, ["hash-object", "-w", "--stdin"], { stdin: yield* readable(link) });
 
           files.push({ path, mode: "120000", sha });
-        } else regular.push({ path, mode: (found?.mode ?? 0) & 0o100 ? "100755" : "100644" });
+        } else regular.push({ path, mode: mode & 0o100 ? "100755" : "100644" });
       }
 
       for (let start = 0; start < regular.length; start += 200) {
@@ -359,29 +436,10 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
         files.push(...chunk.map((file, i) => ({ ...file, sha: shas[i] ?? "" })));
       }
 
-      /** The tree of an index after adding these files, and first dropping these paths. */
-      const tree = (name: string, drop: readonly string[], add: typeof files, base: boolean) =>
-        Effect.gen(function* () {
-          const env = { GIT_INDEX_FILE: join(scratch, name) };
-
-          if (base && (yield* look(index)) !== undefined) yield* fs.copyFile(index, env.GIT_INDEX_FILE);
-
-          const zero = "0".repeat(head.length);
-
-          const info = [
-            ...drop.map((path) => `0 ${zero}\t${path}\0`),
-            ...add.map((file) => `${file.mode} ${file.sha}\t${file.path}\0`),
-          ].join("");
-
-          if (info !== "") yield* git(top, ["update-index", "-z", "--index-info"], { env, stdin: info });
-
-          return yield* git(top, ["write-tree"], { env });
-        });
-
       // A removed worktree is copied whole; a restore only needs the files it overwrites.
       const work =
         restore === undefined
-          ? yield* tree("work", [...removed, ...unmerged, ...files.map((file) => file.path)], files, true)
+          ? yield* tree("work", [...removed, ...unmerged], files, true)
           : yield* tree("work", [], files, false);
 
       // Conflicts have no tree. Restoring the index over them can't be copied.
@@ -402,18 +460,6 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
 
       if (!needed || !save) return { lost: gone, state } satisfies Copy;
 
-      const identity = {
-        GIT_AUTHOR_NAME: "dot",
-        GIT_AUTHOR_EMAIL: "dot@localhost",
-        GIT_COMMITTER_NAME: "dot",
-        GIT_COMMITTER_EMAIL: "dot@localhost",
-      };
-
-      const commit = (content: string, parents: readonly string[]) =>
-        git(top, ["commit-tree", content, ...parents.flatMap((parent) => ["-p", parent]), "-m", `Saved from ${top}`], {
-          env: identity,
-        });
-
       const stagedCommit = staged === undefined ? undefined : yield* commit(staged, [head]);
       const sha = yield* commit(work, stagedCommit === undefined ? [head] : [head, stagedCommit]);
       const ref = yield* keep(top, restore === undefined ? "worktree" : "restore", basename(top), sha);
@@ -425,10 +471,25 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
         const branch = list.find((worktree) => resolve(worktree.path) === real)?.branch;
         const main = list[0]?.path ?? top;
 
+        const detached = command(main, ["worktree", "add", "--detach", top, `${ref}^1`]);
+
+        // The branch comes back unless it's gone or checked out elsewhere. Looking for it first stops
+        // git making a new one from a remote's branch of the same name.
+        const add =
+          branch === undefined
+            ? detached
+            : [
+                command(main, ["show-ref", "-q", "--verify", `refs/heads/${branch}`]),
+                `&& ${command(main, ["worktree", "add", top, branch])}`,
+                `|| ${detached}`,
+              ].join(" ");
+
+        // Files go back before the index, which until then names every file they replace.
         const recover = [
-          command(main, ["worktree", "add", ...(branch === undefined ? ["--detach", top, `${ref}^1`] : [top, branch])]),
-          ...(staged === undefined ? [] : [command(top, ["read-tree", "-m", `${ref}^2`])]),
+          add,
           command(top, [...raw, "restore", `--source=${ref}`, "--worktree", "--", ":/"]),
+          // Reset, as a plain merge refuses to replace an entry whose file has just been written.
+          ...(staged === undefined ? [] : [command(top, ["read-tree", "--reset", `${ref}^2`])]),
         ].join(" && ");
 
         return { lost: gone, state, ref, recover } satisfies Copy;
@@ -445,9 +506,12 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
     }),
   );
 
+/** A name as a permission resource shows it, with control characters escaped and no wildcards. */
+export const clean = (name: string) => (/\p{Cc}/u.test(name) ? JSON.stringify(name) : name).replaceAll(/[*?]/g, "_");
+
 /** The losses as a permission resource shows them. */
 export const describeLost = (lost: readonly string[]) => {
-  const names = lost.slice(0, 10).map((name) => (/\p{Cc}/u.test(name) ? JSON.stringify(name) : name).replaceAll(/[*?]/g, "_"));
+  const names = lost.slice(0, 10).map(clean);
   const more = lost.length - names.length;
 
   return `would lose ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
