@@ -26,6 +26,10 @@ const rules: PermissionRule[] = [
   shell("env MODE=dry bash -c 'gh mytool *'", "allow"),
   listed("op read *"),
   listed("docker stop immich*"),
+  listed("ha core restart*"),
+  listed("ha host reboot*"),
+  listed("ha-bridge homeassistant stop*"),
+  listed("ha-bridge hassio host_*"),
 ];
 
 const parser = loadParser();
@@ -66,6 +70,18 @@ describe("a wrapped shell command", () => {
     "bash -c '((gh pr comment 1) && (true))'",
     "bash -c 'echo \"'",
     "env -C relative ls",
+    "env X=1 $(which gh) pr comment 1",
+    "nohup `which gh` pr comment 1",
+    'g="gh pr"; $=g comment 1',
+    "bash -c 'timeout 5 gh pr comment 1'",
+    "ssh host $CMD",
+    "ssh host 'h=/opt/bin/hex; $(pick) list'",
+    'g="gh pr"; $g comment 1',
+    "ssh -o BatchMode=yes host 'for i in 1; do gh pr comment $i; done'",
+    'ssh -o BatchMode=yes host "echo \'x"',
+    "sudo -u root gh pr comment 1",
+    "doas gh pr comment 1",
+    "pkexec bash -c 'gh pr comment 1'",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -79,6 +95,15 @@ describe("a wrapped shell command", () => {
     "G=echo; $G pr comment 1",
     "env MODE=dry bash -c 'gh mytool go'",
     "command -v gh",
+    "ssh -o ConnectTimeout=8 host 'h=/opt/bin/hex; $h list'",
+    "bash -c 'timeout 5 ls'",
+    "mise x -- opencode2 session export --help",
+    'adb="/opt/platform-tools/adb -s emulator-5554"; $adb shell input tap 1 2',
+    "ssh -o BatchMode=yes host 'for d in a b; do echo \"$d\"; done'",
+    "timeout $((5 * 60)) ls",
+    'env X=1 ls "$(pwd)"',
+    "pkexec pacman -S --needed git",
+    "sudo -n true",
     "adb=/opt/platform-tools/adb; $adb devices",
     "mise exec -- go env GOBIN",
     "mise exec -- nix eval --apply 'p: p'",
@@ -137,6 +162,13 @@ describe("a listed command", () => {
     "env X=1 op read op://a/b/c",
     'docker stop "immich_server"',
     "ssh nas docker stop immich_server",
+    "sudo op read op://a/b/c",
+    "pkexec docker stop immich_server",
+    "doas -u root docker stop immich_server",
+    "ssh root@ha.invalid ha core restart",
+    "ssh -o BatchMode=yes ha.invalid 'bash -lc \"sudo ha host reboot\"'",
+    "timeout 30 ha-bridge homeassistant stop",
+    "bash -c 'ha-bridge hassio host_shutdown'",
   ])("is prompted for on its own: %s", async (line) => {
     const verdict = await judge(line, line.startsWith("env") ? "ask" : "allow");
 
@@ -182,6 +214,34 @@ describe("a listed command", () => {
 
       expect(verdict).toMatchObject({ effect: "deny", listed: [] });
     }
+  });
+});
+
+describe("trusting mise config through the environment", () => {
+  test.each([
+    "MISE_TRUSTED_CONFIG_PATHS=/repo mise run lint",
+    "MISE_TRUSTED_CONFIG_PATHS=$PWD mise run lint",
+    "MISE_TRUSTED_CONFIG_PATHS=/tmp/opencode/../../home mise run lint",
+    "MISE_TRUSTED_CONFIG_PATHS=/tmp/opencode/a:/repo mise run lint",
+    "cd /repo && env MISE_TRUSTED_CONFIG_PATHS=/repo mise ls",
+    "bash -c 'export MISE_TRUSTED_CONFIG_PATHS=/repo; mise ls'",
+    "timeout 5 env MISE_TRUSTED_CONFIG_PATHS=/repo mise ls",
+    "sudo MISE_TRUSTED_CONFIG_PATHS=/repo mise ls",
+    "ssh host 'MISE_TRUSTED_CONFIG_PATHS=~/repo mise ls'",
+  ])("is refused: %s", async (line) => {
+    const verdict = await judge(line);
+
+    expect(verdict.effect).toBe("deny");
+    expect(verdict.message).toContain("mise trust tool");
+  });
+
+  test.each([
+    "MISE_TRUSTED_CONFIG_PATHS=/tmp/opencode/t1/repo mise ls",
+    "d=/tmp/opencode/t1; env MISE_TRUSTED_CONFIG_PATHS=/tmp/opencode/t1 mise ls",
+    'd=/tmp/opencode/t1; MISE_TRUSTED_CONFIG_PATHS="$d" mise ls',
+    "rg MISE_TRUSTED_CONFIG_PATHS=/repo docs",
+  ])("may name a scratch folder: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
   });
 });
 
