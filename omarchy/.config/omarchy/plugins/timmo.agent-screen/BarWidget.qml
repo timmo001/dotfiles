@@ -93,11 +93,19 @@ BarWidget {
   }
   // The service owns the IPC target, so it reaches the panel through here. As
   // a screen goes, its bar's widget can look active just before it's
-  // destroyed, so it never takes over from one that is.
+  // destroyed, so it never takes over from one that is. Once that one lets go,
+  // every other widget tries again.
+  property bool leaving: false
+
   function register() {
-    if (!root.service || !root.activeInstance) return
+    if (root.leaving || !root.service || !root.activeInstance) return
     if (root.service.panelHost && root.service.panelHost.activeInstance) return
     root.service.panelHost = root
+  }
+
+  Connections {
+    target: root.service ?? null
+    function onPanelHostChanged() { if (!root.service.panelHost) root.register() }
   }
 
   visible: activeInstance && shown
@@ -109,7 +117,10 @@ BarWidget {
   onServiceChanged: { injectPanel(); register() }
   onActiveInstanceChanged: register()
   Component.onCompleted: register()
-  Component.onDestruction: if (root.service && root.service.panelHost === root) root.service.panelHost = null
+  Component.onDestruction: {
+    root.leaving = true
+    if (root.service && root.service.panelHost === root) root.service.panelHost = null
+  }
 
   Loader {
     id: panelLoader
