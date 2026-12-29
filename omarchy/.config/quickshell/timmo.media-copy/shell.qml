@@ -52,7 +52,7 @@ ShellRoot {
   signal beat()
 
   PanelWindow {
-    visible: root.shown
+    visible: root.shown && root.screenNamed(root.view.source) !== null
     screen: root.screenNamed(root.view.source)
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "timmo-media-copy-heartbeat"
