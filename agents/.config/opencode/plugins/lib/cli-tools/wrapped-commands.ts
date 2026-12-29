@@ -297,9 +297,18 @@ const read = async (
     if (count !== 1) return undefined;
 
     for (const stmt of chained(tree.stmts)) {
-      if (stmt.cmd?.type !== "CallExpr" || stmt.cmd.args.length > 0 || stmt.end > at) continue;
+      const cmd = stmt.cmd;
+      // `export NAME=value` sets it as plainly as `NAME=value` on its own does.
+      const assigns =
+        cmd?.type === "CallExpr" && cmd.args.length === 0
+          ? cmd.assigns
+          : cmd?.type === "DeclClause" && cmd.variant?.value === "export"
+            ? cmd.args
+            : undefined;
 
-      const assign = stmt.cmd.assigns.find((item) => item.name?.value === name);
+      if (assigns === undefined || stmt.end > at) continue;
+
+      const assign = assigns.find((item) => item.name?.value === name);
 
       if (assign?.value === undefined || assign.value === null || assign.append || assign.index) continue;
 
