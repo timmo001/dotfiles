@@ -2,8 +2,9 @@
 # Clear what finished agents leave on Station's disk. station-disk-prune runs it
 # daily; /tmp/opencode has its own rule in user-tmpfiles.d/opencode-scratch.conf.
 #
-# - Worktrees made by Upkeep, by Herdr and by hand, once every commit is on the
-#   default branch and nothing is uncommitted. Their branches stay. Those
+# - Worktrees made by Upkeep, by Herdr and by hand, those in
+#   ~/.cache/agent-scratch included, once every commit is on the default branch
+#   and nothing is uncommitted. Their branches stay. Those
 #   Upkeep makes for its runs have an end date, and it removes them itself.
 #   One that an unarchived OpenCode session works in stays, as does one with
 #   ignored files that can't be rebuilt, such as .env or a database.
@@ -18,13 +19,14 @@
 # Usage: station-agent-prune [--dry-run] [--idle-hours N] [--emulator-idle-hours N]
 set -euo pipefail
 
+SCRATCH="$HOME/.cache/agent-scratch"
 WORKTREES=(
   "$HOME/repos/upkeep-worktrees"
   "$HOME/.herdr/worktrees"
   "$HOME/.cache/upkeep/worktrees"
+  "$SCRATCH"
 )
 UPKEEP_RUNS="$HOME/.cache/upkeep/worktrees"
-SCRATCH="$HOME/.cache/agent-scratch"
 EMULATORS="$HOME/.android/avd"
 SESSIONS="$HOME/.local/share/opencode/opencode.db"
 
