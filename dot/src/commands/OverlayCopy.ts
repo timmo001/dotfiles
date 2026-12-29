@@ -976,7 +976,10 @@ const toggle = Effect.fn("OverlayCopy.toggle")(function* (
     active &&
     Option.isSome(current) &&
     (JSON.stringify(current.value) === JSON.stringify(next) ||
-      (current.value.kind === next.kind && (yield* pointedAt)))
+      // The window key ends whichever copy is pointed at, the workspace key
+      // only a workspace's
+      ((next.kind === "window" || current.value.kind === next.kind) &&
+        (yield* pointedAt)))
   ) {
     yield* overlayCopyStop;
     yield* say("Stopped the copy.");
