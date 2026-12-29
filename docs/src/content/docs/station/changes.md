@@ -20,7 +20,7 @@ None.
 
 ## Removed files
 
-35 files removed from folders that stay.
+36 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
@@ -32,6 +32,7 @@ None.
 | `docs/src/content/docs/desktop/omarchy-shell.mdx` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/desktop/omarchy-shell.mdx) |
 | `docs/src/content/docs/desktop/uwsm.mdx` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/desktop/uwsm.mdx) |
 | `docs/src/content/docs/development/home-assistant/pitchfork.mdx` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/development/home-assistant/pitchfork.mdx) |
+| `dot/src/lib/upkeepExtension.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/upkeepExtension.ts) |
 | `herdr-app/.config/herdr-app/mods/dot-plannotator/main.js` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/herdr-app/.config/herdr-app/mods/dot-plannotator/main.js) |
 | `herdr-app/.config/herdr-app/mods/dot-plannotator/mod.json` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/herdr-app/.config/herdr-app/mods/dot-plannotator/mod.json) |
 | `mise/.local/share/applications/ai.storyteller.effectcraft.desktop` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/mise/.local/share/applications/ai.storyteller.effectcraft.desktop) |
