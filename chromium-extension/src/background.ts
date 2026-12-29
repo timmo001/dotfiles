@@ -1,3 +1,4 @@
+import { muteCopiedTabs } from "./copyMute";
 import {
   type PageAction,
   type PageState,
@@ -8,6 +9,8 @@ import {
 } from "./dot";
 
 const GITHUB_PAGES = "https://github.com/*";
+
+muteCopiedTabs();
 
 const CACHE_MS = 60_000;
 

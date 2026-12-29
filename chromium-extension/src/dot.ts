@@ -1,4 +1,4 @@
-const HOST_NAME = "dev.timmo.dot_links";
+export const HOST_NAME = "dev.timmo.dot_links";
 
 /** What dot knows about a page: its `dot://` link, whether the Git panel lists it, and its tracked checkout. */
 export interface PageState {

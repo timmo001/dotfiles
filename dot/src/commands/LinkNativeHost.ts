@@ -14,6 +14,8 @@ import {
 } from "../git/itemLinks.js";
 import { HOME_DIR } from "../lib/paths.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
+import { followCopiedPages } from "./OverlayCopy.js";
+import type { CopyPage } from "../lib/overlayCopy.js";
 
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 
@@ -27,8 +29,9 @@ const NativeRequest = Schema.fromJsonString(
       "agent",
       "clear-deps",
       "route",
+      "listen",
     ]),
-    url: Schema.String,
+    url: Schema.optionalKey(Schema.String),
   }),
 );
 
@@ -107,15 +110,23 @@ type NativeReply =
     }
   | { readonly ok: false; readonly error: string };
 
-const writeReply = Effect.fn("LinkNativeHost.writeReply")(function* (
-  reply: NativeReply,
-) {
-  const stdio = yield* Stdio.Stdio;
-  const payload = new TextEncoder().encode(JSON.stringify(reply));
+const writeFrame = (
+  message: NativeReply | { readonly pages: readonly CopyPage[] },
+) => {
+  const payload = new TextEncoder().encode(JSON.stringify(message));
   const frame = new Uint8Array(4 + payload.byteLength);
 
   new DataView(frame.buffer).setUint32(0, payload.byteLength, true);
   frame.set(payload, 4);
+
+  return frame;
+};
+
+const writeReply = Effect.fn("LinkNativeHost.writeReply")(function* (
+  reply: NativeReply,
+) {
+  const stdio = yield* Stdio.Stdio;
+  const frame = writeFrame(reply);
 
   yield* Stream.make(frame).pipe(
     Stream.run(stdio.stdout({ endOnDone: false })),
@@ -162,8 +173,19 @@ const itemCheckout = Effect.fn("LinkNativeHost.itemCheckout")(function* (
 
 const answer = Effect.gen(function* () {
   const request = yield* readRequest;
-  const pull = pullRequestFromGitHubUrl(request.url);
-  const item = gitItemFromGitHubUrl(request.url) ?? pull;
+
+  // The one request that keeps the port open, for `dot overlay copy`
+  if (request.type === "listen") {
+    yield* followCopiedPages(process.stdin, (pages) => {
+      process.stdout.write(writeFrame({ pages }));
+    });
+
+    return undefined;
+  }
+
+  const url = request.url ?? "";
+  const pull = pullRequestFromGitHubUrl(url);
+  const item = gitItemFromGitHubUrl(url) ?? pull;
 
   if (request.type === "review") {
     if (!pull)
@@ -178,13 +200,10 @@ const answer = Effect.gen(function* () {
   }
 
   if (request.type === "route") {
-    if (!/^https?:\/\//i.test(request.url))
+    if (!/^https?:\/\//i.test(url))
       return yield* new NativeHostError({ message: "Not a web link" });
 
-    yield* startApp(
-      ["dot", "link", "open", request.url],
-      "Could not open the link",
-    );
+    yield* startApp(["dot", "link", "open", url], "Could not open the link");
 
     return { ok: true } satisfies NativeReply;
   }
@@ -283,6 +302,6 @@ export const linkNativeHost = answer.pipe(
   Effect.catchTag("NativeHostError", (error) =>
     Effect.succeed({ ok: false, error: error.message } satisfies NativeReply),
   ),
-  Effect.flatMap((reply: NativeReply) => writeReply(reply)),
+  Effect.flatMap((reply) => (reply ? writeReply(reply) : Effect.void)),
   Effect.withSpan("LinkNativeHost"),
 );
