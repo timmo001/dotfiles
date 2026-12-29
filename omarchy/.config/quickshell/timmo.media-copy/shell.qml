@@ -130,7 +130,19 @@ ShellRoot {
 
           ScreencopyView {
             id: copy
-            captureSource: piece.toplevel ? piece.toplevel.wayland : null
+            // Quickshell drops the capture for good when one frame fails, as it
+            // does when the window changes size while it's being captured, so
+            // let go of the window and take it again until there's a picture
+            property bool lost: false
+            // Beats without a picture
+            property int blank: 0
+
+            onHasContentChanged: {
+              copy.blank = 0
+              if (!copy.hasContent) copy.lost = true
+            }
+
+            captureSource: piece.toplevel && !copy.lost ? piece.toplevel.wayland : null
             live: false
             width: piece.width / piece.spec.crop.w
             height: piece.height / piece.spec.crop.h
@@ -139,8 +151,33 @@ ShellRoot {
 
             Connections {
               target: root
-              function onBeat() { copy.captureFrame() }
+              function onBeat() {
+                if (copy.hasContent) return copy.captureFrame()
+
+                copy.blank++
+
+                if (copy.lost) {
+                  copy.lost = false
+                } else if (copy.blank % (copy.blank < 30 ? 4 : 30) === 0) {
+                  // Often at first, then slowly enough for a slow window
+                  if (!piece.toplevel) Hyprland.refreshToplevels()
+                  copy.lost = true
+                }
+              }
             }
+          }
+
+          Text {
+            anchors.fill: parent
+            anchors.margins: 8
+            visible: copy.blank > 30
+            text: "Can't show this window, still trying"
+            color: "#ffffff"
+            font.pixelSize: 13
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+            elide: Text.ElideRight
           }
         }
       }
