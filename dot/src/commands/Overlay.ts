@@ -664,7 +664,7 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
 
   let left = on.value;
 
-  for (let attempt = 0; attempt < 30 && left.length > 0; attempt++) {
+  for (let attempt = 0; attempt < 50 && left.length > 0; attempt++) {
     yield* Effect.sleep(Duration.millis(100));
     left = Option.getOrElse(yield* mediaWindows, () => []);
   }
