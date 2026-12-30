@@ -76,6 +76,7 @@ export const twitchPlayerUrl = (
     if (!muted) return undefined;
 
     const player = new URL(url);
+    player.protocol = "https:";
     player.searchParams.set("muted", "true");
 
     return player.href;
