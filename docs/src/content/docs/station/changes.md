@@ -164,7 +164,7 @@ None.
 
 ## Added files
 
-66 files only on this branch.
+74 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -199,18 +199,26 @@ None.
 - [`plasma--station/.config/autostart/steam-silent.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/steam-silent.desktop)
 - [`plasma--station/.config/autostart/system-bridge-session.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/system-bridge-session.desktop)
 - [`plasma--station/.config/plasma-workspace/env/dotfiles-path.sh`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/plasma-workspace/env/dotfiles-path.sh)
+- [`plasma--station/.local/bin/desktop-stream`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/bin/desktop-stream)
 - [`plasma--station/.local/bin/xbox-remote-play`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/bin/xbox-remote-play)
+- [`plasma--station/.local/share/applications/desktop-stream.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/desktop-stream.desktop)
 - [`plasma--station/.local/share/applications/station-big-picture.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-big-picture.desktop)
 - [`plasma--station/.local/share/applications/station-gaming-mode.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-gaming-mode.desktop)
 - [`plasma--station/.local/share/applications/station-on-screen-keyboard.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-on-screen-keyboard.desktop)
 - [`plasma--station/.local/share/applications/station-turn-off-screen.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/station-turn-off-screen.desktop)
+- [`plasma--station/.local/share/applications/steam-on-the-desktop.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/steam-on-the-desktop.desktop)
 - [`plasma--station/.local/share/applications/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/applications/xbox-remote-play.desktop)
+- [`plasma--station/.local/share/icons/hicolor/512x512/apps/desktop-screen.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/icons/hicolor/512x512/apps/desktop-screen.png)
+- [`plasma--station/.local/share/icons/hicolor/512x512/apps/desktop-steam.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/icons/hicolor/512x512/apps/desktop-steam.png)
+- [`plasma--station/.local/share/icons/hicolor/512x512/apps/moonlight-tile.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/icons/hicolor/512x512/apps/moonlight-tile.png)
 - [`plasma--station/.local/share/icons/hicolor/512x512/apps/xbox-remote-play.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.local/share/icons/hicolor/512x512/apps/xbox-remote-play.png)
 - [`plasma--station/Desktop/big-picture.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/big-picture.desktop)
 - [`plasma--station/Desktop/chromium.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/chromium.desktop)
+- [`plasma--station/Desktop/desktop-stream.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/desktop-stream.desktop)
 - [`plasma--station/Desktop/gaming-mode.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/gaming-mode.desktop)
 - [`plasma--station/Desktop/moonlight.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/moonlight.desktop)
 - [`plasma--station/Desktop/on-screen-keyboard.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/on-screen-keyboard.desktop)
+- [`plasma--station/Desktop/steam-on-the-desktop.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/steam-on-the-desktop.desktop)
 - [`plasma--station/Desktop/steam.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/steam.desktop)
 - [`plasma--station/Desktop/turn-off-screen.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/turn-off-screen.desktop)
 - [`plasma--station/Desktop/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/xbox-remote-play.desktop)
