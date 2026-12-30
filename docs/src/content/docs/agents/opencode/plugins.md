@@ -11,7 +11,6 @@ search:
     - "mcp-repo-gate"
     - "notes-guard"
     - "pitchfork-dev-server-guard"
-    - "reload-continue"
     - "review-handoff-guard"
     - "skill-updates"
     - "subagent-chrome-devtools-guard"
@@ -34,7 +33,6 @@ Plugins provide context, evidence, or enforcement hooks for OpenCode. Server plu
 | [`mcp-repo-gate`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/mcp-repo-gate.ts) | Per-repo MCP server gating for OpenCode |
 | [`notes-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/notes-guard.ts) | Blocks direct file access to the repository notes vault |
 | [`pitchfork-dev-server-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/pitchfork-dev-server-guard.ts) | Enforces a project's declared pitchfork dev-server workflow for agents |
-| [`reload-continue`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/reload-continue.ts) | Tells a session cut off by a location reload to carry on, instead of waiting for the user |
 | [`review-handoff-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/review-handoff-guard.ts) | Nudges a session that goes idle with edited files it hasn't handed over |
 | [`skill-updates`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/skill-updates/tui.tsx) | Shows pending update and missing install counts in the prompt footer, from the dot daemon's status file, or `dot updates status --json` while the daemon is down |
 | [`subagent-chrome-devtools-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/subagent-chrome-devtools-guard.ts) | Blocks Chrome DevTools tools from delegated subagent sessions |
