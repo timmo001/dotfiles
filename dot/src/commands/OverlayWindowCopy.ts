@@ -2,8 +2,8 @@
  * `dot overlay copy` on a window with something to open again: a browser
  * window's page or a local mpv's file, opened on the media screen as
  * `dot overlay open` would, muted, leaving the original alone. While the
- * original's workspace shows, the media screen hides. Any other window falls
- * back to the picture of it in OverlayCopy.ts, as workspaces do.
+ * original's workspace shows, the media screen hides. Any other window has its
+ * workspace copied as OverlayWorkspace.ts does, showing only that window.
  */
 import { createConnection } from "node:net";
 import { join, resolve } from "node:path";
@@ -615,18 +615,11 @@ const mutePage = Effect.fn("OverlayWindowCopy.mutePage")(function* (
 
   if (copy.focusHistoryID === 0 || alike) return;
 
-  // In the shape the native host already running reads
   writeFileAtomic(
     copyViewFile(),
     JSON.stringify({
       pid: process.pid,
-      target: { kind: "opened" },
-      shown: false,
-      screen: "",
-      box: { x: 0, y: 0, w: 0, h: 0 },
       pages: [{ address, title, width, height }],
-      copied: [],
-      forced: [],
     }),
   );
 });

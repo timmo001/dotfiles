@@ -72,7 +72,7 @@ export const ClientSchema = Schema.Struct({
   workspace: WorkspaceSchema,
 });
 
-export const CursorSchema = Schema.Struct({
+const CursorSchema = Schema.Struct({
   x: Schema.Finite,
   y: Schema.Finite,
 });

@@ -57,7 +57,6 @@ import {
   overlayView,
   overlayVolume,
 } from "../commands/Overlay.js";
-import { overlayCopyRelease, overlayCopyRun } from "../commands/OverlayCopy.js";
 import {
   overlayCopyStop,
   overlayWindowCopy,
@@ -3906,18 +3905,6 @@ const overlayCommand = describe(
               Command.make("stop", {}, () => overlayCopyStop),
               "End whichever copy is on",
               ["dot overlay copy stop"],
-            ),
-            describe(
-              Command.make("run", {}, () => overlayCopyRun),
-              "Keep a picture going (run by the dot-overlay-copy unit)",
-              ["dot overlay copy run"],
-              { internal: true },
-            ),
-            describe(
-              Command.make("release", {}, () => overlayCopyRelease),
-              "Clear a picture (run as its unit stops)",
-              ["dot overlay copy release"],
-              { internal: true },
             ),
             describe(
               Command.make("follow", {}, () => overlayWindowCopyFollow),

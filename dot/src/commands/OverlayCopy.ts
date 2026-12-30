@@ -1,75 +1,29 @@
 /**
- * `dot overlay copy workspace`, and the picture of a window `dot overlay copy`
- * can't open again: a live copy, with no sound of its own, on the media
- * screen's spot while you're elsewhere. `run` keeps it going as the
- * dot-overlay-copy user unit, with Quickshell drawing it outside the Omarchy
- * shell, so a crash while capturing takes nothing else with it. `release`
- * clears it, and the unit runs it however it ends.
+ * What `dot overlay copy` needs around a window it opens again: the windows and
+ * monitors as Hyprland has them, its user unit, the changes it follows, and the
+ * browser tab it asks the dot links extension to mute.
  */
 
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { Effect, FileSystem, Option, Queue, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { writeFileAtomic } from "../lib/atomicWrite.js";
-import {
-  type CopyClient,
-  copiedClients,
-  copiedPages,
-  type CopyLayout,
-  type CopyPage,
-  type Rect,
-  type CopyTarget,
-  planCopy,
-} from "../lib/overlayCopy.js";
-import { HOME_DIR } from "../lib/paths.js";
-import { acquireFileLock } from "../lib/fileLock.js";
+import type { CopyPage } from "../lib/overlayCopy.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
-import {
-  ActiveWindowSchema,
-  ClientSchema,
-  CursorSchema,
-  fail,
-  isHiddenOutput,
-  MonitorSchema,
-  notify,
-  say,
-} from "./AgentScreen.js";
-
-const UNIT = "dot-overlay-copy";
+import { ClientSchema, fail, MonitorSchema } from "./AgentScreen.js";
 
 export const runtimeFile = (name: string) =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", name);
 
-/** What to copy; written by the command, read by the unit. */
-const targetFile = () => runtimeFile("dot-overlay-copy.json");
-
-/** The copy as it is now; read by Quickshell and the native messaging host. */
+/** The tab to mute, as it is now; read by the native messaging host. */
 export const copyViewFile = () => runtimeFile("dot-overlay-copy-view.json");
-
-/** Exists while the copy is hidden by hand. */
-const hiddenFile = () => runtimeFile("dot-overlay-copy-hidden");
-
-const videoFile = () => runtimeFile("dot-overlay-copy-video.json");
-
-/**
- * Streams an earlier version of the copy muted, to give their sound back.
- */
-const mutedFile = () => runtimeFile("dot-overlay-copy-muted.json");
-
-const Pair = Schema.Tuple([Schema.Finite, Schema.Finite]);
 
 const Clients = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
       ...ClientSchema.fields,
-      mapped: Schema.Boolean,
-      hidden: Schema.Boolean,
-      floating: Schema.Boolean,
       pinned: Schema.Boolean,
       focusHistoryID: Schema.Finite,
-      at: Pair,
-      size: Pair,
+      size: Schema.Tuple([Schema.Finite, Schema.Finite]),
     }),
   ),
 );
@@ -78,76 +32,11 @@ const Monitors = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
       ...MonitorSchema.fields,
-      transform: Schema.Finite,
-      reserved: Schema.Array(Schema.Finite),
       // Empty while none is open
       specialWorkspace: MonitorSchema.fields.activeWorkspace,
     }),
   ),
 );
-
-const Layers = Schema.fromJsonString(
-  Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      levels: Schema.Record(
-        Schema.String,
-        Schema.Array(
-          Schema.Struct({
-            x: Schema.Finite,
-            y: Schema.Finite,
-            w: Schema.Finite,
-            h: Schema.Finite,
-            namespace: Schema.String,
-          }),
-        ),
-      ),
-    }),
-  ),
-);
-
-const Target = Schema.fromJsonString(
-  Schema.Union([
-    Schema.Struct({
-      kind: Schema.Literal("window"),
-      address: Schema.String,
-    }),
-    Schema.Struct({ kind: Schema.Literal("workspace"), id: Schema.Finite }),
-  ]),
-);
-
-const Muted = Schema.fromJsonString(
-  Schema.Array(Schema.Struct({ id: Schema.Finite, serial: Schema.Finite })),
-);
-
-const PipeWire = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Finite,
-      info: Schema.optionalKey(
-        Schema.NullOr(
-          Schema.Struct({
-            props: Schema.optionalKey(
-              Schema.Struct({
-                "object.serial": Schema.optionalKey(Schema.Finite),
-              }),
-            ),
-            params: Schema.optionalKey(
-              Schema.Struct({
-                Props: Schema.optionalKey(Schema.Array(Schema.Unknown)),
-              }),
-            ),
-          }),
-        ),
-      ),
-    }),
-  ),
-);
-
-const StreamParams = Schema.Struct({
-  mute: Schema.optionalKey(Schema.Boolean),
-  channelVolumes: Schema.optionalKey(Schema.Array(Schema.Finite)),
-});
 
 const hyprctl = Effect.fn("OverlayCopy.hyprctl")(function* (query: string) {
   const executor = yield* CommandExecutor;
@@ -173,46 +62,8 @@ const Page = Schema.Struct({
 const View = Schema.fromJsonString(
   Schema.Struct({
     pid: Schema.Finite,
-    shown: Schema.Boolean,
-    screen: Schema.String,
-    box: Schema.Struct({
-      x: Schema.Finite,
-      y: Schema.Finite,
-      w: Schema.Finite,
-      h: Schema.Finite,
-    }),
     pages: Schema.Array(Page),
-    copied: Schema.Array(Page),
-    forced: Schema.Array(Schema.Finite),
   }),
-);
-
-const Span = Schema.Finite.pipe(Schema.check(Schema.isGreaterThan(0)));
-
-const Area = Schema.Struct({
-  x: Schema.Finite,
-  y: Schema.Finite,
-  w: Span,
-  h: Span,
-});
-
-const Video = Schema.Struct({ crop: Area, part: Area });
-
-/** What the dot links extension says about one copied window's video. */
-const VideoMessage = Schema.fromJsonString(
-  Schema.Struct({
-    type: Schema.Literal("video"),
-    address: Schema.String,
-    video: Schema.NullOr(Video),
-  }),
-);
-
-/** The videos in copied windows, each with the native host that reported it. */
-const Videos = Schema.fromJsonString(
-  Schema.Record(
-    Schema.String,
-    Schema.Struct({ pid: Schema.Finite, ...Video.fields }),
-  ),
 );
 
 /** A file's text, or `""` while there is none. */
@@ -224,10 +75,6 @@ export const readText = Effect.fn("OverlayCopy.readText")(function* (
   return yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => ""));
 });
 
-const readTarget = readText(targetFile()).pipe(
-  Effect.map(Schema.decodeOption(Target)),
-);
-
 const readView = Effect.suspend(() => readText(copyViewFile())).pipe(
   Effect.map(Schema.decodeOption(View)),
 );
@@ -238,230 +85,8 @@ export const remove = Effect.fn("OverlayCopy.remove")(function* (path: string) {
   yield* fs.remove(path, { force: true }).pipe(Effect.ignore);
 });
 
-const stateDir = () =>
-  join(process.env.XDG_STATE_HOME ?? join(HOME_DIR, ".local", "state"), "dot");
-
-const configDir = () =>
-  process.env.XDG_CONFIG_HOME ?? join(HOME_DIR, ".config");
-
-const Saved = Schema.fromJsonString(
-  Schema.Struct({
-    media: Schema.optionalKey(Schema.String),
-    sizes: Schema.optionalKey(
-      Schema.Struct({ media: Schema.optionalKey(Schema.Finite) }),
-    ),
-    opacities: Schema.optionalKey(
-      Schema.Struct({ media: Schema.optionalKey(Schema.Finite) }),
-    ),
-    paddings: Schema.optionalKey(
-      Schema.Struct({ media: Schema.optionalKey(Schema.Finite) }),
-    ),
-    borders: Schema.optionalKey(
-      Schema.Struct({
-        media: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
-      }),
-    ),
-  }),
-);
-
-const Entry = Schema.Struct({
-  id: Schema.optionalKey(Schema.String),
-  overlayOutput: Schema.optionalKey(Schema.String),
-});
-
-const Bar = Schema.fromJsonString(
-  Schema.Struct({
-    bar: Schema.Struct({
-      layout: Schema.Record(
-        Schema.String,
-        Schema.Array(Schema.Union([Entry, Schema.String])),
-      ),
-    }),
-  }),
-);
-
-/** The media screen's place and look, as its shell plugin saved them. */
-const readLayout = Effect.gen(function* () {
-  const saved = Option.getOrElse(
-    Schema.decodeOption(Saved)(
-      yield* readText(join(stateDir(), "overlays.json")),
-    ),
-    (): typeof Saved.Type => ({}),
-  );
-
-  const shell = Schema.decodeOption(Bar)(
-    yield* readText(join(configDir(), "omarchy", "shell.json")),
-  );
-
-  const pinned = Option.isNone(shell)
-    ? ""
-    : (Object.values(shell.value.bar.layout)
-        .flat()
-        .flatMap((entry) =>
-          Schema.is(Entry)(entry) && entry.id === "timmo.agent-screen"
-            ? [entry.overlayOutput?.trim() ?? ""]
-            : [],
-        )[0] ?? "");
-
-  const theme = yield* readText(
-    join(configDir(), "omarchy", "current", "theme", "colors.toml"),
-  );
-
-  return {
-    layout: {
-      place: saved.media ?? "bottom-left",
-      size: saved.sizes?.media ?? 24,
-      opacity: (saved.opacities?.media ?? 80) / 100,
-      padding: saved.paddings?.media ?? 24,
-      pinned,
-    } satisfies CopyLayout,
-    border: saved.borders?.media ?? 2,
-    colour: /^foreground\s*=\s*"(#[0-9a-fA-F]{6})"/m.exec(theme)?.[1],
-  };
-}).pipe(Effect.withSpan("OverlayCopy.readLayout"));
-
-/** The media screen's own views, by monitor, to stay clear of. */
-const mediaViews = Effect.fn("OverlayCopy.mediaViews")(function* (
-  all: readonly {
-    readonly name: string;
-    readonly x: number;
-    readonly y: number;
-  }[],
-) {
-  const layers = yield* hyprctl("layers").pipe(
-    Effect.flatMap(Schema.decodeEffect(Layers)),
-  );
-
-  return new Map<string, readonly Rect[]>(
-    all.map((monitor) => [
-      monitor.name,
-      Object.values(layers[monitor.name]?.levels ?? {})
-        .flat()
-        .filter((layer) => layer.namespace.startsWith("timmo-agent-screen"))
-        .map((layer) => ({
-          x: layer.x - monitor.x,
-          y: layer.y - monitor.y,
-          w: layer.w,
-          h: layer.h,
-        })),
-    ]),
-  );
-});
-
-const setParams = Effect.fn("OverlayCopy.setParams")(function* (
-  id: number,
-  params:
-    | { readonly softMute: boolean }
-    | { readonly mute: boolean; readonly channelVolumes?: readonly number[] },
-) {
-  const executor = yield* CommandExecutor;
-
-  yield* executor.run("pw-cli", [
-    "set-param",
-    String(id),
-    "Props",
-    JSON.stringify(params),
-  ]);
-});
-
-const readMuted = readText(mutedFile()).pipe(
-  Effect.map((text) =>
-    Option.getOrElse(
-      Schema.decodeOption(Muted)(text),
-      (): typeof Muted.Type => [],
-    ),
-  ),
-);
-
-/**
- * Give the sound back to any stream an earlier version of the copy muted, so
- * nothing stays that way. Setting the volume again after `softMute` leaves
- * soft volume, which starts at full.
- */
-const unmute = Effect.gen(function* () {
-  const muted = new Set((yield* readMuted).map((entry) => entry.serial));
-
-  if (muted.size === 0) return;
-
-  const executor = yield* CommandExecutor;
-
-  const objects = yield* executor
-    .run("pw-dump", ["-N"])
-    .pipe(Effect.flatMap(Schema.decodeEffect(PipeWire)));
-
-  for (const { id, info } of objects) {
-    const serial = info?.props?.["object.serial"];
-
-    if (serial === undefined || !muted.has(serial)) continue;
-
-    const { mute = false, channelVolumes = [] } = Option.getOrElse(
-      Schema.decodeUnknownOption(StreamParams)(info?.params?.Props?.[0]),
-      (): typeof StreamParams.Type => ({}),
-    );
-
-    yield* setParams(id, { softMute: false }).pipe(Effect.ignore);
-    yield* setParams(id, {
-      mute,
-      // A stream on its way out can report none
-      ...(channelVolumes.length > 0 && { channelVolumes }),
-    }).pipe(Effect.ignore);
-  }
-
-  yield* remove(mutedFile());
-});
-
 /** Where mpv/scripts/dot-media-copy.lua puts each mpv's socket, by its pid. */
 export const socketDir = () => runtimeFile("dot-mpv");
-
-/** Removes the sockets killed mpvs left behind. */
-const dropDeadSockets = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-
-  for (const name of yield* fs.readDirectory(socketDir())) {
-    const pid = /^(\d+)\.sock$/.exec(name)?.[1];
-
-    if (pid && !(yield* fs.exists(`/proc/${pid}`)))
-      yield* fs.remove(join(socketDir(), name), { force: true });
-  }
-}).pipe(Effect.ignore);
-
-/**
- * Whether an mpv with its dot socket draws while hidden. Anything without one
- * is left as it is.
- */
-const forceRender = Effect.fn("OverlayCopy.forceRender")(function* (
-  pid: number,
-  on: boolean,
-) {
-  yield* Effect.callback<void>((resume) => {
-    const socket = createConnection(join(socketDir(), `${pid}.sock`));
-
-    const end = () => {
-      socket.destroy();
-      resume(Effect.void);
-    };
-
-    socket.on("error", end);
-    socket.on("data", end);
-    socket.setTimeout(500, end);
-    socket.write(
-      `${JSON.stringify({ command: ["set_property", "force-render", on] })}\n`,
-    );
-  });
-});
-
-const forced = readView.pipe(
-  Effect.map(Option.match({ onNone: () => [], onSome: (view) => view.forced })),
-);
-
-/** `dot overlay copy release`: nothing on show, and nothing left muted. */
-export const overlayCopyRelease = Effect.gen(function* () {
-  for (const pid of yield* forced) yield* forceRender(pid, false);
-
-  yield* remove(copyViewFile());
-  yield* remove(videoFile());
-  yield* unmute;
-}).pipe(Effect.withSpan("OverlayCopy.release"));
 
 const alive = (pid: number) => {
   try {
@@ -471,68 +96,17 @@ const alive = (pid: number) => {
   }
 };
 
-/** The videos reported by native hosts that are still running. */
-const readVideos = Effect.suspend(() => readText(videoFile())).pipe(
-  Effect.map((text) =>
-    Object.entries(
-      Option.getOrElse(Schema.decodeOption(Videos)(text), () => ({})),
-    ).filter(([, video]) => alive(video.pid)),
-  ),
-  Effect.map((entries) => new Map(entries)),
-);
-
-/** Records a window's video, or forgets the one this process reported. */
-const saveVideo = Effect.fn("OverlayCopy.saveVideo")(function* (
-  change: typeof VideoMessage.Type,
-) {
-  const videos = yield* readVideos;
-
-  if (change.video)
-    videos.set(change.address, { pid: process.pid, ...change.video });
-  else if (videos.get(change.address)?.pid === process.pid)
-    videos.delete(change.address);
-  else return;
-
-  writeFileAtomic(videoFile(), JSON.stringify(Object.fromEntries(videos)));
-});
-
-/** Chromium's messages from `input`, each after its length in 4 bytes. */
-const onMessages = (
-  input: NodeJS.ReadableStream,
-  received: (message: string) => void,
-) => {
-  let buffered = Buffer.alloc(0);
-
-  input.on("data", (chunk: Buffer) => {
-    buffered = Buffer.concat([buffered, chunk]);
-
-    while (buffered.length >= 4) {
-      const end = 4 + buffered.readUInt32LE(0);
-
-      if (buffered.length < end) break;
-
-      received(buffered.toString("utf8", 4, end));
-      buffered = buffered.subarray(end);
-    }
-  });
-};
-
 /**
- * The browser windows copied and to mute, sent each time they change until
- * `input` closes, for the dot links extension, which sends back the videos in
- * them. None once the copy's process has gone, however it ended.
+ * The browser windows to mute, sent each time they change until `input` closes,
+ * for the dot links extension. None while the copy's process isn't running.
  */
 export const followCopiedPages = Effect.fn("OverlayCopy.followPages")(
   function* (
     input: NodeJS.ReadableStream,
-    send: (message: {
-      readonly pages: readonly CopyPage[];
-      readonly copied: readonly CopyPage[];
-    }) => void,
+    send: (message: { readonly pages: readonly CopyPage[] }) => void,
   ) {
     const fs = yield* FileSystem.FileSystem;
     const changed = yield* Queue.unbounded<void>();
-    const reports = yield* Queue.unbounded<string>();
     const name = basename(copyViewFile());
 
     yield* fs.watch(dirname(copyViewFile())).pipe(
@@ -541,47 +115,19 @@ export const followCopiedPages = Effect.fn("OverlayCopy.followPages")(
       Effect.forkScoped,
     );
 
-    onMessages(input, (message) => Queue.offerUnsafe(reports, message));
-
-    const reported = new Set<string>();
-
-    yield* Queue.take(reports).pipe(
-      Effect.flatMap(Schema.decodeEffect(VideoMessage)),
-      Effect.tap((change) => Effect.sync(() => reported.add(change.address))),
-      Effect.flatMap(saveVideo),
-      Effect.ignore,
-      Effect.forever,
-      Effect.forkScoped,
-    );
-
-    // The browser closing or the extension reloading takes its videos with it
-    yield* Effect.addFinalizer(() =>
-      Effect.forEach(reported, (address) =>
-        saveVideo({ type: "video", address, video: null }),
-      ).pipe(Effect.ignore),
-    );
-
     const follow = Effect.gen(function* () {
       let sent = "";
 
       while (true) {
         const view = yield* readView;
         const live = Option.isSome(view) && alive(view.value.pid);
-
-        const message = {
-          pages: live ? view.value.pages : [],
-          copied: live ? view.value.copied : [],
-        };
-
+        const message = { pages: live ? view.value.pages : [] };
         const next = JSON.stringify(message);
 
         if (next !== sent) send(message);
         sent = next;
 
-        // A process that dies can't say so, so look while anything is copied
-        yield* message.copied.length > 0
-          ? Queue.take(changed).pipe(Effect.timeoutOption("2 seconds"))
-          : Queue.take(changed);
+        yield* Queue.take(changed);
       }
     });
 
@@ -602,13 +148,13 @@ export const followCopiedPages = Effect.fn("OverlayCopy.followPages")(
 );
 
 const EVENTS =
-  /^(workspacev2|focusedmonv2|activespecial|moveworkspacev2|openwindow|closewindow|movewindowv2|changefloatingmode|fullscreen|pin|openlayer|closelayer|monitoraddedv2|monitorremovedv2|configreloaded|togglegroup|moveintogroup|moveoutofgroup)>>/;
+  /^(workspacev2|focusedmonv2|activespecial|moveworkspacev2|openwindow|closewindow|movewindowv2|changefloatingmode|fullscreen|pin|monitoraddedv2|monitorremovedv2|configreloaded|togglegroup|moveintogroup|moveoutofgroup)>>/;
 
-/** Anything that may change what the copy shows. */
+/** Anything that may change what the copy does. */
 export const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
   changed: Queue.Queue<string>,
   watched: () => ReadonlySet<string>,
-  also?: { readonly files: readonly string[]; readonly events: RegExp },
+  also: { readonly files: readonly string[]; readonly events: RegExp },
 ) {
   const signature = process.env.HYPRLAND_INSTANCE_SIGNATURE;
 
@@ -633,7 +179,7 @@ export const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
           // Only a copied window's title matters, and terminals change theirs often
           if (
             EVENTS.test(line) ||
-            also?.events.test(line) ||
+            also.events.test(line) ||
             (line.startsWith("windowtitlev2>>") &&
               watched().has(`0x${line.slice(15).split(",")[0]}`))
           )
@@ -655,13 +201,7 @@ export const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
 
   const fs = yield* FileSystem.FileSystem;
 
-  for (const file of [
-    targetFile(),
-    videoFile(),
-    hiddenFile(),
-    join(stateDir(), "overlays.json"),
-    ...(also?.files ?? []),
-  ])
+  for (const file of also.files)
     yield* fs.watch(dirname(file)).pipe(
       Stream.filter((event) => basename(event.path) === basename(file)),
       Stream.runForEach(() => Queue.offer(changed, "file")),
@@ -669,131 +209,6 @@ export const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
       Effect.forkScoped,
     );
 });
-
-/** Draws the copy, started again if Hyprland ends it for capturing a window that closed. */
-const draw = Effect.fn("OverlayCopy.draw")(function* (
-  changed: Queue.Queue<string>,
-) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  let ends: number[] = [];
-
-  while (true) {
-    const code = yield* spawner
-      .exitCode(
-        ChildProcess.make(
-          "qs",
-          ["-p", join(configDir(), "quickshell", "timmo.media-copy")],
-          {
-            stdin: "ignore",
-            stdout: "inherit",
-            stderr: "inherit",
-            // Hyprland already scales it; the session-wide QT_SCALE_FACTOR would
-            // scale it twice and draw it off the screen
-            env: { QT_SCALE_FACTOR: "1" },
-            extendEnv: true,
-          },
-        ),
-      )
-      .pipe(Effect.orElseSucceed(() => -1));
-
-    const now = Date.now();
-    ends = [...ends.filter((end) => now - end < 10_000), now];
-    yield* say(`Quickshell ended (${code}), starting it again`);
-
-    if (ends.length > 5) break;
-  }
-
-  Queue.offerUnsafe(changed, "end");
-});
-
-/**
- * `dot overlay copy run`: keep the picture matching what Hyprland shows until
- * there is nothing to copy. Run by the dot-overlay-copy unit.
- */
-export const overlayCopyRun = Effect.gen(function* () {
-  const changed = yield* Queue.unbounded<string>();
-  let watched: ReadonlySet<string> = new Set();
-  let written = "";
-
-  yield* dropDeadSockets;
-  yield* watchChanges(changed, () => watched);
-  yield* Effect.addFinalizer(() => overlayCopyRelease.pipe(Effect.ignore));
-  yield* Effect.forkScoped(draw(changed));
-
-  let why = "start";
-
-  while (why !== "end") {
-    const target = yield* readTarget;
-
-    if (Option.isNone(target)) break;
-
-    const [windows, screens] = yield* Effect.all([clients, monitors], {
-      concurrency: 2,
-    });
-
-    const { layout, border, colour } = yield* readLayout;
-    const views = yield* mediaViews(screens);
-    const videos = yield* readVideos;
-
-    const plan = planCopy(
-      target.value,
-      windows,
-      screens,
-      layout,
-      views,
-      videos,
-    );
-
-    if (!plan) {
-      // Nothing left to copy, so nothing to come back to
-      yield* remove(targetFile());
-      break;
-    }
-
-    // Hiding it only stops the drawing
-    const fs = yield* FileSystem.FileSystem;
-
-    const hidden = yield* fs
-      .exists(hiddenFile())
-      .pipe(Effect.orElseSucceed(() => false));
-
-    const shown = plan.shown && !hidden;
-    const copied = copiedClients(target.value, windows);
-    watched = new Set(copied.map((client) => client.address));
-    const drawing = shown ? copied.map((client) => client.pid) : [];
-
-    for (const pid of (yield* forced).filter((pid) => !drawing.includes(pid)))
-      yield* forceRender(pid, false);
-
-    const view = JSON.stringify({
-      pid: process.pid,
-      // For the bar and the Overlays panel, which name what's copied
-      target: target.value,
-      ...plan,
-      shown,
-      hidden,
-      opacity: layout.opacity,
-      border,
-      colour,
-      // The original keeps its sound: a live copy has none to double it. The
-      // native host reads pages for a window copy's muted tab
-      pages: [],
-      copied: copiedPages(copied),
-      forced: drawing,
-    });
-
-    if (view !== written) writeFileAtomic(copyViewFile(), view);
-    written = view;
-
-    for (const pid of drawing) yield* forceRender(pid, true);
-
-    why = yield* Queue.take(changed);
-    // Hyprland sends several events for one change
-    yield* Effect.sleep("40 millis");
-
-    if ((yield* Queue.clear(changed)).includes("end")) why = "end";
-  }
-}).pipe(Effect.scoped, Effect.withSpan("OverlayCopy.run"));
 
 export const systemctl = Effect.fn("OverlayCopy.systemctl")(function* (
   ...args: string[]
@@ -803,42 +218,11 @@ export const systemctl = Effect.fn("OverlayCopy.systemctl")(function* (
   return yield* executor.run("systemctl", ["--user", ...args]);
 });
 
-const running = systemctl("is-active", "--quiet", UNIT).pipe(
-  Effect.as(true),
-  Effect.orElseSucceed(() => false),
-);
-
-/** Whether the copy is hidden by hand, or nothing with no copy on. */
-export const copyHidden = Effect.gen(function* () {
-  if (Option.isNone(yield* readTarget) || !(yield* running))
-    return Option.none<boolean>();
-
-  const fs = yield* FileSystem.FileSystem;
-
-  return Option.some(yield* fs.exists(hiddenFile()));
-}).pipe(Effect.withSpan("OverlayCopy.hidden"));
-
-/** Hide the copy by hand, or show it again. */
-export const setCopyHidden = Effect.fn("OverlayCopy.setHidden")(function* (
-  hidden: boolean,
-) {
-  if (hidden) writeFileAtomic(hiddenFile(), "");
-  else yield* remove(hiddenFile());
-});
-
-/** `dot overlay copy stop` for a picture: end it. */
-export const overlayCopyStop = Effect.gen(function* () {
-  yield* remove(targetFile());
-  yield* systemctl("stop", UNIT).pipe(Effect.ignore);
-  yield* overlayCopyRelease.pipe(Effect.ignore);
-}).pipe(Effect.withSpan("OverlayCopy.stop"));
-
 /** Start a copy's unit, running `dot overlay copy <command>`. */
 export const startUnit = Effect.fn("OverlayCopy.startUnit")(function* (
   unit: string,
   description: string,
   command: string,
-  release?: string,
 ) {
   const executor = yield* CommandExecutor;
   const dot = process.execPath;
@@ -853,9 +237,6 @@ export const startUnit = Effect.fn("OverlayCopy.startUnit")(function* (
     "--property=PartOf=graphical-session.target",
     "--property=Restart=on-failure",
     "--property=RestartSec=200ms",
-    ...(release
-      ? [`--property=ExecStopPost="${dot}" overlay copy ${release}`]
-      : []),
     ...["HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "PATH"].map(
       (name) => `--setenv=${name}`,
     ),
@@ -866,150 +247,3 @@ export const startUnit = Effect.fn("OverlayCopy.startUnit")(function* (
     command,
   ]);
 });
-
-/** Whether the pointer is on the copy while it shows. */
-const pointedAt = Effect.gen(function* () {
-  const view = yield* readView;
-
-  if (Option.isNone(view) || !view.value.shown) return false;
-
-  const cursor = yield* hyprctl("cursorpos").pipe(
-    Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(CursorSchema))),
-  );
-
-  const monitor = (yield* monitors).find(
-    ({ name }) => name === view.value.screen,
-  );
-
-  const { box } = view.value;
-
-  if (!monitor) return false;
-
-  const x = cursor.x - monitor.x - box.x;
-  const y = cursor.y - monitor.y - box.y;
-
-  return x >= 0 && y >= 0 && x < box.w && y < box.h;
-}).pipe(Effect.withSpan("OverlayCopy.pointedAt"));
-
-const toggle = Effect.fn("OverlayCopy.toggle")(function* (
-  next: CopyTarget,
-  what: string,
-) {
-  // A second press waits here, then finds what the first one started
-  yield* acquireFileLock(runtimeFile("dot-overlay-copy.lock"), {
-    wait: "5 seconds",
-  });
-
-  const current = yield* readTarget;
-  const active = yield* running;
-
-  if (
-    active &&
-    Option.isSome(current) &&
-    (JSON.stringify(current.value) === JSON.stringify(next) ||
-      // The window key ends whichever copy is pointed at, the workspace key
-      // only a workspace's
-      ((next.kind === "window" || current.value.kind === next.kind) &&
-        (yield* pointedAt)))
-  ) {
-    yield* overlayCopyStop;
-    yield* say("Stopped the copy on the media screen.");
-
-    return;
-  }
-
-  // A copy just asked for shows, whatever the last one did
-  yield* setCopyHidden(false);
-  writeFileAtomic(targetFile(), JSON.stringify(next));
-
-  if (!active) yield* startUnit(UNIT, "Media screen copy", "run", "release");
-
-  const message = `Copying ${what} to the media screen; it shows when you leave.`;
-
-  yield* say(message);
-  yield* notify("Media screen", message);
-}, Effect.scoped);
-
-/** `dot overlay copy`: copy the focused window, or end its copy. */
-export const overlayCopyWindow = Effect.gen(function* () {
-  const active = yield* hyprctl("activewindow").pipe(
-    Effect.flatMap(
-      Schema.decodeEffect(Schema.fromJsonString(ActiveWindowSchema)),
-    ),
-  );
-
-  const window = (yield* clients).find(
-    (client) => client.address === active.address,
-  );
-
-  const hidden = (yield* monitors).some(
-    (monitor) => monitor.id === window?.monitor && isHiddenOutput(monitor.name),
-  );
-
-  // Pressing it over an empty workspace, on the copy, still ends it
-  if (!window && (yield* running) && (yield* pointedAt))
-    return yield* overlayCopyStop;
-
-  if (!window) return yield* fail("No window has focus to copy");
-
-  if (hidden) return yield* fail("That window is already off your desk");
-
-  yield* toggle({ kind: "window", address: window.address }, window.title);
-}).pipe(Effect.withSpan("OverlayCopy.window"));
-
-/** `dot overlay copy workspace`: copy the focused workspace, or end its copy. */
-export const overlayCopyWorkspace = Effect.gen(function* () {
-  const all: readonly CopyClient[] = yield* clients;
-  const focused = (yield* monitors).find((monitor) => monitor.focused);
-
-  if (!focused || isHiddenOutput(focused.name))
-    return yield* fail("No workspace of yours has focus");
-
-  const id = focused.activeWorkspace.id;
-  const current = yield* readTarget;
-
-  const ours =
-    Option.isSome(current) &&
-    current.value.kind === "workspace" &&
-    current.value.id === id;
-
-  if (
-    id === undefined ||
-    (!ours && copiedClients({ kind: "workspace", id }, all).length === 0)
-  ) {
-    if ((yield* running) && (yield* pointedAt)) return yield* overlayCopyStop;
-
-    return yield* fail(
-      id === undefined
-        ? "A named workspace can't be copied"
-        : "This workspace has no windows to copy",
-    );
-  }
-
-  yield* toggle({ kind: "workspace", id }, `workspace ${id}`);
-}).pipe(Effect.withSpan("OverlayCopy.workspace"));
-
-/** The copy's line in `dot overlay status`, saying whether there's one. */
-export const overlayCopyStatus = Effect.gen(function* () {
-  const target = yield* readTarget;
-
-  if (Option.isNone(target) || !(yield* running)) return false;
-
-  const view = yield* readView;
-  const hidden = Option.getOrElse(yield* copyHidden, () => false);
-
-  const what =
-    target.value.kind === "window"
-      ? `window ${target.value.address}`
-      : `workspace ${target.value.id}`;
-
-  const state = hidden
-    ? "hidden"
-    : Option.isSome(view) && view.value.shown
-      ? "shown"
-      : "waiting until you leave it";
-
-  yield* say(`A copy of ${what} is on the media screen, ${state}.`);
-
-  return true;
-}).pipe(Effect.withSpan("OverlayCopy.status"));

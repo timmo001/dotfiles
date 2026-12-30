@@ -1,7 +1,6 @@
--- Gives each mpv a socket of its own, so `dot overlay copy` can keep it drawing
--- while its workspace is hidden: with Vulkan, mpv otherwise stops in about half
--- of all leavings and the copy shows a still picture. Nothing else uses it, and
--- a socket you or a launcher already asked for is left alone.
+-- Gives each mpv a socket of its own, so `dot overlay copy` can ask it what it's
+-- playing and from where. A socket you or a launcher already asked for is left
+-- alone.
 local utils = require("mp.utils")
 local runtime = os.getenv("XDG_RUNTIME_DIR")
 
