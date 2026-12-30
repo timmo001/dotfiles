@@ -2,8 +2,10 @@
  * @file Which linked worktrees agents made: one in a folder agents work in, or one marked in git's own folder for
  * it, which goes when the worktree goes. Also reads what a shell line does to worktrees.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { isBuildOutput } from "./build-output";
 import { git, home, place, REDIRECT, WORD } from "./own-trust";
 
 const MARK = "made-by-agent";
@@ -18,12 +20,57 @@ const folders = (): readonly string[] => [
   ...[".cache/agent-scratch", ".cache/upkeep/worktrees", "repos/upkeep-worktrees"].map((path) => join(home(), path)),
 ];
 
-/** `path` with its links followed, as far as it exists. */
-const real = (path: string): string => {
+const linkTarget = (path: string): string | undefined => {
   try {
-    return realpathSync(path);
+    return readlinkSync(path);
   } catch {
-    return dirname(path) === path ? path : join(real(dirname(path)), basename(path));
+    return undefined;
+  }
+};
+
+/**
+ * Where the system takes the absolute `path`, whether or not it's there: each link is followed as it's met, so a
+ * `..` after one goes up from where the link leads, which `resolve` and `join` don't.
+ */
+const real = (path: string): string => {
+  const parts = path.split("/");
+  let at = "/";
+  let links = 0;
+
+  for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
+    if (part === "" || part === ".") continue;
+
+    if (part === "..") {
+      at = dirname(at);
+      continue;
+    }
+
+    const target = linkTarget(join(at, part));
+
+    if (target === undefined) {
+      at = join(at, part);
+      continue;
+    }
+
+    // A loop, which git fails on too.
+    if (++links > 40) return path;
+
+    if (target.startsWith("/")) at = "/";
+
+    parts.unshift(...target.split("/"));
+  }
+
+  return at;
+};
+
+/** Where git takes `path` from `from`. */
+export const lands = (from: string, path: string): string => real(path.startsWith("/") ? path : `${from}/${path}`);
+
+const isDirectory = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
   }
 };
 
@@ -85,6 +132,63 @@ export const agentMade = (path: string): boolean => {
   }
 };
 
+/** Whether the repository found at `path`, inside the worktree with git's folder `outer`, is an agent's. */
+const agentsRepository = (path: string, pointer: boolean, outer: string | undefined): boolean => {
+  if (!pointer) return inAgentFolder(path);
+
+  // A submodule's repository is in the worktree's own folder, and is judged with the worktree.
+  if (outer !== undefined && pointedAt(path)?.startsWith(`${outer}/modules/`) === true) return true;
+
+  // One git can no longer follow back, as when a folder above it moved, can't be told apart.
+  return agentMade(path);
+};
+
+/**
+ * The repositories inside the worktree at `top` that agents didn't make, at any depth: clones, bare ones and
+ * worktrees of any repository, which removing `top` takes whole. Each is relative to `top`, ending in a slash.
+ * Build output isn't looked in. `every` lists agents' ones too.
+ */
+export const theirRepositories = async (top: string, every = false): Promise<readonly string[]> => {
+  const outer = pointedAt(top);
+  const found: string[] = [];
+
+  const look = async (relative: string): Promise<void> => {
+    const directory = join(top, relative);
+
+    const entries = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) =>
+      error.code === "ENOENT" ? [] : undefined,
+    );
+
+    // One that can't be looked in might hold anything.
+    if (entries === undefined) {
+      found.push(relative === "" ? "./" : relative);
+
+      return;
+    }
+
+    const names = new Set(entries.map((entry) => entry.name));
+    const dotGit = relative === "" ? undefined : entries.find((entry) => entry.name === ".git");
+    const bare = relative !== "" && dotGit === undefined && names.has("HEAD") && names.has("objects") && names.has("refs");
+
+    if ((dotGit !== undefined || bare) && (every || !agentsRepository(directory, dotGit?.isFile() === true, outer)))
+      found.push(relative);
+
+    if (bare) return;
+
+    await Promise.all(
+      entries
+        .filter((entry) => entry.isDirectory() && entry.name !== ".git")
+        .map((entry) => `${relative}${entry.name}/`)
+        .filter((below) => !isBuildOutput(below))
+        .map(look),
+    );
+  };
+
+  await look("");
+
+  return found.sort();
+};
+
 export const markAgentMade = (path: string): void => {
   try {
     const folder = gitFolder(path);
@@ -103,6 +207,19 @@ const placed = (from: string | undefined, raw: string): string | undefined => {
   const anchored = value.startsWith("/") || raw.startsWith("~");
 
   return anchored || from !== undefined ? place(from ?? "/", raw, value) : undefined;
+};
+
+/** Where a path in a `git` command's words lands from `from`, `..` and links included. A `cd` is the shell's. */
+const landed = (from: string | undefined, raw: string): string | undefined => {
+  const value = unquoted(raw);
+
+  if (value === "" || raw.startsWith("=")) return undefined;
+
+  if (raw.startsWith("~")) return raw === "~" || raw.startsWith("~/") ? real(`${home()}${value.slice(1)}`) : undefined;
+
+  if (value.startsWith("/")) return real(value);
+
+  return from === undefined ? undefined : lands(real(from), value);
 };
 
 /**
@@ -129,7 +246,7 @@ export const newWorktrees = (line: string, directory: string): readonly string[]
     let at: string | undefined = cwd;
     let index = 1;
 
-    for (; words[index] === "-C"; index += 2) at = placed(at, words[index + 1] ?? "");
+    for (; words[index] === "-C"; index += 2) at = landed(at, words[index + 1] ?? "");
 
     if (at === undefined || words[index] !== "worktree" || words[index + 1] !== "add") continue;
 
@@ -138,10 +255,9 @@ export const newWorktrees = (line: string, directory: string): readonly string[]
 
       if (word === "-b" || word === "-B" || word === "--reason") index += 1;
       else if (!word.startsWith("-")) {
-        // A `..` is common here, and nothing is allowed by it.
-        const target = placed(at, word) ?? resolve(real(at), unquoted(word));
+        const target = landed(at, word);
 
-        if (gitFolder(target) === undefined) targets.push(target);
+        if (target !== undefined && gitFolder(target) === undefined) targets.push(target);
         break;
       }
     }
@@ -203,7 +319,7 @@ const readSteps = (line: string, directory: string | undefined): readonly Step[]
     let at = cwd;
     let index = 1;
 
-    for (; words[index] === "-C"; index += 2) at = placed(at, words[index + 1] ?? "");
+    for (; words[index] === "-C"; index += 2) at = landed(at, words[index + 1] ?? "");
 
     const sub = words[index + 1];
 
@@ -227,10 +343,23 @@ const named = async (until: number, cwd: string | undefined, raw: string): Promi
 
   if (ending.length === 1) return real(ending[0] ?? "");
 
-  const path = placed(cwd, raw);
+  const path = landed(cwd, raw);
 
-  return path !== undefined && existsSync(path) ? realpathSync(path) : undefined;
+  return path !== undefined && existsSync(path) ? path : undefined;
 };
+
+/** The worktree `directory` is in, where `git worktree repair` starts from. */
+const worktreeTop = (directory: string): string => {
+  const at = real(directory);
+  let top = at;
+
+  while (top !== dirname(top) && !existsSync(join(top, ".git"))) top = dirname(top);
+
+  return existsSync(join(top, ".git")) ? top : at;
+};
+
+/** The name git has for a worktree, which it keeps when moved into a folder that's already there. */
+const recordedName = (folder: string) => basename(dirname(text(join(folder, "gitdir")) ?? ""));
 
 const hasLooseCommits = async (until: number, path: string): Promise<boolean> => {
   const reflog = await git(until, path, ["log", "-g", "-n", "1000", "--format=%H", "HEAD", "--"]);
@@ -271,6 +400,7 @@ export const worktreeChange = async (
   const until = Date.now() + PATIENCE;
   const losing: string[] = [];
   const moved: string[] = [];
+  let moving = false;
 
   try {
     const steps = readSteps(line, directory);
@@ -278,6 +408,11 @@ export const worktreeChange = async (
     if (steps === undefined) return { refusal: UNREADABLE };
 
     for (const { cwd, sub, args } of steps) {
+      // What's at a path once something has moved isn't what's there now.
+      if (moving && /^(?:add|remove|move|repair)$/.test(sub)) return { refusal: UNREADABLE };
+
+      moving ||= sub === "move" || sub === "repair";
+
       const end = args.indexOf("--");
       const options = (end === -1 ? args : args.slice(0, end)).filter((word) => unquoted(word).startsWith("-"));
       const paths = args.filter((word, index) => index !== end && !options.includes(word));
@@ -299,33 +434,46 @@ export const worktreeChange = async (
 
         if (await hasLooseCommits(until, target)) return { refusal: LOOSE };
 
-        if (!agentMade(target) && (await loses(target))) losing.push(target);
+        if ((await theirRepositories(target)).length > 0 || (!agentMade(target) && (await loses(target))))
+          losing.push(target);
       } else if (sub === "move") {
         const [from, to] = paths;
 
         if (from === undefined || to === undefined) continue;
 
         const source = await named(until, cwd, from);
-        const destination = placed(cwd, to) ?? (cwd === undefined ? undefined : resolve(real(cwd), unquoted(to)));
+        const destination = landed(cwd, to);
 
-        if (destination === undefined) return { refusal: UNREADABLE };
+        if (source === undefined || destination === undefined) return { refusal: UNREADABLE };
 
-        const folder = source === undefined ? undefined : gitFolder(source);
+        const folder = gitFolder(source);
 
-        // Being moved among the agents' worktrees doesn't make it one of theirs.
-        if (source !== undefined && folder !== undefined && inAgentFolder(destination) && !agentMade(source))
+        // Git refuses to move anything else.
+        if (folder === undefined) continue;
+
+        // Into a folder that's already there, it lands inside under its own name.
+        const arrives = isDirectory(destination) ? lands(destination, recordedName(folder)) : destination;
+
+        if (!inAgentFolder(arrives)) continue;
+
+        // Being moved among the agents' worktrees doesn't make it one of theirs, or what's inside it.
+        if (!agentMade(source) || (!inAgentFolder(source) && (await theirRepositories(source)).length > 0))
           moved.push(folder);
       } else if (sub === "repair") {
-        // Likewise for one moved by hand, which git only follows once repaired.
-        for (const path of paths.length > 0 ? paths.map((word) => placed(cwd, word)) : [cwd]) {
+        // Likewise for one moved by hand, which git only follows once repaired. Git reads these paths from the
+        // top of the worktree it runs in.
+        const top = cwd === undefined ? undefined : worktreeTop(cwd);
+
+        for (const path of paths.length > 0 ? paths.map((word) => landed(top, word)) : [top]) {
           if (path === undefined) return { refusal: UNREADABLE };
 
-          const folder = pointedAt(real(path));
+          const folder = pointedAt(path);
           const before = folder === undefined ? undefined : recordedAt(folder);
 
-          if (folder === undefined || before === undefined || before === real(path)) continue;
+          if (folder === undefined || before === undefined || before === path) continue;
 
-          if (inAgentFolder(path) && !inAgentFolder(before) && !marked(folder)) moved.push(folder);
+          if (inAgentFolder(path) && !inAgentFolder(before) && (!marked(folder) || (await theirRepositories(path, true)).length > 0))
+            moved.push(folder);
         }
       } else if (!["add", "list", "lock", "unlock", "prune"].includes(sub)) return { refusal: UNREADABLE };
     }
