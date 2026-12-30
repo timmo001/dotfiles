@@ -115,7 +115,8 @@ end
 -- Shaped as the monitor the workspace is on, so no window changes size
 local function fit(monitor)
   copy.origin = monitor.name
-  copy.mode = string.format("%dx%d@%.2f", monitor.width, monitor.height, math.min(monitor.refresh_rate, 60))
+  local rate = math.max(1, math.min(monitor.refresh_rate, 60))
+  copy.mode = string.format("%dx%d@%.2f", monitor.width, monitor.height, rate)
   copy.scale = monitor.scale
   copy.transform = monitor.transform
   shape()
@@ -369,10 +370,11 @@ end
 
 -- Whether Hyprland will take the shape in the state file
 local function shapes(found)
-  local width, height = found.mode:match("^(%d+)x(%d+)@%d+%.?%d*$")
+  local width, height, rate = found.mode:match("^(%d+)x(%d+)@(%d+%.?%d*)$")
   return width ~= nil
     and tonumber(width) > 0
     and tonumber(height) > 0
+    and tonumber(rate) > 0
     and found.scale >= 0.25
     and found.transform <= 7
 end
