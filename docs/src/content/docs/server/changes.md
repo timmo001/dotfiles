@@ -389,7 +389,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Added files
 
-50 files only on this branch.
+53 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-private.yml)
@@ -398,10 +398,13 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`.github/workflows/distro-diff.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.github/workflows/distro-diff.yml)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/instructions/server.md)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts)
-- [`agents/.config/opencode/plugins/lib/cli-tools/trust-resource.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/trust-resource.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/git-saved.test.ts)
-- [`agents/.config/opencode/plugins/tests/trust-resource.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/trust-resource.test.ts)
+- [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/mise-which.test.ts)
+- [`agents/.config/opencode/plugins/tests/own-trust.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/own-trust.test.ts)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/scripts/generate-distro-diff.ts)
 - [`docs/src/content/docs/server/herdr/configuration.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/herdr/configuration.mdx)
 - [`docs/src/content/docs/server/herdr/index.mdx`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/docs/src/content/docs/server/herdr/index.mdx)
