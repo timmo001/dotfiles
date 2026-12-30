@@ -329,7 +329,7 @@ Item {
   // Height over width of each kind's screens. The agent screens share one
   // mode in hypr/monitors.lua; dot overlay aspect reshapes the media screen.
   readonly property real defaultAspect: 9 / 16
-  readonly property real mediaAspect: root.copyRect
+  readonly property real mediaAspect: root.copyRect && root.mediaScreen
     ? root.mediaScreen.height * root.copyRect[3] / (root.mediaScreen.width * root.copyRect[2])
     : root.mediaScreen && root.mediaScreen.width > 0
     ? root.mediaScreen.height / root.mediaScreen.width
