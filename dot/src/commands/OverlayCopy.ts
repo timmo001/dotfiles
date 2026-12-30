@@ -8,14 +8,7 @@
 
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
-import {
-  Effect,
-  FileSystem,
-  Option,
-  Queue,
-  Schema,
-  Stream,
-} from "effect";
+import { Effect, FileSystem, Option, Queue, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { writeFileAtomic } from "../lib/atomicWrite.js";
 import {
