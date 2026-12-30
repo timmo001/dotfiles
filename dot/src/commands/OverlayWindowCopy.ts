@@ -536,7 +536,18 @@ export const overlayWorkspaceCopy = Effect.gen(function* () {
   yield* acquireFileLock(runtimeFile("dot-overlay-window-copy.lock"), {
     wait: "15 seconds",
   });
-  yield* stopWindowCopy;
+
+  const focused = (yield* monitors).find((monitor) => monitor.focused);
+  const windows = yield* clients;
+
+  // With nothing to copy it fails, so the window's copy stays
+  if (
+    windows.some(
+      (client) => client.workspace.name === focused?.activeWorkspace.name,
+    )
+  )
+    yield* stopWindowCopy;
+
   yield* overlayCopyWorkspace(undefined);
 }).pipe(Effect.scoped, Effect.withSpan("OverlayWindowCopy.workspace"));
 
