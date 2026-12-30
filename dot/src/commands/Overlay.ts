@@ -661,7 +661,6 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
   // Closing everything puts a copied workspace back, never closing its windows
   if (!requested && copied) yield* endWorkspaceCopy;
 
-
   const on = yield* mediaWindows;
 
   if (Option.isNone(on)) {
@@ -1709,6 +1708,7 @@ const stepWindow = Effect.fn("Overlay.stepWindow")(function* (
 
   // The one filling it, else the newest, as frontWindow has it
   const filling = on.findIndex((window) => window.fullscreen > 0);
+
   const front = (yield* copyInFront)
     ? on.length
     : filling === -1

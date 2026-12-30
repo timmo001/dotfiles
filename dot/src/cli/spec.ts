@@ -3899,7 +3899,7 @@ const overlayCommand = describe(
               ["dot overlay copy workspace"],
               {
                 description:
-                    "Super + Alt + Shift + O runs it. Nothing moves until you leave the workspace: it then sits on a hidden screen the shape of its monitor, so no window changes size, and the media screen shows it, with the usual view, take over, place, size, opacity, padding and border. Going back to it by any route brings it home, and leaving it shows it again. Nothing is muted or paused. The key again, or closing it, puts it back and closes none of its windows. It steps in turn with what else is on the media screen (dot overlay next). It comes back to a monitor if the shell restarts, a monitor is unplugged, the hidden screen goes or the computer is suspended.",
+                  "Super + Alt + Shift + O runs it. Nothing moves until you leave the workspace: it then sits on a hidden screen the shape of its monitor, so no window changes size, and the media screen shows it, with the usual view, take over, place, size, opacity, padding and border. Going back to it by any route brings it home, and leaving it shows it again. Nothing is muted or paused. The key again, or closing it, puts it back and closes none of its windows. It steps in turn with what else is on the media screen (dot overlay next). It comes back to a monitor if the shell restarts, a monitor is unplugged, the hidden screen goes or the computer is suspended.",
               },
             ),
             describe(
