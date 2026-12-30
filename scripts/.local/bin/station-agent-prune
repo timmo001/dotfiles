@@ -34,7 +34,7 @@ SESSIONS="$HOME/.local/share/opencode/opencode.db"
 REBUILDABLE='(^|/)(node_modules|\.venv|__pycache__|\.(mypy|ruff|pytest)_cache|\.mise|\.astro|\.blume|\.blume-verify|\.wrangler|dist|[^/]+\.egg-info)/|(^|/)mise\.lock$'
 
 dry_run=false
-idle_hours=24
+idle_hours=6
 emulator_idle_hours=24
 
 while [[ $# -gt 0 ]]; do
@@ -90,15 +90,24 @@ remove() {
 
 # The installed packages under a path, each ending in a null.
 packages_in() {
-  find "$1" -type d \( -name node_modules -o -name .venv \) -prune -print0
+  find "$1" -type d \( \( -name node_modules -o -name .venv \) -prune -print0 -o ! \( -readable -executable \) -prune \)
 }
 
 # Whether nothing under a path changed in the last N hours. Installed packages
-# are skipped: they're hard links, so another install changes their times.
+# are skipped: they're hard links, so another install changes their times. A
+# folder that can't be read, such as an overlay mount's work folder, counts by
+# its own time, or its error would keep everything around it for good.
 idle() {
   local last
-  last=$(find "$1" \( -name node_modules -o -name .venv \) -prune -o -printf '%C@\n' | sort -rn | awk 'NR == 1 {print int($1)}') || return 1
+  last=$(find "$1" \( -name node_modules -o -name .venv \) -prune -o -printf '%C@\n' -type d ! \( -readable -executable \) -prune | sort -rn | awk 'NR == 1 {print int($1)}') || return 1
   [[ -n $last && $((now - last)) -ge $(($2 * 3600)) ]]
+}
+
+# Whether a path has folders that can't be read, or can't be checked for them.
+has_unreadable() {
+  local found
+  found=$(find "$1" -type d ! \( -readable -executable \) -prune -print) || return 0
+  [[ -n $found ]]
 }
 
 # Whether a worktree has nothing uncommitted and every commit is upstream, by
@@ -188,7 +197,7 @@ prune_worktrees() {
     git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || continue
     changed=$(stat -c %Y "$git_dir/logs/HEAD" 2>/dev/null || echo "$now")
     # Git won't remove a worktree with submodules checked out, so it's kept whole.
-    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || has_secrets_or_data "$dir" || has_drafts "$dir" || in_session "$dir" || used "$dir"; then
+    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || has_unreadable "$dir" || ! landed "$dir" || has_secrets_or_data "$dir" || has_drafts "$dir" || in_session "$dir" || used "$dir"; then
       kept=$((kept + 1))
       continue
     fi
