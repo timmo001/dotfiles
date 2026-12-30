@@ -22,6 +22,17 @@ lock() {
   exec 9>"$saved.lock" && flock 9
 }
 
+# Hyprland gets a new instance name when it restarts, but Sunshine and the
+# watcher still have the old one. hyprctl instances works without a name.
+find_hyprland() {
+  socket="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-none}/.socket.sock"
+  [ -S "$socket" ] && return
+  instance=$(hyprctl instances -j | jq -r 'max_by(.time).instance // empty')
+  if [ -n "$instance" ]; then
+    export HYPRLAND_INSTANCE_SIGNATURE="$instance"
+  fi
+}
+
 # The line that puts the portrait monitor back, or nothing when it isn't on.
 monitor_line() {
   json=$(hyprctl -j monitors) && [ -n "$json" ] || return 1
@@ -81,6 +92,11 @@ watch_tick() {
   # Without an answer from the sound server there's no telling.
   outputs=$(pactl list source-outputs) || return 0
   now=$(date +%s)
+  seen=$(cat "$saved/seen" 2>/dev/null)
+  # Lost, so count the client as long gone.
+  case "$seen" in
+  '' | *[!0-9]*) seen=0 ;;
+  esac
 
   if client_connected "$outputs"; then
     keep seen "$now"
@@ -88,7 +104,7 @@ watch_tick() {
     if [ ! -s "$saved/stay-awake" ] || [ -n "$(monitor_line)" ]; then
       turn_off
     fi
-  elif [ -s "$saved/stay-awake" ] && [ $((now - $(cat "$saved/seen"))) -ge "$away" ]; then
+  elif { [ -s "$saved/monitor" ] || [ -s "$saved/stay-awake" ]; } && [ $((now - seen)) -ge "$away" ]; then
     put_back && rm -f "$saved/monitor" "$saved/stay-awake"
   fi
 }
@@ -97,6 +113,7 @@ case "${1:-}" in
 on)
   lock || exit 1
   mkdir -p "$saved" || exit 1
+  find_hyprland
 
   # The watcher goes first, so nothing is turned off without one. An earlier
   # one stops when it sees it has been replaced.
@@ -114,6 +131,7 @@ on)
 off)
   lock || exit 1
   [ -d "$saved" ] || exit 0
+  find_hyprland
 
   status=0
   put_back || status=1
@@ -125,6 +143,7 @@ watch)
     sleep 2
     lock || exit 1
     [ -s "$saved/watcher" ] && [ "$(cat "$saved/watcher")" = "${2:-}" ] || exit 0
+    find_hyprland
     watch_tick
     flock -u 9
   done
