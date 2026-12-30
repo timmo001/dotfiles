@@ -2,7 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 // Anchored at the start, so a github.com further along another host's URL doesn't count.
-const github =
+export const github =
   /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
 
 const originOf = (path: string): string | undefined => {
