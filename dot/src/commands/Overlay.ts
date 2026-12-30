@@ -1387,16 +1387,29 @@ const pressKey = Effect.fn("Overlay.pressKey")(function* (
     .run("hyprctl", ["-j", "cursorpos"])
     .pipe(Effect.flatMap(decodeCursor));
 
+  // Hyprland looks the key up on the keyboard used last, and a virtual one,
+  // such as wtype's, can have just the keys it typed. wtype brings its own.
+  const send = dispatch(
+    `hl.dsp.send_shortcut({ mods = "${mods}", key = "${key}", window = "address:${window.address}" })`,
+  ).pipe(
+    Effect.catchTag("CommandError", (error) =>
+      error.stdout?.includes("key not found")
+        ? executor.run("wtype", [
+            ...(mods ? ["-M", mods.toLowerCase()] : []),
+            "-k",
+            key,
+            ...(mods ? ["-m", mods.toLowerCase()] : []),
+          ])
+        : Effect.fail(error),
+    ),
+  );
+
   yield* dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
 
   // Let the window take focus before the key, and the key land before
   // focus goes back
   yield* Effect.sleep(Duration.millis(150)).pipe(
-    Effect.andThen(
-      dispatch(
-        `hl.dsp.send_shortcut({ mods = "${mods}", key = "${key}", window = "address:${window.address}" })`,
-      ),
-    ),
+    Effect.andThen(send),
     Effect.andThen(Effect.sleep(Duration.millis(150))),
     Effect.ensuring(
       Effect.gen(function* () {
