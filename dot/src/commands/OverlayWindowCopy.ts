@@ -380,7 +380,7 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
     planned.url.startsWith("https://player.twitch.tv/")
   ) {
     const marked = new URL(planned.url);
-    marked.searchParams.set("dot-copy", String(Date.now()));
+    marked.searchParams.set("dot-copy", crypto.randomUUID());
     url = marked.href;
   }
 

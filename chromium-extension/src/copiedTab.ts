@@ -40,11 +40,17 @@ export function tabFor(
   page: CopiedPage,
   tabs: readonly ActiveTab[],
 ): number | undefined {
-  if (page.url !== undefined) {
-    const wanted = mark(page.url);
+  const { url } = page;
 
+  if (url !== undefined) {
+    const wanted = mark(url);
+
+    // Any page can carry a mark, so only one of the copy's own origin counts
     const own = tabs.filter(
-      (tab) => wanted !== null && mark(tab.url) === wanted,
+      (tab) =>
+        !!wanted &&
+        mark(tab.url) === wanted &&
+        new URL(tab.url).origin === new URL(url).origin,
     );
 
     return own.length === 1 ? own[0]?.id : undefined;
