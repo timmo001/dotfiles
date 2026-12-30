@@ -630,11 +630,11 @@ const readGameFiles = Effect.gen(function* () {
 
     const entry = lines.slice(group.start, group.end);
 
+    // The mark comes first: a marked app may itself open through Steam.
     const url =
-      gameUrl(entry) ??
-      (desktopValue(entry, APP_KEY) === "true"
+      desktopValue(entry, APP_KEY) === "true"
         ? `${APP_URL}${basename(file.value.path, ".desktop")}`
-        : undefined);
+        : gameUrl(entry);
 
     return url ? [{ ...file.value, lines, group, entry, url }] : [];
   });
