@@ -113,11 +113,16 @@ export const rebuild = Effect.gen(function* () {
   yield* installCompiledBinary(tmpPath, binPath, buildKey).pipe(Effect.orDie);
   log("Binary replaced");
 
-  // A running daemon keeps serving the old code until it restarts; a stopped
-  // one stays stopped.
-  yield* executor
-    .exitCode("systemctl", ["--user", "try-restart", "dot-daemon.service"])
-    .pipe(Effect.ignore);
+  // A running service keeps the old code until it restarts; one that's stopped
+  // or not on this machine stays that way.
+  yield* Effect.forEach(
+    ["dot-daemon.service", "dot-screen-sensor.service"],
+    (unit) =>
+      executor
+        .exitCode("systemctl", ["--user", "try-restart", unit])
+        .pipe(Effect.ignore),
+    { discard: true },
+  );
 
   return true;
 });
