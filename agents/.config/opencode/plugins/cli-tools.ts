@@ -395,7 +395,8 @@ export default Plugin.define({
               parser,
             }),
           ).pipe(
-            Effect.timeout("2 seconds"),
+            // Reading the line has its own, shorter limit. This leaves room for git on a busy server.
+            Effect.timeout("8 seconds"),
             Effect.orElseSucceed((): ShellVerdict => ({ effect: strictest([incoming, "ask"]), listed: [] })),
           );
 
