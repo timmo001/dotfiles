@@ -127,6 +127,13 @@ const writeFront = Effect.fn("Overlay.writeFront")(function* (front: string) {
   yield* fs.writeFileString(frontFile(), front).pipe(Effect.ignore);
 });
 
+/** Whether the copied workspace is on its hidden screen, off your monitors. */
+const copyAway = Effect.fn("Overlay.copyAway")(function* (id: number) {
+  return (yield* monitors).some(
+    (monitor) => monitor.name === COPY && monitor.activeWorkspace.id === id,
+  );
+});
+
 /**
  * Whether the copied workspace is what the media screen shows. While you're on
  * it, it isn't: the hidden screen it left shows the spare one.
@@ -137,12 +144,7 @@ const copyInFront = Effect.gen(function* () {
 
   if (Option.isNone(copied)) return false;
 
-  const away = (yield* monitors).some(
-    (monitor) =>
-      monitor.name === COPY && monitor.activeWorkspace.id === copied.value.id,
-  );
-
-  if (!away) return false;
+  if (!(yield* copyAway(copied.value.id))) return false;
 
   const front = yield* fs
     .readFileString(frontFile())
@@ -209,6 +211,18 @@ const mediaWindows = Effect.gen(function* () {
     (yield* clients).filter((client) => client.monitor === output.value.id),
   );
 }).pipe(Effect.withSpan("Overlay.mediaWindows"));
+
+/**
+ * Whether you're on the copied workspace with no window on the media screen, so
+ * a tile would be of an empty screen.
+ */
+const nothingToTile = Effect.gen(function* () {
+  const copied = yield* readCopied;
+
+  if (Option.isNone(copied) || (yield* copyAway(copied.value.id))) return false;
+
+  return Option.getOrElse(yield* mediaWindows, () => []).length === 0;
+}).pipe(Effect.withSpan("Overlay.nothingToTile"));
 
 /**
  * The window in front on the media screen: the one filling it, else the
@@ -282,6 +296,19 @@ export const showView = Effect.fn("Overlay.showView")(function* (
 
   if (view !== "tile") return;
 
+  const source = (yield* copyInFront) ? COPY : MEDIA;
+
+  // You can be back on the copied workspace by now, where a mirror of the empty
+  // media screen would open. Not left as a tile, which would show nothing once
+  // you leave again
+  if (source === MEDIA && (yield* nothingToTile)) {
+    yield* executor.run("omarchy-shell", [SHELL_TARGET, "media", "corner"], {
+      env: SHELL_ENV,
+    });
+
+    return;
+  }
+
   yield* executor.run("uwsm-app", [
     "-t",
     "service",
@@ -289,7 +316,7 @@ export const showView = Effect.fn("Overlay.showView")(function* (
     MIRROR_UNIT,
     "--",
     "wl-mirror",
-    (yield* copyInFront) ? COPY : MEDIA,
+    source,
   ]);
 });
 
@@ -840,11 +867,7 @@ export const overlayView = Effect.fn("Overlay.view")(function* (
 
   // With nothing else on the media screen, there's nothing to tile while
   // you're on the copied workspace
-  if (
-    view === "tile" &&
-    Option.isNone(yield* findOutput(MEDIA)) &&
-    !(yield* copyInFront)
-  ) {
+  if (view === "tile" && (yield* nothingToTile)) {
     if (requested) {
       const message = "Leave the copied workspace before tiling it.";
 
