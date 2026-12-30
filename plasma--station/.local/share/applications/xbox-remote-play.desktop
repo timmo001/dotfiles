@@ -7,3 +7,4 @@ Icon=xbox-remote-play
 Terminal=false
 Categories=Game;
 Keywords=xbox;remote play;stream;console;
+X-Dot-Game-App=true
