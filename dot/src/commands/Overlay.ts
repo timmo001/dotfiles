@@ -2,6 +2,11 @@ import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Duration, Effect, FileSystem, Option, Schema } from "effect";
 import { acquireFileLock } from "../lib/fileLock.js";
+import {
+  TWITCH_PLAYER_CLASS,
+  twitchChannel,
+  twitchPlayerUrl,
+} from "../lib/twitchPlayer.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import {
   activeWindow,
@@ -77,6 +82,8 @@ const OpenedSchema = Schema.Record(
   Schema.Struct({
     by: Schema.String,
     title: Schema.String,
+    // What to call it, where the window's title doesn't say
+    name: Schema.optionalKey(Schema.String),
     // What was opened: the link, file or camera page
     target: Schema.optionalKey(Schema.String),
     // Whether it plays media the controls can pause and turn up or down
@@ -87,6 +94,8 @@ const OpenedSchema = Schema.Record(
     mpris: Schema.optionalKey(Schema.String),
     // Whether a copied page's tab is muted
     muted: Schema.optionalKey(Schema.Boolean),
+    // Whether the page's own player started muted too, until first unmuted
+    playerMuted: Schema.optionalKey(Schema.Boolean),
     // The media screen's shape while it's in front, as W:H
     aspect: Schema.optionalKey(Schema.String),
   }),
@@ -188,9 +197,13 @@ const recordOpened = Effect.fn("Overlay.recordOpened")(function* (
   by: string,
   target?: string,
 ) {
+  // Twitch's player calls every channel "Twitch"
+  const name = target === undefined ? undefined : twitchChannel(target);
+
   const record = {
     by,
-    title: window.title,
+    title: name ?? window.title,
+    ...(name && { name }),
     player: PLAYER_CLASSES.has(window.class),
     kestrel: isKestrelPage(window, target),
   };
@@ -201,14 +214,25 @@ const recordOpened = Effect.fn("Overlay.recordOpened")(function* (
   });
 });
 
-/** The windows on the media screen, oldest first, when it's on. */
+/**
+ * The windows on the media screen, oldest first, when it's on, each titled
+ * with the name it was recorded under, if any.
+ */
 const mediaWindows = Effect.gen(function* () {
   const output = yield* findOutput(MEDIA);
 
   if (Option.isNone(output)) return Option.none<readonly Client[]>();
 
+  const opened = yield* readOpened;
+
   return Option.some(
-    (yield* clients).filter((client) => client.monitor === output.value.id),
+    (yield* clients)
+      .filter((client) => client.monitor === output.value.id)
+      .map((client) => {
+        const name = opened[client.address]?.name;
+
+        return name ? { ...client, title: name } : client;
+      }),
   );
 }).pipe(Effect.withSpan("Overlay.mediaWindows"));
 
@@ -1083,7 +1107,7 @@ export const overlayMove = Effect.gen(function* () {
 const LANDING_ATTEMPTS = 100;
 
 /** Sites mpv plays through yt-dlp, rather than opening a browser window. */
-const PLAYER_HOSTS = ["youtube.com", "youtu.be", "twitch.tv"];
+const PLAYER_HOSTS = ["youtube.com", "youtu.be"];
 
 /** Video, audio and image files mpv plays or shows. */
 const MEDIA_EXTENSIONS = new Set([
@@ -1259,10 +1283,15 @@ export const land = Effect.fn("Overlay.land")(function* (
   return window;
 });
 
-/** Whether to play something in mpv or open it as a web app. */
+/**
+ * Whether to play something in mpv or open it as a web app. Twitch channels
+ * and videos open in Twitch's player, in your browser and so signed in,
+ * silent when `muted`.
+ */
 export const launchFor = Effect.fn("Overlay.launchFor")(function* (
   target: string,
   playerOptions: readonly string[] = [],
+  muted = false,
 ) {
   const fs = yield* FileSystem.FileSystem;
 
@@ -1275,6 +1304,10 @@ export const launchFor = Effect.fn("Overlay.launchFor")(function* (
     });
 
     if (url.protocol !== "file:") {
+      const twitch = twitchPlayerUrl(url, muted);
+
+      if (twitch) return { kind: "webapp" as const, url: twitch };
+
       const player = PLAYER_HOSTS.some(
         (host) => url.hostname === host || url.hostname.endsWith(`.${host}`),
       );
@@ -1567,8 +1600,8 @@ const frontPage = Effect.gen(function* () {
 /**
  * Play or pause what's in front on the media screen: a player through
  * playerctl, a web page through its browser's player when that's playing
- * the page, else with Space, as YouTube takes it. A Kestrel page always
- * gets Space.
+ * the page, else with Space, as YouTube takes it, or K for Twitch's player.
+ * A Kestrel page always gets Space.
  */
 export const overlayPlayPause = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
@@ -1582,8 +1615,15 @@ export const overlayPlayPause = Effect.gen(function* () {
       : Option.none<string>();
 
   if (Option.isSome(page) && Option.isNone(pagePlaying)) {
-    yield* pressKey(page.value.window, "space");
-    yield* say(`Pressed Space in ${page.value.window.title}.`);
+    // Twitch's player only takes Space once you've clicked into it
+    const key = page.value.window.class.startsWith(TWITCH_PLAYER_CLASS)
+      ? "k"
+      : "space";
+
+    yield* pressKey(page.value.window, key);
+    yield* say(
+      `Pressed ${key === "k" ? "K" : "Space"} in ${page.value.window.title}.`,
+    );
 
     return;
   }
@@ -1714,7 +1754,17 @@ export const overlayMute = Effect.gen(function* () {
     const muted = !page.value.muted;
 
     if (record)
-      yield* writeOpened({ ...opened, [address]: { ...record, muted } });
+      yield* writeOpened({
+        ...opened,
+        [address]: {
+          ...record,
+          muted,
+          ...(!muted && { playerMuted: false }),
+        },
+      });
+
+    // Unmuting the tab leaves a player that started muted silent
+    if (!muted && record?.playerMuted) yield* pressKey(page.value.window, "m");
 
     yield* say(muted ? "Muted." : "Unmuted.");
 

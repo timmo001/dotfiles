@@ -357,13 +357,17 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
   // left empty and turned off in between
   yield* systemctl("stop", UNIT).pipe(Effect.ignore);
 
-  const launch = yield* launchFor(source.target, [
-    "--volume=0",
-    // The original's own saved position stays as it is
-    "--no-resume-playback",
-    "--save-position-on-quit=no",
-    ...(source.start === undefined ? [] : [`--start=${source.start}`]),
-  ]);
+  const launch = yield* launchFor(
+    source.target,
+    [
+      "--volume=0",
+      // The original's own saved position stays as it is
+      "--no-resume-playback",
+      "--save-position-on-quit=no",
+      ...(source.start === undefined ? [] : [`--start=${source.start}`]),
+    ],
+    true,
+  );
 
   const view = yield* currentView;
   const marked = Option.isSome(yield* readAway);
@@ -409,6 +413,10 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
         // The shell would take the original's player for the copy's by title
         mpris: player,
         ...(page && { muted: true }),
+        ...(launch.kind === "webapp" &&
+          launch.url.startsWith("https://player.twitch.tv/") && {
+            playerMuted: true,
+          }),
       },
     });
 

@@ -162,7 +162,8 @@ Item {
       var record = root.opened[address]
       found.push({
         address: address,
-        title: String(toplevels[i].title || "") || (record ? record.title : address),
+        // Twitch's player calls every channel "Twitch", so dot records its name
+        title: (record && record.name) || String(toplevels[i].title || "") || (record ? record.title : address),
         by: record ? record.by : "you",
         player: record ? record.player === true : false,
         kestrel: record ? record.kestrel === true : false,

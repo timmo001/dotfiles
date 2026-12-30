@@ -15,8 +15,9 @@ browse sessions have their own agent screens (`browser-access`).
 
 Use the `dot` Code Mode tools, or the same `dot overlay` commands in the shell:
 
-- `overlay_open` with `target`: a link or a file. YouTube and Twitch links and
-  video, audio and picture files play in mpv; anything else, such as an
+- `overlay_open` with `target`: a link or a file. YouTube links and video, audio
+  and picture files play in mpv. A Twitch channel or video opens in Twitch's
+  pop-out player in your own browser, so signed in. Anything else, such as an
   `http://localhost` preview or an HTML file you wrote, opens as a web app.
 - `overlay_camera` with a Kestrel `camera` id, such as `reolink-front-door/1`.
   A camera already showing comes to the front instead of opening again.

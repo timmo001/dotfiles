@@ -3916,7 +3916,7 @@ const overlayCommand = describe(
         ["dot overlay copy", "dot overlay copy workspace"],
         {
           description:
-            "Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube and Twitch play in mpv, without chat, a YouTube video from about where you were. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, stays where it is: its workspace is copied as dot overlay copy workspace does, and only that window shows. One copy is on at a time: a new one ends a copied workspace, putting it back.",
+            "Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube plays in mpv, without chat, a video from about where you were. A Twitch channel or video opens in Twitch's pop-out player in your browser. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, stays where it is: its workspace is copied as dot overlay copy workspace does, and only that window shows. One copy is on at a time: a new one ends a copied workspace, putting it back.",
         },
       ),
       describe(
@@ -3951,7 +3951,7 @@ const overlayCommand = describe(
         ],
         {
           description:
-            "YouTube and Twitch links, and video, audio and picture files, play in mpv, through yt-dlp for links. Anything else, such as a page, a local preview or an HTML file, opens as a web app window. It lands on the media screen without taking focus and fills it, and the media screen shows if it was hidden. Prints the window's address, for dot overlay close.",
+            "YouTube links, and video, audio and picture files, play in mpv, through yt-dlp for links. A Twitch channel or video opens in Twitch's pop-out player in your browser, so signed in as you are there, with sound if your browser lets player.twitch.tv play it (Allowed to play sound in Chromium's settings); the mute button turns it on otherwise. It has no volume buttons. Anything else, such as a page, a local preview or an HTML file, opens as a web app window. It lands on the media screen without taking focus and fills it, and the media screen shows if it was hidden. Prints the window's address, for dot overlay close.",
         },
       ),
       describe(
@@ -4029,7 +4029,7 @@ const overlayCommand = describe(
         ["dot overlay play-pause"],
         {
           description:
-            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front goes through its browser's player when that's playing the page, and otherwise gets Space, as Twitch and YouTube take it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. A Kestrel page always gets Space. The play button on the media screen's view runs it.",
+            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front goes through its browser's player when that's playing the page, and otherwise gets Space, as YouTube takes it, or K for Twitch's player, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. A Kestrel page always gets Space. The play button on the media screen's view runs it.",
         },
       ),
       describe(
