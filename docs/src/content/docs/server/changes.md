@@ -46,7 +46,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Removed files
 
-187 files removed from folders that stay.
+188 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
@@ -57,6 +57,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 | `agents/.config/opencode/plugins/lib/cli-tools/hyprctl.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/hyprctl.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/omarchy.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/omarchy.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/pacman.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/pacman.ts) |
+| `agents/.config/opencode/plugins/reload-continue.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/reload-continue.ts) |
 | `agents/.config/opencode/plugins/review-handoff-guard.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/review-handoff-guard.ts) |
 | `docs/public/illustrations/desktop.svg` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/public/illustrations/desktop.svg) |
 | `docs/src/content/docs/agents/cursor.mdx` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/agents/cursor.mdx) |
@@ -389,7 +390,7 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 
 ## Added files
 
-53 files only on this branch.
+56 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-private.yml)
@@ -397,11 +398,14 @@ Whole top-level folders (mostly stow packages) that this branch does not ship.
 - [`.dot-skills.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.dot-skills.yml)
 - [`.github/workflows/distro-diff.yml`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/.github/workflows/distro-diff.yml)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/instructions/server.md)
+- [`agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/build-output.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/build-output.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
+- [`agents/.config/opencode/plugins/tests/agent-worktrees.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/agent-worktrees.test.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/mise-which.test.ts)
 - [`agents/.config/opencode/plugins/tests/own-trust.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/ubuntu-server/agents/.config/opencode/plugins/tests/own-trust.test.ts)
