@@ -10,14 +10,14 @@ import { basename, dirname, join, resolve } from "node:path";
 const github = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
 
 /** A word the shell takes as it is, or with only a leading `~` to expand. */
-const WORD = /'[^'\n]*'|"[^"$`\\\n]*"|[\w./@:+,=~-]+/.source;
+export const WORD = /'[^'\n]*'|"[^"$`\\\n]*"|[\w./@:+,=~-]+/.source;
 const ENDED = `(?:${WORD})(?=[ \\t\\n;&|]|$)`;
-const REDIRECT = /[ \t]*(?:2>&1|[12]?>[ \t]*\/dev\/null)/.source;
+export const REDIRECT = /[ \t]*(?:2>&1|[12]?>[ \t]*\/dev\/null)/;
 
 /** A line's first command, when it is only such words and nothing pipes it or puts it in the background. */
-const FIRST_COMMAND = new RegExp(`^\\s*(${ENDED}(?:[ \\t]+${ENDED})*)(?:${REDIRECT})*[ \\t]*(?:$|&&|\\|\\||;(?![;&])|\\n)`);
+const FIRST_COMMAND = new RegExp(`^\\s*(${ENDED}(?:[ \\t]+${ENDED})*)(?:${REDIRECT.source})*[ \\t]*(?:$|&&|\\|\\||;(?![;&])|\\n)`);
 
-export const TRAILING_REDIRECTS = new RegExp(`(?:${REDIRECT})+$`);
+export const TRAILING_REDIRECTS = new RegExp(`(?:${REDIRECT.source})+$`);
 
 /** mise's global options that take nothing, and those that take a value. */
 const FLAGS = new Set([
@@ -108,10 +108,10 @@ export const trustForm = (called: string, args: readonly Read[]): readonly strin
 /** How long a whole check may spend waiting on git. A busy server hears back late, however quick git was. */
 const PATIENCE = 5000;
 
-const home = () => process.env.HOME ?? homedir();
+export const home = () => process.env.HOME ?? homedir();
 
 /** git's output, or undefined when it fails or `until` comes first. It never blocks. */
-const git = async (until: number, directory: string, args: readonly string[]): Promise<string | undefined> => {
+export const git = async (until: number, directory: string, args: readonly string[]): Promise<string | undefined> => {
   const left = until - Date.now();
 
   if (left <= 0) return undefined;
@@ -324,7 +324,7 @@ const upwards = (directory: string, more: (folder: string) => boolean): readonly
     : [directory];
 
 /** Where a plain word points from `from`, or undefined for one that could be read more than one way. */
-const place = (from: string, raw: string, value: string): string | undefined => {
+export const place = (from: string, raw: string, value: string): string | undefined => {
   if (value === "" || value.split("/").includes("..") || raw.startsWith("=")) return undefined;
 
   if (!raw.startsWith("~")) return resolve(from, value);

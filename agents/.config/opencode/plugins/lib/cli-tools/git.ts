@@ -3,6 +3,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Tool } from "@opencode/schema/tool";
 import { layer as ghClientLayer, Repository } from "@timmo001/effect-gh/cli";
 import { Duration, Effect, FileSystem, Layer, Schema } from "effect";
+import { agentMade, markAgentMade } from "./agent-worktrees";
 import { clean, type Copy, describeLost, keep, keptUntil, saveBranch, saveStash, saveWork, worktrees } from "./git-saved";
 import {
   type ClientNamespace,
@@ -202,6 +203,9 @@ const discarding = (call: {
       const report = [
         output,
         first.recover === undefined ? undefined : `Get it back until ${keptUntil()} with: ${first.recover}`,
+        first.commits === undefined || first.commits.length === 0
+          ? undefined
+          : `The copy also keeps these commits, which no branch, tag or remote held: ${first.commits.join(", ")}`,
         first.lost.length === 0 ? undefined : `Not copied: ${first.lost.join(", ")}`,
       ];
 
@@ -209,11 +213,12 @@ const discarding = (call: {
     });
 
     return first.lost.length === 0
-      ? { resource: call.resource, run }
+      ? { resource: call.resource, run, copy: first }
       : {
           permission: { namespace: "git", tool: "discard", alwaysAsk: true },
           resource: `${call.tool} ${clean(call.target)} ${describeLost(first.lost)}`,
           run,
+          copy: first,
         };
   });
 
@@ -231,7 +236,7 @@ const deleteCommit = (args: readonly string[], dir: string, kind: string, name: 
   });
 
 const removeWorktree = (
-  input: { readonly directory?: string; readonly path: string; readonly force?: boolean },
+  input: { readonly directory?: string; readonly path: string; readonly force?: boolean; readonly lose?: readonly string[] },
   context: { readonly directory: string },
 ) =>
   Effect.gen(function* () {
@@ -263,28 +268,59 @@ const removeWorktree = (
 
     // Without force git also refuses one with changes, so there's nothing to copy for it.
     const status = ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"];
+    const agents = agentMade(match.listed);
+    const label = `${agents ? "agent" : "other"} ${clean(match.listed)}`;
 
+    // The permission rules tell the two apart by the resource: one agents didn't make is judged as a discard.
+    const judged = (lost: readonly string[], run: Effect.Effect<string | undefined, Tool.Error>) => {
+      const loses = lost.length === 0 ? "" : ` ${describeLost(lost)}`;
+
+      return agents
+        ? { resource: `${label}${loses}`, run }
+        : {
+            permission: { namespace: "git", tool: "discard", alwaysAsk: true },
+            resource: `worktree_remove ${label}${loses}`,
+            run,
+          };
+    };
+
+    const remove = (force: boolean | undefined) =>
+      gitChange(["worktree", "remove", ...flag("--force", force), "--", match.listed], main);
+
+    // Without force git refuses one with changes, so there's nothing to judge or copy.
     if (!input.force && (yield* git(status, match.listed).pipe(Effect.orElseSucceed(() => ""))) !== "")
-      return undefined;
+      return yield* Effect.fail(
+        new Tool.Error({
+          message: `Nothing was removed: ${match.listed} has modified or untracked files. With force they're copied first.`,
+        }),
+      );
 
-    return yield* discarding({
+    const prepared = yield* discarding({
       tool: "worktree_remove",
       target: match.listed,
-      resource: input.force ? `--force ${input.path}` : input.path,
       copy: (save) => saveWork(match.listed, {}, save),
       // With nothing to discard, leaving force off has git refuse should that stop being true.
-      act: (copy) =>
-        gitChange(
-          [
-            "worktree",
-            "remove",
-            ...flag("--force", input.force && (copy.ref !== undefined || copy.lost.length > 0)),
-            "--",
-            match.listed,
-          ],
-          main,
-        ),
+      act: (copy) => remove(input.force && (copy.ref !== undefined || copy.lost.length > 0)),
     });
+
+    const { lost, state } = prepared.copy;
+
+    if (agents && state === "uncopied")
+      return yield* Effect.fail(new Tool.Error({ message: `Nothing was removed, as it ${lost.join(", ")}` }));
+
+    if (state !== "uncopied" && lost.length > 0) {
+      const names = lost.map((entry) => entry.replace(/ \(\d+ MB, too large to copy\)$/, ""));
+      const named = new Set(input.lose);
+
+      if (named.size !== names.length || names.some((name) => !named.has(name)))
+        return yield* Effect.fail(
+          new Tool.Error({
+            message: `Nothing was removed. No copy can hold these:\n${lost.join("\n")}\nMove what you need, then call again with lose naming exactly these: ${JSON.stringify(names)}`,
+          }),
+        );
+    }
+
+    return judged(lost, prepared.run);
   }).pipe(Effect.provide(NodeServices.layer));
 
 const restoreArgs = (input: {
@@ -955,17 +991,20 @@ export const gitNamespace: ClientNamespace = {
             ...(input.rev === undefined ? [] : [input.rev]),
           ],
           cwd(input, context),
-        ),
+        ).pipe(Effect.tap(() => Effect.sync(() => markAgentMade(resolve(cwd(input, context), input.path))))),
     }),
     tool({
       name: "worktree_remove",
       description:
-        "Remove a worktree and its directory, refusing one with changes or untracked files unless force. Uncommitted work and commits nothing else holds are first copied, kept for 30 days, and the result says how to get them back.",
+        "Remove a worktree and its directory, refusing one with changes or untracked files unless force. Uncommitted work and commits nothing else holds are first copied, kept for 30 days, and the result says how to get them back. Files no copy can hold, such as ignored ones, stop it and are listed: move them, or call again naming exactly those in lose.",
       access: "write",
       input: Schema.Struct({
         directory,
         path: Rev.annotate({ description: "The worktree's path, as worktree_list shows it" }),
         force: Schema.optionalKey(Schema.Boolean),
+        lose: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+          description: "The files no copy can hold that are fine to lose, exactly as the refusal named them",
+        }),
       }),
       resource: (input) => (input.force ? `--force ${input.path}` : input.path),
       plan: removeWorktree,

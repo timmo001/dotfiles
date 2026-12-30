@@ -7,6 +7,7 @@ import { posix } from "node:path";
 import type { File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
+import { changesWorktrees, worktreeChange } from "./agent-worktrees";
 import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import {
   type PermissionEffect,
@@ -854,6 +855,26 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       ? undefined
       : await ownTrust(request.line, request.directory);
 
+  // Over ssh the worktree is another machine's, so there's nothing here to read.
+  let othersWorktree = false;
+  let worktreeRefusal: string | undefined;
+
+  if (found.commands.some(({ program, args }) => changesWorktrees(program, args))) {
+    if (found.commands.some(({ program }) => program === "ssh")) othersWorktree = true;
+    else {
+      const change = await worktreeChange(request.line ?? resources.join("\n"), request.directory);
+
+      if ("refusal" in change) worktreeRefusal = change.refusal;
+      else
+        othersWorktree = change.others.some(
+          // Judged as the tool's own request for a worktree agents didn't make, so the two agree.
+          (path) =>
+            path === undefined ||
+            evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
+        );
+    }
+  }
+
   // Only a line that runs it once: the same words further on could run somewhere else.
   const owned = found.commands.filter((command) => command.text === trust).length === 1 ? trust : undefined;
 
@@ -907,6 +928,8 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
     return { effect: "deny", message, listed: [] };
   }
+
+  if (worktreeRefusal !== undefined) return { effect: "deny", message: worktreeRefusal, listed: [] };
 
   if (directories.includes("deny")) {
     return { effect: "deny", message: "`env` moves to a directory the permission rules deny.", listed: [] };
@@ -971,6 +994,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
+    othersWorktree ? "ask" : "allow",
     found.unreadable || prompts.length < unread.length || asks.some((command) => command.listed !== "ask")
       ? "ask"
       : "allow",

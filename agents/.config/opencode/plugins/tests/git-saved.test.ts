@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { markAgentMade } from "../lib/cli-tools/agent-worktrees";
 import { gitNamespace } from "../lib/cli-tools/git";
 
 let root: string;
@@ -83,6 +84,7 @@ afterEach(async () => {
 test("a removed worktree comes back byte for byte", async () => {
   const tree = join(root, "a tree");
   sh(`git worktree add --quiet -b work '${tree}'`);
+  markAgentMade(tree);
   await writeFile(join(tree, "file.txt"), "staged\n");
   sh("git add file.txt", tree);
   await writeFile(join(tree, "file.txt"), "changed\nmixed\r\n");
@@ -97,7 +99,7 @@ test("a removed worktree comes back byte for byte", async () => {
   const untouched = await bytes(index);
   const prepared = await call("worktree_remove", { path: tree, force: true });
 
-  expect(prepared.resource).toBe(`--force ${tree}`);
+  expect(prepared.resource).toBe(`agent ${tree}`);
   expect(await bytes(index)).toEqual(untouched);
   expect(sh("git status --porcelain", tree)).toBe(before);
   expect(await Bun.file(join(root, "hooked")).exists()).toBe(false);
@@ -175,11 +177,21 @@ test("ignored files that aren't build output, and large files, ask", async () =>
   await writeFile(join(tree, "big"), "");
   await truncate(join(tree, "big"), 60 * 1024 * 1024);
 
-  const prepared = await call("worktree_remove", { path: tree, force: true });
+  const input = { path: tree, force: true };
+
+  await expect(call("worktree_remove", input)).rejects.toThrow('["app.db","config/.env","big"]');
+  await expect(call("worktree_remove", { ...input, lose: ["app.db", "config/.env"] })).rejects.toThrow("Nothing was removed");
+
+  const lose = ["app.db", "config/.env", "big"];
+  const prepared = await call("worktree_remove", { ...input, lose });
 
   expect(prepared.permission).toEqual({ namespace: "git", tool: "discard", alwaysAsk: true });
-  expect(prepared.resource).toBe(`worktree_remove ${tree} would lose app.db, config/.env, big (60 MB, too large to copy)`);
+  expect(prepared.resource).toBe(`worktree_remove other ${tree} would lose app.db, config/.env, big (60 MB, too large to copy)`);
   expect((await stat(join(tree, "app.db"))).isFile()).toBe(true);
+
+  await writeFile(join(tree, "new.db"), "since");
+  await expect(call("worktree_remove", { ...input, lose })).rejects.toThrow("new.db");
+  await expect(Effect.runPromise(prepared.run)).rejects.toThrow("changed after it was checked");
 });
 
 test("work changed after the copy is left alone", async () => {
@@ -221,9 +233,10 @@ test("a file name that isn't UTF-8 asks", async () => {
   expect(prepared.resource).toContain("isn't valid UTF-8");
 });
 
-test("removing without force copies an unreferenced commit, asks for ignored files and refuses changes", async () => {
+test("removing without force copies an unreferenced commit, stops at ignored files and refuses changes", async () => {
   const tree = join(root, "tree");
   sh(`git worktree add --quiet --detach '${tree}'`);
+  markAgentMade(tree);
   sh("echo side > side.md && git add side.md && git commit --quiet -m side", tree);
   const sha = sh("git rev-parse HEAD", tree);
   await mkdir(join(tree, "build", "nested"), { recursive: true });
@@ -232,14 +245,14 @@ test("removing without force copies an unreferenced commit, asks for ignored fil
   sh("git init --quiet build/nested", tree);
   await writeFile(join(repo, ".git", "info", "exclude"), "build/\n");
 
-  const asked = await call("worktree_remove", { path: tree });
+  await expect(call("worktree_remove", { path: tree })).rejects.toThrow('["build/.env","build/nested/"]');
 
-  expect(asked.resource).toBe(`worktree_remove ${tree} would lose build/.env, build/nested/`);
+  const asked = await call("worktree_remove", { path: tree, lose: ["build/.env", "build/nested/"] });
+
+  expect(asked.resource).toBe(`agent ${tree} would lose build/.env, build/nested/`);
   await rm(join(tree, "build"), { recursive: true });
   await writeFile(join(tree, "file.txt"), "changed\n");
-  const refused = await Effect.runPromise((await call("worktree_remove", { path: tree })).run).catch(String);
-
-  expect(refused).toContain("modified");
+  await expect(call("worktree_remove", { path: tree })).rejects.toThrow("modified");
   sh("git checkout --quiet file.txt", tree);
 
   const recover = await discardAndRecover("worktree_remove", { path: tree });
@@ -251,6 +264,7 @@ test("removing without force copies an unreferenced commit, asks for ignored fil
 test("a removed worktree comes back with its renames, without its branch", async () => {
   const tree = join(root, "tree");
   sh(`git worktree add --quiet -b work '${tree}'`);
+  markAgentMade(tree);
   sh("git mv gone.md moved.md && echo more >> moved.md", tree);
   const before = sh("git status --porcelain", tree);
 
@@ -281,7 +295,8 @@ test("a worktree mid merge asks", async () => {
   sh("echo ours > gone.md && git commit --quiet -am ours", tree);
   sh("git merge main >/dev/null 2>&1 || true", tree);
 
-  const prepared = await call("worktree_remove", { path: "tree", force: true });
+  const lose = ["the merge in progress", "unresolved conflicts"];
+  const prepared = await call("worktree_remove", { path: "tree", force: true, lose });
 
   expect(prepared.resource).toContain("would lose the merge in progress, unresolved conflicts");
 });
