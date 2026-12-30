@@ -876,11 +876,13 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
     if ("refusal" in change) worktreeRefusal = change.refusal;
     else
-      losesWork = change.losing.some(
-        // Judged as the tool's own request for losing it, so the two agree.
-        (path) =>
-          evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
-      );
+      losesWork =
+        change.unjudged === true ||
+        change.losing.some(
+          // Judged as the tool's own request for losing it, so the two agree.
+          (path) =>
+            evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
+        );
   }
 
   // Only a line that runs it once: the same words further on could run somewhere else.
