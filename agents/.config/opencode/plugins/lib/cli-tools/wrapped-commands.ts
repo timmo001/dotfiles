@@ -6,7 +6,7 @@
 import { posix } from "node:path";
 import type { File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { withoutText, writesFile } from "./grep-text";
-import { type Call, hidesSubcommand, xargsPlaceholders } from "./ha-subcommand";
+import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import {
   type PermissionEffect,
@@ -53,6 +53,13 @@ const ASSIGNMENTS = /^(?:\w+=(?:'[^']*'|"[^"$`\\]*"|[^\s'"$`\\;&|()<>]*)\s+)+/;
 
 /** A word that starts with a command substitution, rather than arithmetic. */
 const SUBSTITUTION = /^(?:\$\((?!\()|`)/;
+
+const SUDO = /^(?:sudo|doas|pkexec)$/;
+
+/** A `sudo` or `doas` option that takes the next word, alone or last among flags that take none. */
+const SUDO_VALUED =
+  /^(?:-[ABbEeHiKklNnPSsVv]*[aCDghpRrtTUu]|--(?:user|group|chdir|chroot|host|prompt|role|type|close-from|command-timeout|other-user))$/;
+
 const MAX_LENGTH = 200_000;
 const MAX_SCRIPTS = 64;
 const MAX_DEPTH = 4;
@@ -171,6 +178,23 @@ const roughly = (text: string) => {
   const [program = "", ...words] = text.split(/\s+/);
 
   return { program, args: words.map((word) => ({ raw: word, value: word, plain: /^[\w./@:+,=~-]+$/.test(word) })) };
+};
+
+/** Where the program `sudo` runs comes among `words`, past its options, their values and any `NAME=value`. */
+const sudoProgram = (words: readonly Arg[], from: number): number => {
+  let at = from;
+
+  while (at < words.length) {
+    const value = words[at]?.value ?? "";
+
+    if (value === "--") return at + 1;
+
+    if (SUDO_VALUED.test(value)) at += 2;
+    else if (/^(?:-|\w+=)/.test(value)) at += 1;
+    else break;
+  }
+
+  return at;
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -523,12 +547,15 @@ const read = async (
       // A substitution where the program goes, as in `env X=1 $(which tool)`, may be the program despite its spaces.
       const first = segment.findIndex((word) => !NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value));
 
+      // Where `sudo`'s program starts, past its options and their values.
+      let start = SUDO.test(name) ? sudoProgram(segment, 0) : undefined;
+
       // No program comes this far into a runner's words.
       for (const [index, word] of segment.slice(0, MAX_WORDS).entries()) {
         if (overBudget(found)) break;
 
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
-        const held = index === first && !word.plain ? variable(word, stmt.start) : undefined;
+        const held = (index === first || index === start) && !word.plain ? variable(word, stmt.start) : undefined;
         const program = held?.[0] ?? word;
 
         if (index !== first && NOT_A_PROGRAM.test(program.value)) continue;
@@ -546,6 +573,8 @@ const read = async (
         if (RUNNERS.has(found_)) {
           const own = [program, ...rest];
 
+          if (SUDO.test(found_)) start = sudoProgram(segment, index + 1);
+
           if (found_ === "xargs") {
             from ??= found.commands.length;
             placeholders = xargsPlaceholders(own);
@@ -562,9 +591,12 @@ const read = async (
             wraps: wraps(found_, own, depth),
           });
         } else {
-          const guessed = !segment
-            .slice(0, index)
-            .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value)));
+          // Words that are `sudo`'s own aren't its program, and those before it don't make `ha` an argument.
+          const guessed =
+            index < (start ?? 0) ||
+            !segment
+              .slice(start ?? 0, index)
+              .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value)));
 
           await run([program, ...rest], stmt, allowed, () => false, guessed);
         }
@@ -890,13 +922,24 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       !command.seen && !command.covered && command.shell === "ask" && !formOnly(command),
   );
 
-  // A subcommand that can't be read could be any of the listed ones, so it asks whatever else allows it.
-  const unread = found.unreadable || found.commands.some(hidesSubcommand);
+  // A subcommand that can't be read could be any of the listed ones, so it goes where they go: a prompt under
+  // `shell.listed`, unless one is listed already. Rules with nothing for that prompt leave it an ordinary ask.
+  const unread = commands
+    .filter((command) => command.listed !== "ask" && hidesSubcommand(command))
+    .map((command) => `${UNREAD_PREFIX}${command.text}`);
+
+  const prompts = unread.filter((text) => {
+    const rule = rules.findLast((rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(text, rule.resource));
+
+    return rule?.action !== "*" && rule?.effect === "ask";
+  });
 
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
-    unread || asks.some((command) => command.listed !== "ask") ? "ask" : "allow",
+    found.unreadable || prompts.length < unread.length || asks.some((command) => command.listed !== "ask")
+      ? "ask"
+      : "allow",
   ]);
 
   if (effect === "ask" || asks.length > 0) {
@@ -909,5 +952,5 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     if (message !== undefined) return { effect: "deny", message, listed: [] };
   }
 
-  return { effect, listed };
+  return { effect, listed: [...listed, ...new Set(prompts)] };
 };
