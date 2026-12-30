@@ -20,11 +20,12 @@ None.
 
 ## Removed files
 
-37 files removed from folders that stay.
+38 files removed from folders that stay.
 
 | File | Was |
 | --- | --- |
 | `agents/.config/opencode/plugins/lib/cli-tools/env-permission.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/env-permission.ts) |
+| `agents/.config/opencode/plugins/reload-continue.ts` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/reload-continue.ts) |
 | `docs/public/illustrations/desktop.svg` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/public/illustrations/desktop.svg) |
 | `docs/src/content/docs/agents/cursor.mdx` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/agents/cursor.mdx) |
 | `docs/src/content/docs/desktop/ghostty.mdx` | [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/desktop/ghostty.mdx) |
