@@ -5,39 +5,129 @@
 # on:  turn off the portrait monitor, since Sunshine otherwise streams that one
 #      (LizardByte/Sunshine#6134), and stop the desktop locking itself, since
 #      playing with a controller doesn't count as using it.
-# off: undo both, leaving Stay Awake on if it was on already.
-set -eu
+# off: undo both, leaving Stay Awake on if it was on already. Sunshine's unit
+#      runs this too when it stops or crashes.
+# watch: started by on. Sunshine only runs off when Moonlight quits the app, so
+#      this undoes both while no client is connected, and redoes them when one
+#      comes back.
+set -u
 
 monitor=DP-1
 saved="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/stream-screens"
+# Seconds without a client before the desktop is put back.
+away=45
+
+# Only one of on, off and the watcher changes anything at a time.
+lock() {
+  exec 9>"$saved.lock" && flock 9
+}
+
+# The line that puts the portrait monitor back, or nothing when it isn't on.
+monitor_line() {
+  json=$(hyprctl -j monitors) && [ -n "$json" ] || return 1
+  printf '%s\n' "$json" | jq -r --arg name "$monitor" '
+    .[]
+    | select(.name == $name and .width > 0 and .height > 0 and .refreshRate > 0
+        and .scale > 0 and .x != null and .y != null and .transform != null)
+    | "hl.monitor({ output = \"\(.name)\", mode = \"\(.width)x\(.height)@\(.refreshRate * 100 | round / 100)Hz\", position = \"\(.x)x\(.y)\", scale = \(.scale), transform = \(.transform), disabled = false })"
+  '
+}
+
+# Save $2 as $1 in one move, so a saved file is never half written.
+keep() {
+  printf '%s\n' "$2" >"$saved/$1.new" && mv "$saved/$1.new" "$saved/$1"
+}
+
+# What's saved already stays, so doing this again keeps the desktop's own state.
+turn_off() {
+  line=$(monitor_line) || return 1
+  if [ -n "$line" ] && [ ! -s "$saved/monitor" ]; then
+    keep monitor "$line" || return 1
+  fi
+  if [ ! -s "$saved/stay-awake" ]; then
+    awake=$(omarchy-toggle-idle status | jq -r .enabled) || return 1
+    case "$awake" in
+    true | false) keep stay-awake "$awake" || return 1 ;;
+    *) return 1 ;;
+    esac
+  fi
+
+  if [ -n "$line" ]; then
+    hyprctl eval "hl.monitor({ output = \"$monitor\", disabled = true })" || return 1
+  fi
+  omarchy-toggle-idle stay-awake
+}
+
+# Tries both, whichever fails.
+put_back() {
+  failed=0
+  if [ -s "$saved/monitor" ]; then
+    # A reload turns every monitor in Hyprland's config back on.
+    hyprctl eval "$(cat "$saved/monitor")" || hyprctl reload || failed=1
+  fi
+  if [ -s "$saved/stay-awake" ] && [ "$(cat "$saved/stay-awake")" = false ]; then
+    omarchy-toggle-idle allow-idle || failed=1
+  fi
+  return "$failed"
+}
+
+# Sunshine records the desktop's sound once for each connected client, from
+# the start of its session to the end, however the session ends.
+client_connected() {
+  printf '%s\n' "$1" | grep -qF 'application.process.binary = "sunshine"'
+}
+
+watch_tick() {
+  # Without an answer from the sound server there's no telling.
+  outputs=$(pactl list source-outputs) || return 0
+  now=$(date +%s)
+
+  if client_connected "$outputs"; then
+    keep seen "$now"
+    # Put back while the client was away, or a reload turned the monitor on.
+    if [ ! -s "$saved/stay-awake" ] || [ -n "$(monitor_line)" ]; then
+      turn_off
+    fi
+  elif [ -s "$saved/stay-awake" ] && [ $((now - $(cat "$saved/seen"))) -ge "$away" ]; then
+    put_back && rm -f "$saved/monitor" "$saved/stay-awake"
+  fi
+}
 
 case "${1:-}" in
 on)
-  # Starting again before the last stream was put back keeps what it saved.
-  if [ ! -d "$saved" ]; then
-    mkdir "$saved"
-    hyprctl -j monitors | jq -r --arg name "$monitor" '
-      .[] | select(.name == $name)
-      | "hl.monitor({ output = \"\(.name)\", mode = \"\(.width)x\(.height)@\(.refreshRate * 100 | round / 100)Hz\", position = \"\(.x)x\(.y)\", scale = \(.scale), transform = \(.transform), disabled = false })"
-    ' >"$saved/monitor"
-    omarchy-toggle-idle status | jq -r .enabled >"$saved/stay-awake"
-  fi
+  lock || exit 1
+  mkdir -p "$saved" || exit 1
 
-  hyprctl eval "hl.monitor({ output = \"$monitor\", disabled = true })"
-  omarchy-toggle-idle stay-awake
+  # The watcher goes first, so nothing is turned off without one. An earlier
+  # one stops when it sees it has been replaced.
+  if ! { keep seen "$(date +%s)" && keep watcher "$$" &&
+    systemd-run --user --quiet --collect --unit="stream-screens-watch-$$" \
+      --property=Restart=on-failure --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE \
+      -- "$0" watch "$$" 9>&- &&
+    turn_off; }; then
+    # Sunshine doesn't run off when on fails.
+    put_back
+    rm -rf "$saved"
+    exit 1
+  fi
   ;;
 off)
+  lock || exit 1
   [ -d "$saved" ] || exit 0
 
-  if [ -s "$saved/monitor" ]; then
-    hyprctl eval "$(cat "$saved/monitor")"
-  fi
-
-  if [ "$(cat "$saved/stay-awake")" != true ]; then
-    omarchy-toggle-idle allow-idle
-  fi
-
-  rm -r "$saved"
+  status=0
+  put_back || status=1
+  rm -rf "$saved" || status=1
+  exit "$status"
+  ;;
+watch)
+  while :; do
+    sleep 2
+    lock || exit 1
+    [ -s "$saved/watcher" ] && [ "$(cat "$saved/watcher")" = "${2:-}" ] || exit 0
+    watch_tick
+    flock -u 9
+  done
   ;;
 *)
   echo "Usage: stream-screens on|off" >&2
