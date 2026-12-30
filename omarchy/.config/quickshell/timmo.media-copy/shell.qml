@@ -29,11 +29,21 @@ ShellRoot {
     printErrors: false
     onFileChanged: file.reload()
     onLoaded: {
+      let view = {}
       try {
-        root.view = JSON.parse(file.text())
-      } catch (e) {
-        root.view = ({})
+        view = JSON.parse(file.text())
+      } catch (e) {}
+      // Easing across screens can start off the new one, where nothing draws it
+      // so the ease never ends: jump there instead
+      const screen = root.screenNamed(view.screen)
+      const drawnOn = screen ? `${screen.name} ${screen.width}x${screen.height}` : ""
+      const moved = drawnOn !== panel.drawnOn
+      if (moved) {
+        panel.settled = false
+        panel.drawnOn = drawnOn
       }
+      root.view = view
+      if (moved) Qt.callLater(() => panel.settled = panel.visible)
       // Captured only while it shows
       const next = root.shown ? root.view.windows.map(piece => piece.address) : []
       if (next.join() !== root.addresses.join()) {
@@ -93,6 +103,7 @@ ShellRoot {
     readonly property var target: root.screenNamed(root.view.screen)
     // It appears in place, and eases only once it's there
     property bool settled: false
+    property string drawnOn: ""
     property real boxX: panel.box.x
     property real boxY: panel.box.y
     property real boxW: panel.box.w
