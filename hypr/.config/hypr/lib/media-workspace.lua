@@ -95,10 +95,15 @@ local function write()
     end
     text = "{" .. table.concat(fields, ",") .. "}"
   end
-  local file = io.open(FILE, "w")
+  -- Renamed over the old one, so the shell never reads it empty or half written
+  local temp = FILE .. ".tmp"
+  local file = io.open(temp, "w")
   if file then
-    file:write(text)
-    file:close()
+    local written = file:write(text)
+    local closed = file:close()
+    if not (written and closed and os.rename(temp, FILE)) then
+      os.remove(temp)
+    end
   end
 end
 
