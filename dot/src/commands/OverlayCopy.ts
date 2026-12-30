@@ -9,7 +9,6 @@
 import { createConnection } from "node:net";
 import { basename, dirname, join } from "node:path";
 import {
-  Cause,
   Effect,
   FileSystem,
   Option,
@@ -29,7 +28,6 @@ import {
   type CopyStream,
   type CopyTarget,
   planCopy,
-  streamsToMute,
 } from "../lib/overlayCopy.js";
 import { HOME_DIR } from "../lib/paths.js";
 import { acquireFileLock } from "../lib/fileLock.js";
@@ -878,7 +876,8 @@ export const overlayCopyRun = Effect.gen(function* () {
       opacity: layout.opacity,
       border,
       colour,
-      pages: plan.shown ? copiedPages(copied) : [],
+      // The original keeps its sound: a live copy has none to double it
+      pages: [],
       copied: copiedPages(copied),
       forced: drawing,
     });
@@ -887,14 +886,6 @@ export const overlayCopyRun = Effect.gen(function* () {
     written = view;
 
     for (const pid of drawing) yield* forceRender(pid, true);
-
-    yield* setMuted((streams) =>
-      plan.shown ? streamsToMute(copied, windows, streams) : [],
-    ).pipe(
-      Effect.catchCause((cause) =>
-        say(`Couldn't mute: ${Cause.pretty(cause)}`),
-      ),
-    );
 
     why = yield* Queue.take(changed);
     // Hyprland sends several events for one change
