@@ -64,7 +64,7 @@ None.
 
 ## Changed files
 
-94 files in both branches with different contents.
+95 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -141,6 +141,7 @@ None.
 | `dot/src/lib/omarchyPatches.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-e0decfffe4a28076d1911b8b46991691e4bbb8a427c849900e8cb1b50d27501f), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/omarchyPatches.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/omarchyPatches.ts) |
 | `dot/src/lib/packageSetup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-31509aea0bf8c8cb56a5a77925b2f047d7eec4280c5010ae9a1c7273dade3ab7), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/packageSetup.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/packageSetup.ts) |
 | `dot/src/lib/pendingUpdates.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-d7514648f6dd7f81e79d91af13f1b81fe051f94af467217b4b406cd6a4e554ad), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/pendingUpdates.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/pendingUpdates.ts) |
+| `dot/src/lib/selfUpdate.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-0b29108a3736dc65a496fbd5ae14c9f24c78d0574cd57c3750d73a488ec3dbc4), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/selfUpdate.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/selfUpdate.ts) |
 | `dot/src/lib/stowConflicts.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-35460722e4cb97231646b60b523f60a64e3497c4a383d3a6bc5445aea8119de7), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/stowConflicts.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stowConflicts.ts) |
 | `dot/src/lib/stowFolders.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-a2a0425b33e3c0dc596b9366930bd8718e76f21b7209a4fca488ea326fb74e7c), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/stowFolders.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stowFolders.ts) |
 | `dot/src/lib/stowPackages.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-5440aa31f9a930d867fdbb8433f82b5f6a3bd99585e6fc2c9cacdb9d50a9f523), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/stowPackages.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stowPackages.ts) |
@@ -165,7 +166,7 @@ None.
 
 ## Added files
 
-80 files only on this branch.
+85 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -191,9 +192,13 @@ None.
 - [`docs/src/content/docs/station/system.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/station/system.mdx)
 - [`dot/src/commands/AgentBrowser.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentBrowser.ts)
 - [`dot/src/commands/Screen.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Screen.ts)
+- [`dot/src/commands/ScreenSensor.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/ScreenSensor.ts)
 - [`dot/src/lib/notify.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/notify.ts)
 - [`dot/src/lib/privateSelection.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/privateSelection.ts)
+- [`dot/src/lib/screenSensor.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/screenSensor.ts)
 - [`dot/src/lib/stationSystem.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stationSystem.ts)
+- [`dot/src/lib/systemdSignals.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/systemdSignals.ts)
+- [`dot/tests/tear/screenSensor.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/screenSensor.test.ts)
 - [`dot/tests/wrappedCommands.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/wrappedCommands.test.ts)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/pitchfork/.config/pitchfork/config.toml)
 - [`plasma--station/.config/autostart/dot-screen-hdr.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/dot-screen-hdr.desktop)
@@ -238,6 +243,7 @@ None.
 - [`station/polkit/50-dot-power-profile.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-power-profile.rules)
 - [`station/polkit/50-dot-screen.rules`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/polkit/50-dot-screen.rules)
 - [`systemd--station/.config/dot/services.d/ollaya.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/dot/services.d/ollaya.yml)
+- [`systemd--station/.config/systemd/user/dot-screen-sensor.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/dot-screen-sensor.service)
 - [`systemd--station/.config/systemd/user/ollaya.service`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd--station/.config/systemd/user/ollaya.service)
 - [`systemd/.config/dot/services.d/dot-disk-prune.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/services.d/dot-disk-prune.yml)
 - [`systemd/.config/dot/services.d/system-bridge.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/systemd/.config/dot/services.d/system-bridge.yml)
