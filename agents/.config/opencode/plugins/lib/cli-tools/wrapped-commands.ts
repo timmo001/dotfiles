@@ -5,6 +5,7 @@
  */
 import { posix } from "node:path";
 import type { File as Script, Node, Stmt, Word } from "sh-syntax";
+import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import {
   type PermissionEffect,
   type PermissionRule,
@@ -595,17 +596,33 @@ const directoryEffect = (directory: Directory, rules: readonly PermissionRule[])
   return holdsDenied ? strictest([effect, "ask"]) : effect;
 };
 
-/** What the `shell.listed` rules say of a command; rules for every action don't list anything. */
-const listing = (rules: readonly PermissionRule[], command: Command): PermissionEffect => {
-  const effects = [command.text, command.unquoted].map((text) => {
+/** A rule about `mise trust` itself, rather than about a wider set of commands. */
+const TRUST_RULE = /\bmise\b.*\btrust\b/;
+
+/**
+ * What the `shell.listed` rules say of a command, and the text to prompt for; rules for every action don't
+ * list anything. An option before `trust` doesn't hide a `mise trust` from its rules.
+ */
+const listing = (rules: readonly PermissionRule[], command: Command, ownsTrust: boolean) => {
+  const written = [command.text, command.unquoted];
+
+  const hits = [...written, ...written.flatMap(trustForm)].map((text) => {
     const rule = rules.findLast(
       (rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(text, rule.resource),
     );
 
-    return rule === undefined || rule.action === "*" ? "allow" : rule.effect;
+    const listed =
+      rule !== undefined && rule.action !== "*" && !(ownsTrust && rule.effect === "ask" && TRUST_RULE.test(rule.resource));
+
+    return { text, effect: listed ? rule.effect : ("allow" as const) };
   });
 
-  return strictest(effects);
+  const asked = hits.flatMap((hit) => (hit.effect === "ask" ? [hit.text] : []));
+
+  return {
+    effect: strictest(hits.map((hit) => hit.effect)),
+    as: asked.some((text) => written.includes(text)) ? command.text : (asked[0] ?? command.text),
+  };
 };
 
 /** Picks the message for a request that would ask, from the commands it runs and the rules it was judged under. */
@@ -616,6 +633,8 @@ export interface ShellRequest {
   readonly resources: readonly string[];
   /** The whole command line, when known: it also holds the assignments and what OpenCode couldn't split. */
   readonly line?: string;
+  /** Where the line runs, when known. */
+  readonly directory?: string;
   /** The effect the rules and saved approvals gave the request as written. */
   readonly incoming: PermissionEffect;
   /** The agent's and session's rules, or undefined when they couldn't be read. */
@@ -679,11 +698,32 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     found.unreadable = true;
   }
 
-  const commands = found.commands.map((command) => ({
-    ...command,
-    shell: judge(command.text),
-    listed: listing(rules, command),
-  }));
+  // Whether the rule that asks about this is one of the given form.
+  const asksForForm = (command: string, form: RegExp) => {
+    const rule = rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
+
+    return rule?.effect === "ask" && form.test(rule.resource);
+  };
+
+  const trust =
+    parse === undefined || request.line === undefined || request.directory === undefined
+      ? undefined
+      : ownTrust(request.line, request.directory);
+
+  // Only a line that runs it once: the same words further on could run somewhere else.
+  const owned = found.commands.filter((command) => command.text === trust).length === 1 ? trust : undefined;
+
+  const commands = found.commands.map((command) => {
+    const ownsTrust = command.text === owned;
+    const listed = listing(rules, command, ownsTrust);
+
+    return {
+      ...command,
+      shell: ownsTrust && asksForForm(command.text, TRUST_RULE) ? ("allow" as const) : judge(command.text),
+      listed: listed.effect,
+      listedAs: listed.as,
+    };
+  });
 
   const directories = found.directories.map((directory) => directoryEffect(directory, rules));
   const denied = commands.find((command) => command.shell === "deny" || command.listed === "deny");
@@ -705,15 +745,9 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   }
 
   // Any `env`, and a script's `timeout`, ask about the form, not about what they run.
-  const asksForForm = (command: string, form: RegExp) => {
-    const rule = rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
-
-    return rule?.effect === "ask" && form.test(rule.resource);
-  };
-
   const formOnly = (command: Command) => command.wraps === true && asksForForm(command.text, /^(?:env|timeout)\b/);
 
-  const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.text))];
+  const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.listedAs))];
 
   // A listed command gets its own prompt, so an ask that comes only from that and from `env *` is settled by
   // judging what's inside. The request may hold a listed command with its assignments still on it, or with the
@@ -724,7 +758,12 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
-    return asksForForm(resource, /^env\b/) || prompted.has(spaced(bare));
+    const owns =
+      owned !== undefined &&
+      spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === spaced(owned) &&
+      asksForForm(resource, TRUST_RULE);
+
+    return asksForForm(resource, /^env\b/) || prompted.has(spaced(bare)) || owns;
   };
 
   const settled =

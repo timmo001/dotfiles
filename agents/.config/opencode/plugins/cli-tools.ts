@@ -335,8 +335,9 @@ export default Plugin.define({
           return rules;
         }).pipe(Effect.catchCause(() => Effect.succeed(undefined)));
 
-      // Each shell call's command line, for what the resources leave out, and what was approved for it.
-      const calls = new Map<string, { readonly line: string; readonly approved: Set<string> }>();
+      // Each shell call's command line, for what the resources leave out, where it runs, and what was approved
+      // for it.
+      const calls = new Map<string, { readonly line: string; readonly workdir: string; readonly approved: Set<string> }>();
       const decodeShellInput = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }));
       const isUpkeepRun = Schema.is(Schema.Struct({ upkeep: Schema.Struct({ run: Schema.String }) }));
       const parser = loadParser();
@@ -352,7 +353,11 @@ export default Plugin.define({
           // A call that is stopped never reaches execute.after, so the oldest make way.
           if (calls.size >= 200) calls.delete(calls.keys().next().value ?? "");
 
-          calls.set(event.id, { line: input.value.command, approved: new Set() });
+          calls.set(event.id, {
+            line: input.value.command,
+            workdir: stringArg(argRecord(event.input).workdir),
+            approved: new Set(),
+          });
         }),
       );
 
@@ -370,10 +375,20 @@ export default Plugin.define({
           const call = event.source === undefined ? undefined : calls.get(event.source.id);
           const incoming = event.effect;
 
+          // A `~` in the workdir is left unread, as is a session that can't be.
+          const directory =
+            call === undefined || call.workdir.startsWith("~")
+              ? undefined
+              : yield* context.session.get({ sessionID: event.sessionID }).pipe(
+                  Effect.map((session) => resolve(session.location.directory, call.workdir)),
+                  Effect.orElseSucceed(() => undefined),
+                );
+
           const verdict: ShellVerdict = yield* Effect.tryPromise(() =>
             judgeShell({
               resources: event.resources,
               line: call?.line,
+              directory,
               incoming,
               rules,
               steer: (commands, rules) => shellSteer(event.action, commands, { rules, catalogue }),
