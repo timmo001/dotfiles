@@ -19,6 +19,7 @@
 # Minecraft servers, one per pack. systemd--station holds the OpenCode service's
 # Plannotator environment, so reviews answer on the tailnet. qmd--station holds
 # QMD, which searches the wiki by meaning on localhost for the Upkeep server.
+# opencode--station holds OpenCode settings only this machine takes.
 stow:
   - agents
   - chromium--station
@@ -35,6 +36,7 @@ stow:
   - minecraft--station
   - music-assistant--station
   - notes
+  - opencode--station
   - pitchfork--station
   - plannotator
   - qmd--station
