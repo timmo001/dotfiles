@@ -5,6 +5,7 @@
  */
 import { posix } from "node:path";
 import type { File as Script, Node, Stmt, Word } from "sh-syntax";
+import { type Call, hidesSubcommand, xargsPlaceholders } from "./ha-subcommand";
 import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import {
   type PermissionEffect,
@@ -83,7 +84,7 @@ interface Arg {
   readonly plain: boolean;
 }
 
-interface Command {
+interface Command extends Call {
   /** The command as the rules read it. */
   readonly text: string;
   readonly unquoted: string;
@@ -115,6 +116,13 @@ interface Found {
 }
 
 const overBudget = (found: Found): boolean => found.commands.length > MAX_COMMANDS || Date.now() > found.deadline;
+
+/** Adds to the commands found from `from` on what only their wrapper knows. */
+const mark = (found: Found, from: number, known: Pick<Command, "guessed" | "fed">) => {
+  const marked = found.commands.slice(from).map((command) => ({ ...command, ...known }));
+
+  found.commands.splice(from, marked.length, ...marked);
+};
 
 const ANSI = new Map([["n", "\n"], ["t", "\t"], ["r", "\r"]]);
 
@@ -337,7 +345,13 @@ const read = async (
   };
 
   /** Records the command `words` make, then whatever it runs in turn. */
-  const run = async (words: readonly Arg[], stmt: Stmt, allowed: boolean, seen: (text: string) => boolean) => {
+  const run = async (
+    words: readonly Arg[],
+    stmt: Stmt,
+    allowed: boolean,
+    seen: (text: string) => boolean,
+    guessed = false,
+  ) => {
     const head = words[0];
 
     if (head === undefined) return;
@@ -355,7 +369,7 @@ const read = async (
 
       const args = words.slice(1);
 
-      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth) });
+      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed });
     }
 
     const name = tail ?? programName(head.value);
@@ -425,10 +439,14 @@ const read = async (
           .join(" ");
 
         const { unreadable } = found;
+        const from = found.commands.length;
 
         try {
           await inner(line, allowed);
           parsed = true;
+
+          // Well past the host, a word is more likely an argument than the start of the remote command.
+          if (operand >= 0 && index > operand + 1 && !/\s/.test(word.value)) mark(found, from, { guessed: true });
         } catch (error) {
           // Starting at the host or an option's argument can split a loop in two, so only the quoted script must parse.
           if (/\s/.test(word.value)) throw error;
@@ -485,6 +503,10 @@ const read = async (
       });
     }
 
+    // Where what `xargs` runs starts, in the commands found.
+    let from = name === "xargs" ? found.commands.length : undefined;
+    let placeholders = name === "xargs" ? xargsPlaceholders(words) : [];
+
     await ownOptions(name, words, stmt, allowed);
 
     for (const segment of segments) {
@@ -514,6 +536,11 @@ const read = async (
         if (RUNNERS.has(found_)) {
           const own = [program, ...rest];
 
+          if (found_ === "xargs") {
+            from ??= found.commands.length;
+            placeholders = xargsPlaceholders(own);
+          }
+
           await ownOptions(found_, own, stmt, allowed);
           found.commands.push({
             text: [found_, ...rest.map((item) => item.raw)].join(" "),
@@ -525,10 +552,16 @@ const read = async (
             wraps: wraps(found_, own, depth),
           });
         } else {
-          await run([program, ...rest], stmt, allowed, () => false);
+          const guessed = !segment
+            .slice(0, index)
+            .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value)));
+
+          await run([program, ...rest], stmt, allowed, () => false, guessed);
         }
       }
     }
+
+    if (from !== undefined) mark(found, from, { fed: placeholders });
   };
 
   // Before the assignments are left behind: each statement is judged without them.
@@ -790,10 +823,13 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       !command.seen && !command.covered && command.shell === "ask" && !formOnly(command),
   );
 
+  // A subcommand that can't be read could be any of the listed ones, so it asks whatever else allows it.
+  const unread = found.unreadable || found.commands.some(hidesSubcommand);
+
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
-    found.unreadable || asks.some((command) => command.listed !== "ask") ? "ask" : "allow",
+    unread || asks.some((command) => command.listed !== "ask") ? "ask" : "allow",
   ]);
 
   if (effect === "ask" || asks.length > 0) {
