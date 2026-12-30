@@ -4046,7 +4046,7 @@ const overlayCommand = describe(
         ["dot overlay volume up"],
         {
           description:
-            "A player, such as mpv (with mpv-mpris), goes through playerctl. A Kestrel page in front gets Shift+Up or Shift+Down, its volume keys (Kestrel 0.7.53 and later), through a moment's focus that then goes back: louder also turns its sound on, and quieter while it's off leaves it off. The volume buttons on the media screen's view run it.",
+            "A player, such as mpv (with mpv-mpris), goes through playerctl. A Kestrel page in front gets Shift+Up or Shift+Down, its volume keys (Kestrel 0.7.53 and later), through a moment's focus that then goes back: louder also turns its sound on, and quieter while it's off leaves it off. Any other browser window in front has no volume of its own to set, Twitch's player included, so it says so. The volume buttons on the media screen's view run it.",
         },
       ),
       describe(

@@ -2,6 +2,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Duration, Effect, FileSystem, Option, Schema } from "effect";
 import { acquireFileLock } from "../lib/fileLock.js";
+import { isBrowser } from "../lib/overlayCopy.js";
 import {
   TWITCH_PLAYER_CLASS,
   twitchChannel,
@@ -1660,6 +1661,11 @@ export const overlayVolume = Effect.fn("Overlay.volume")(function* (
 
     return;
   }
+
+  // A browser's sound streams don't say which window they play, so changing
+  // one could change another tab of yours
+  if (Option.isSome(page) && isBrowser(page.value.window.class))
+    return yield* fail("Volume isn't available for this window.");
 
   const executor = yield* CommandExecutor;
   const player = yield* frontPlayer;
