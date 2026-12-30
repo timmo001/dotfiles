@@ -242,11 +242,15 @@ const sourceOf = Effect.fn("OverlayWindowCopy.sourceOf")(function* (
     "path",
     "working-directory",
     "time-pos",
+    "duration",
   ]);
 
   const path = text(properties.get("path"));
   const from = text(properties.get("working-directory"));
   const at = Option.getOrElse(seconds(properties.get("time-pos")), () => 0);
+  const length = seconds(properties.get("duration"));
+  // At its end there's nothing left to play from there
+  const ending = Option.isSome(length) && at >= length.value - 5;
 
   if (Option.isNone(path) || Option.isNone(from))
     return Option.none<PlayerAddress>();
@@ -255,7 +259,7 @@ const sourceOf = Effect.fn("OverlayWindowCopy.sourceOf")(function* (
     target: path.value.includes("://")
       ? path.value
       : resolve(from.value, path.value),
-    ...(at > 5 && { start: Math.floor(at) }),
+    ...(at > 5 && !ending && { start: Math.floor(at) }),
   });
 });
 
