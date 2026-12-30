@@ -239,6 +239,7 @@ Item {
 
     property bool corner: true
     property real button: Style.space(26)
+    readonly property int count: 4 + (root.service && root.service.mediaBusy ? 1 : 0) + (root.service && root.service.panelHost !== null ? 1 : 0)
 
     width: actionRow.implicitWidth + Style.space(8)
     height: actions.button + Style.space(8)
@@ -320,6 +321,7 @@ Item {
     // apart from a copied page's
     readonly property var front: root.service ? root.service.frontWindow : null
     readonly property bool muted: player.front !== null && player.front.muted !== undefined ? player.front.muted : player.mpris !== null && player.mpris.volumeSupported && player.mpris.volume === 0
+    readonly property int count: 2 + (player.volumes ? 2 : 0) + (player.playlist ? 2 : 0)
 
     visible: player.shown && player.busy
     width: playerRow.implicitWidth + Style.space(8)
@@ -389,6 +391,7 @@ Item {
 
     property real button: Style.space(26)
     readonly property bool several: root.service ? root.service.mediaWindows.length > 1 : false
+    readonly property int count: windowActions.several ? 6 : 4
 
     width: windowActions.button + Style.space(8)
     height: windowColumn.implicitHeight + Style.space(8)
@@ -490,14 +493,35 @@ Item {
     // the rest sit on the right
     readonly property string place: root.service ? root.service.placeOf("media") : ""
     readonly property bool controlsLeft: !media.corner || media.place.indexOf("right") !== -1
-    // The controls grow and shrink with the view, within reach either way
-    readonly property real button: Math.max(Style.space(16), Math.min(Style.space(28), media.height / 7.5))
+    // The controls grow and shrink with the view, within reach either way,
+    // but never so big that one group covers another
+    readonly property real button: Math.max(1, Math.min(Style.space(28), Math.max(Style.space(16), media.height / 7.5), media.fittingButton))
     readonly property real inset: Style.space(6)
     // Clear of the label along the bottom, when it shows
     readonly property real labelRoom: root.service && root.service.labelShown("media") ? Style.font.body + Style.space(14) : media.inset
+    readonly property real fittingButton: {
+      var space = Style.space(2)
+      var pad = Style.space(8)
+      var tall = media.height - media.inset - media.labelRoom - space
+      // A pill's length beyond its buttons
+      function extra(count) { return (count - 1) * space + pad }
+      var limits = media.corner ? [
+        // The ring of arrows (3.5 buttons) and size steps, beside how it shows
+        (media.width - 3 * media.inset - space - 2 * pad - extra(actionPill.count)) / (4.5 + actionPill.count),
+        // The opacity steps, above the ring of arrows
+        (tall - extra(2) - pad) / 5.5
+      ] : [(media.width - 2 * media.inset - extra(actionPill.count)) / actionPill.count]
+      if (root.service && root.service.mediaBusy) limits.push(
+        // The windows, above how it shows
+        (tall - extra(windowPill.count) - pad) / (windowPill.count + 1),
+        // What's playing, between the two top corners
+        (media.width - 2 * (media.inset + space + pad) - extra(playerPill.count)) / (playerPill.count + 2))
+      return Math.floor(Math.min.apply(null, limits))
+    }
 
     // How it shows, along the bottom, across from the ring of arrows
     ActionPill {
+      id: actionPill
       anchors {
         bottom: parent.bottom
         left: media.controlsLeft ? undefined : parent.left
@@ -512,6 +536,7 @@ Item {
 
     // What's playing, in the middle of the top
     PlayerPill {
+      id: playerPill
       anchors {
         top: parent.top
         horizontalCenter: parent.horizontalCenter
@@ -524,6 +549,7 @@ Item {
     // From the top corner on the outer side, clear of the controls along
     // the bottom
     WindowPill {
+      id: windowPill
       anchors {
         top: parent.top
         left: media.controlsLeft ? undefined : parent.left
