@@ -127,11 +127,22 @@ const writeFront = Effect.fn("Overlay.writeFront")(function* (front: string) {
   yield* fs.writeFileString(frontFile(), front).pipe(Effect.ignore);
 });
 
-/** Whether the copied workspace is what the media screen shows. */
+/**
+ * Whether the copied workspace is what the media screen shows. While you're on
+ * it, it isn't: the hidden screen it left shows the spare one.
+ */
 const copyInFront = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const copied = yield* readCopied;
 
-  if (Option.isNone(yield* readCopied)) return false;
+  if (Option.isNone(copied)) return false;
+
+  const away = (yield* monitors).some(
+    (monitor) =>
+      monitor.name === COPY && monitor.activeWorkspace.id === copied.value.id,
+  );
+
+  if (!away) return false;
 
   const front = yield* fs
     .readFileString(frontFile())
@@ -789,6 +800,13 @@ export const putWorkspaceBack = Effect.gen(function* () {
   const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
 
   if (front) yield* fillScreen(front.address, "fullscreen");
+
+  // A tiled mirror may be of the hidden screen that's just gone. With no media
+  // screen left there's nothing to mirror
+  if ((yield* currentView) === "tile")
+    yield* showView(
+      Option.isNone(yield* findOutput(MEDIA)) ? "corner" : "tile",
+    );
 }).pipe(Effect.withSpan("Overlay.putWorkspaceBack"));
 
 /**
@@ -815,10 +833,28 @@ export const overlayView = Effect.fn("Overlay.view")(function* (
 
   const current = yield* currentView;
 
-  const view =
+  let view =
     requested ??
     STEPPED[(STEPPED.indexOf(current) + 1) % STEPPED.length] ??
     "corner";
+
+  // With nothing else on the media screen, there's nothing to tile while
+  // you're on the copied workspace
+  if (
+    view === "tile" &&
+    Option.isNone(yield* findOutput(MEDIA)) &&
+    !(yield* copyInFront)
+  ) {
+    if (requested) {
+      const message = "Leave the copied workspace before tiling it.";
+
+      yield* notify("Media screen", message);
+
+      return yield* fail(message);
+    }
+
+    view = "fullscreen";
+  }
 
   yield* applyView(view);
   yield* say(VIEW_MESSAGES[view]);
