@@ -259,9 +259,15 @@ const nothingToTile = Effect.gen(function* () {
 
 /**
  * The window in front on the media screen: the one filling it, else the
- * newest. Fails when nothing is on it, saying what couldn't be done.
+ * newest. Fails when nothing is on it, or the copied workspace is in front of
+ * it, saying what couldn't be done.
  */
 const frontWindow = Effect.fn("Overlay.frontWindow")(function* (doing: string) {
+  if (yield* copyInFront)
+    return yield* fail(
+      `The copied workspace is in front, so there's nothing to ${doing}.`,
+    );
+
   const on = Option.getOrElse(yield* mediaWindows, () => []);
   const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
 
