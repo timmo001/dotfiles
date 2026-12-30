@@ -42,6 +42,16 @@ const discardAndRecover = async (name: string, input: Record<string, string | bo
 
 const bytes = (path: string) => readFile(path);
 
+const identity = [
+  "GIT_CONFIG_GLOBAL",
+  "GIT_AUTHOR_NAME",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_COMMITTER_NAME",
+  "GIT_COMMITTER_EMAIL",
+] as const;
+
+const saved = identity.map((name) => [name, process.env[name]] as const);
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "git-saved-test-"));
   repo = join(root, "repo");
@@ -62,6 +72,11 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+
   await rm(root, { recursive: true, force: true });
 });
 
