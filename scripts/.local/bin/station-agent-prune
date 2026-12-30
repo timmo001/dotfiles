@@ -9,8 +9,9 @@
 #   One that an unarchived OpenCode session works in stays, as does one with
 #   ignored files that can't be rebuilt, such as .env or a database, or in
 #   agent-scratch any that aren't packages, caches or builds.
-# - node_modules and .venv in ~/.cache/agent-scratch. The rest of that folder
-#   (drafts, screenshots, rollback records) is meant to last, so it stays.
+# - In ~/.cache/agent-scratch, node_modules and .venv, and .cache folders that
+#   hold only known tool caches. The rest of that folder (drafts, screenshots,
+#   rollback records, clones) is meant to last, so it stays.
 # - Android emulators, which each project's Android task makes again.
 #
 # Only what has been idle for a while and no process is using is removed, and
@@ -32,6 +33,11 @@ EMULATORS="$HOME/.android/avd"
 SESSIONS="$HOME/.local/share/opencode/opencode.db"
 # Ignored paths an install or a build makes again.
 REBUILDABLE='(^|/)(node_modules|\.venv|__pycache__|\.(mypy|ruff|pytest)_cache|\.mise|\.astro|\.blume|\.blume-verify|\.wrangler|dist|[^/]+\.egg-info)/|(^|/)mise\.lock$'
+# What a .cache folder may hold and still be removed, as "type path". Upkeep
+# keeps scratch folders and worktrees in its cache, so only empty folders pass
+# there. dot, OpenCode, ESPHome and dconf are held to the rebuildable part each
+# is known to have. Anything else keeps the whole folder.
+CACHEABLE='^(d (bun|pnpm|brands|astro|vite|mesa_shader_cache|nvidia)|. (bun|pnpm|brands|astro|vite|mesa_shader_cache|nvidia|opencode/bin|esphome/idf)/.*|d upkeep(/.*)?|d (dot|opencode|opencode/bin|esphome|esphome/idf|dconf)|f dot/repo-shortcuts\.zsh(\.zwc)?|f dconf/user)$'
 
 dry_run=false
 idle_hours=6
@@ -59,10 +65,15 @@ done
 now=$(date +%s)
 
 # Whether a process is using a path or anything under it, or names one of the
-# other arguments on its command line. Read each time, as a run is long enough
-# for an agent to go back to a folder.
+# other arguments on its command line. In the scratch folder, one working in a
+# folder around the path counts too, as an agent often stays in its task's
+# folder. Read each time, as a run is long enough for an agent to go back.
 used() {
-  local in_use name
+  local in_use name parent=$1
+  while [[ $parent == "$SCRATCH"/*/* ]]; do
+    parent=${parent%/*}
+    set -- "$@" "$parent"
+  done
   # Every path a process runs in, runs from, holds open or maps, and every
   # argument, with the value of a --flag=value on a line of its own too.
   in_use=$(
@@ -116,6 +127,7 @@ landed() {
   local status upstream merges unlanded
   status=$(git -C "$1" --no-optional-locks status --porcelain) || return 1
   [[ -z $status ]] || return 1
+  git -C "$1" rev-parse -q --verify HEAD >/dev/null || return 1
   upstream=$(git -C "$1" rev-parse --abbrev-ref origin/HEAD 2>/dev/null) || upstream=origin/main
   if git -C "$1" merge-base --is-ancestor HEAD "$upstream"; then return 0; fi
   merges=$(git -C "$1" rev-list --merges "$upstream..HEAD") || return 1
@@ -147,15 +159,21 @@ has_drafts() {
   [[ -n $files ]] && grep -qvE "$REBUILDABLE" <<<"$files"
 }
 
-# Whether an unarchived OpenCode session works in a folder or anything under it.
-# A database that can't be read counts as one that does.
+# Whether an unarchived OpenCode session works in a folder or anything under it,
+# or in a folder around it inside the scratch folder. $HOME and the scratch
+# folder have sessions of their own, so those don't count. A database that can't
+# be read counts as one that does.
 in_session() {
-  local found quote="'"
+  local found quote="'" dir scratch
   [[ -e $SESSIONS ]] || return 1
+  dir=${1//$quote/$quote$quote}
+  scratch=${SCRATCH//$quote/$quote$quote}
   # instr compares literally, so nothing in a folder's name is a wildcard.
   found=$(sqlite3 "file:$SESSIONS?mode=ro" "SELECT 1 FROM session_v2
     WHERE time_archived IS NULL
-    AND instr(directory || '/', '${1//$quote/$quote$quote}/') = 1 LIMIT 1") || return 0
+    AND (instr(directory || '/', '$dir/') = 1
+      OR (instr(rtrim(directory, '/'), '$scratch/') = 1
+        AND instr('$dir/', rtrim(directory, '/') || '/') = 1)) LIMIT 1") || return 0
   [[ -n $found ]]
 }
 
@@ -169,6 +187,14 @@ remove_worktree() {
   git -C "$1" worktree remove "$1"
 }
 
+# Whether a .git file is a linked worktree's. A submodule or a repository with
+# its git directory elsewhere has one too, and Git won't remove those.
+linked() {
+  local dirs
+  dirs=$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null) || return 1
+  [[ ${dirs%$'\n'*} != "${dirs#*$'\n'}" ]]
+}
+
 # The linked worktrees up to N folders below a path, each ending in a null.
 # Nothing inside a repository is looked at, so its submodules are left out.
 worktrees_in() {
@@ -179,7 +205,7 @@ worktrees_in() {
     [[ -d $dir && ! -L $dir ]] || continue
     # A linked worktree has a .git file, a clone of its own has a folder.
     if [[ -f $dir/.git ]]; then
-      [[ $dir == "$UPKEEP_RUNS"/*/upkeep-* ]] || printf '%s\0' "$dir"
+      if [[ $dir != "$UPKEEP_RUNS"/*/upkeep-* ]] && linked "$dir"; then printf '%s\0' "$dir"; fi
     elif [[ ! -e $dir/.git && $2 -gt 1 ]]; then
       worktrees_in "$dir" $(($2 - 1))
     fi
@@ -226,6 +252,41 @@ prune_scratch() {
   echo "Scratch: $removed package folders"
 }
 
+# Whether a path in the scratch folder is inside a repository or worktree.
+in_repository() {
+  local dir=$1
+  while [[ $dir == "$SCRATCH"/* ]]; do
+    dir=${dir%/*}
+    if [[ -e $dir/.git ]]; then return 0; fi
+  done
+  return 1
+}
+
+# Whether a .cache folder holds only known tool caches, and no repository.
+only_caches() {
+  local files
+  files=$(find "$1" -mindepth 1 -printf '%y %P\n') || return 1
+  ! grep -qvE "$CACHEABLE" <<<"$files" && ! grep -qE '[ /]\.git(/|$)' <<<"$files"
+}
+
+# The caches of the made-up homes tests run in, which each fill with a full set
+# of packages. They go by their own time, as the folder around them is often in
+# use for days.
+prune_caches() {
+  local dir removed=0 kept=0
+  local -a found
+  mapfile -d '' -t found < <(find "$SCRATCH" -type d \( ! \( -readable -executable \) -prune -o \( -name node_modules -o -name .venv -o -name .git \) -prune -o -name .cache -prune -print0 \))
+  for dir in "${found[@]}"; do
+    if in_repository "$dir" || ! idle "$dir" "$idle_hours" || has_unreadable "$dir" || ! only_caches "$dir" || in_session "$dir" || used "$dir"; then
+      kept=$((kept + 1))
+      continue
+    fi
+    if $dry_run; then echo "Would remove cache $dir"; else remove "$dir" || continue; fi
+    removed=$((removed + 1))
+  done
+  echo "Caches: $removed removed, $kept kept"
+}
+
 prune_emulators() {
   local dir name removed=0
   for dir in "$EMULATORS"/*.avd/; do
@@ -241,4 +302,5 @@ prune_emulators() {
 
 prune_worktrees
 prune_scratch
+prune_caches
 prune_emulators
