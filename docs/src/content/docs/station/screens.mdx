@@ -37,7 +37,9 @@ Three tiles in Station's Steam library use Moonlight, in gaming mode and on Plas
 | Desktop | The desktop's main monitor, with sound on both machines |
 | Moonlight | Every computer Station is paired with |
 
-While it streams, the desktop turns off its portrait monitor and doesn't lock itself. Both go back when the stream stops, and a game that's still running keeps running. The stream is SDR.
+While it streams, the desktop turns off its portrait monitor and doesn't lock itself. Both go back when Moonlight quits the stream, or within about a minute when it ends any other way, such as a disconnect or Station losing power, and a game that's still running keeps running. The stream is SDR.
+
+`dot screen moonlight` streams a host's `Desktop` app unless `--app` names another. The desktop's is `Main monitor`.
 
 ## Switch HDR on Plasma
 
