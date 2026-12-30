@@ -55,9 +55,11 @@ const readOption = (word: string): { readonly takes?: string; readonly attached?
     return VALUED.has(name) ? { takes: name, attached } : undefined;
   }
 
-  const [, flags = "", valued, attached = ""] = /^-([qvy]*)(?:([CEj])=?(.*))?$/.exec(word) ?? [];
+  const [, flags = "", valued, equals, attached = ""] = /^-([qvy]*)(?:([CEj])(=)?(.*))?$/.exec(word) ?? [];
 
-  if (valued !== undefined) return { takes: LONG.get(valued), attached: attached === "" ? undefined : attached };
+  // `-E=` is an empty value of its own: the next word isn't one.
+  if (valued !== undefined)
+    return { takes: LONG.get(valued), attached: equals === undefined && attached === "" ? undefined : attached };
 
   return flags === "" ? undefined : {};
 };
@@ -70,12 +72,15 @@ interface Read {
 }
 
 /**
- * A `mise trust` with options before `trust`, rewritten as the rules list it, so they can't hide it. Where an
- * option before a later `trust` can't be read, the `?` keeps the rewrite from matching a narrower rule.
+ * A `mise trust` with options before `trust`, or run by a relative path, rewritten as the rules list it, so
+ * neither can hide it. Where an option before a later `trust` can't be read, the `?` keeps the rewrite from
+ * matching a narrower rule.
  */
-export const trustForm = (program: string, args: readonly Read[]): readonly string[] => {
-  if (program !== "mise" && !program.endsWith("/mise")) return [];
+export const trustForm = (called: string, args: readonly Read[]): readonly string[] => {
+  if (called !== "mise" && !called.endsWith("/mise")) return [];
 
+  const relative = called !== "mise" && !/^[~/]/.test(called);
+  const program = relative ? "mise" : called;
   const words = args.map((word) => word.value);
   let at = 0;
   let sure = true;
@@ -95,7 +100,7 @@ export const trustForm = (program: string, args: readonly Read[]): readonly stri
 
   if (!sure) return words.slice(at).includes("trust") ? [[program, "trust", "?", ...words].join(" ")] : [];
 
-  if (at === 0 || words[at] !== "trust") return [];
+  if ((at === 0 && !relative) || words[at] !== "trust") return [];
 
   return [[program, "trust", ...words.slice(at + 1), ...words.slice(0, at)].join(" ")];
 };
