@@ -42,8 +42,9 @@
 // at first). Tile and full screen are always solid. When they
 // share a place, they stack, at the larger of their paddings.
 //
-// A copy of a window or workspace (dot overlay copy) is drawn outside the
-// shell; here it's only named, in the bar's tooltip and the panel.
+// A workspace copied to the media screen (dot overlay copy workspace, or a
+// copied window that can't be opened again) sits on the hidden output named
+// copyName while you're elsewhere, and the media screen shows that.
 //
 // BarWidget.qml shows an icon while any of them is on, and its Panel.qml
 // does what the keys do. The panel goes through `toggle` here, since this
