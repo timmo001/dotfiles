@@ -3652,11 +3652,11 @@ const overlayCommand = describe(
       ),
       describe(
         Command.make("toggle", {}, () => overlayToggle),
-        "Show or hide the media screen, turning it on or off when empty",
+        "Show or hide the media screen and a copy on it",
         ["dot overlay toggle"],
         {
           description:
-            "Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again.",
+            "Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again. A copy on the media screen (dot overlay copy) hides and shows with it, so with one on, a press only ever hides or shows: hidden, it stays on and the original stays muted while you're away from it.",
         },
       ),
       describe(
@@ -3922,7 +3922,7 @@ const overlayCommand = describe(
         ["dot overlay copy", "dot overlay copy workspace"],
         {
           description:
-            "Super + Shift + O runs it. The window stays where it is; its copy shows at the media screen's place and size while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit. While one is on, shown or waiting, the Overlays bar icon shows, and its panel (Ctrl + Alt + O) names what's copied and can end it. On a site Site Defluffer runs on, with a video playing in the window's front tab, the copy shows the video alone: dot links asks Site Defluffer, loaded from its tracked checkout, where it is.",
+            "Super + Shift + O runs it. The window stays where it is; a copy of it goes on the media screen, showing at its place, size and look while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit. While one is on, shown, waiting or hidden, the Overlays bar icon shows, and its panel (Ctrl + Alt + O) lists the copy under Media screen with an End button, with Show, Place, Size, Opacity, Padding and Border for it. Super + Alt + O hides and shows it (dot overlay toggle). Tile, full screen and aspect are only for windows on the media screen. On a site Site Defluffer runs on, with a video playing in the window's front tab, the copy shows the video alone: dot links asks Site Defluffer, loaded from its tracked checkout, where it is.",
         },
       ),
       describe(

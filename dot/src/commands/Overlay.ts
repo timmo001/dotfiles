@@ -30,7 +30,7 @@ import {
   SHELL_TARGET,
   sizeView,
 } from "./AgentScreen.js";
-import { overlayCopyStatus } from "./OverlayCopy.js";
+import { copyHidden, overlayCopyStatus, setCopyHidden } from "./OverlayCopy.js";
 
 /** The workspace hypr/monitors.lua puts on the media screen. */
 const WORKSPACE = "name:overlay";
@@ -218,6 +218,9 @@ const stopMirror = Effect.gen(function* () {
 /** Show the media screen one way, starting or stopping its mirror window. */
 const applyView = Effect.fn("Overlay.applyView")(function* (view: OverlayView) {
   const executor = yield* CommandExecutor;
+
+  // A copy is on the media screen too, so it hides and shows with it
+  yield* setCopyHidden(view === "hidden");
 
   if (view !== "tile") yield* stopMirror;
 
@@ -652,21 +655,39 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
   yield* say("The media screen is off.");
 });
 
+const COPY_MESSAGES = {
+  corner: "Showing the copy on the media screen.",
+  hidden: "Hiding the media screen. Super + Alt + O shows it again.",
+};
+
 /**
- * Show or hide the media screen. Turns it on, empty, when it's off, and off
- * when nothing is on it.
+ * Show or hide the media screen, a copy on it included. Turns it on, empty,
+ * when it's off with no copy, and off when nothing is on it.
  */
 export const overlayToggle = Effect.gen(function* () {
   const on = yield* mediaWindows;
+  const copy = yield* copyHidden;
 
-  if (Option.isNone(on)) return yield* overlayOn;
+  if (Option.isNone(copy)) {
+    if (Option.isNone(on)) return yield* overlayOn;
 
-  if (on.value.length === 0) return yield* overlayClose(undefined);
+    if (on.value.length === 0) return yield* overlayClose(undefined);
+  }
 
-  const view = (yield* currentView) === "hidden" ? "corner" : "hidden";
+  // One press acts on both: hide while either shows, else show both
+  const hide =
+    (Option.isSome(on) && (yield* currentView) !== "hidden") ||
+    (Option.isSome(copy) && !copy.value);
 
-  yield* applyView(view);
-  yield* say(VIEW_MESSAGES[view]);
+  const view = hide ? "hidden" : "corner";
+
+  if (Option.isSome(on)) {
+    yield* applyView(view);
+    yield* say(VIEW_MESSAGES[view]);
+  } else {
+    yield* setCopyHidden(hide);
+    yield* say(COPY_MESSAGES[view]);
+  }
 }).pipe(Effect.withSpan("Overlay.toggle"));
 
 /**
@@ -677,6 +698,22 @@ export const overlayView = Effect.fn("Overlay.view")(function* (
   requested: OverlayView | undefined,
 ) {
   if (Option.isNone(yield* findOutput(MEDIA))) {
+    if (Option.isSome(yield* copyHidden)) {
+      if (requested === "corner" || requested === "hidden") {
+        yield* setCopyHidden(requested === "hidden");
+        yield* say(COPY_MESSAGES[requested]);
+
+        return;
+      }
+
+      const message =
+        "A copy only shows in its corner. Tile and full screen need a window on the media screen.";
+
+      yield* notify("Media screen", message);
+
+      return yield* fail(message);
+    }
+
     // The keybind has no terminal, so say it where it can be seen
     yield* notify(
       "Media screen",
@@ -1537,12 +1574,12 @@ export const overlayReload = Effect.fn("Overlay.reload")(function* (
 
 /** Say whether the media screen is on, how it shows, and what's on it. */
 export const overlayStatus = Effect.gen(function* () {
-  yield* overlayCopyStatus;
+  const copy = yield* overlayCopyStatus;
 
   const on = yield* mediaWindows;
 
   if (Option.isNone(on)) {
-    yield* say("The media screen is off.");
+    if (!copy) yield* say("The media screen is off.");
 
     return;
   }

@@ -56,6 +56,9 @@ const targetFile = () => runtimeFile("dot-overlay-copy.json");
 /** The copy as it is now; read by Quickshell and the native messaging host. */
 export const copyViewFile = () => runtimeFile("dot-overlay-copy-view.json");
 
+/** Exists while the copy is hidden by hand. */
+const hiddenFile = () => runtimeFile("dot-overlay-copy-hidden");
+
 const videoFile = () => runtimeFile("dot-overlay-copy-video.json");
 
 /** The streams silenced, so they can be given their sound back. */
@@ -737,6 +740,7 @@ const watchChanges = Effect.fn("OverlayCopy.watchChanges")(function* (
   for (const file of [
     targetFile(),
     videoFile(),
+    hiddenFile(),
     join(stateDir(), "overlays.json"),
   ])
     yield* fs.watch(dirname(file)).pipe(
@@ -849,9 +853,17 @@ export const overlayCopyRun = Effect.gen(function* () {
       break;
     }
 
+    // Hiding it only stops the drawing: the original's sound stays muted
+    const fs = yield* FileSystem.FileSystem;
+
+    const hidden = yield* fs
+      .exists(hiddenFile())
+      .pipe(Effect.orElseSucceed(() => false));
+
+    const shown = plan.shown && !hidden;
     const copied = copiedClients(target.value, windows);
     watched = new Set(copied.map((client) => client.address));
-    const drawing = plan.shown ? copied.map((client) => client.pid) : [];
+    const drawing = shown ? copied.map((client) => client.pid) : [];
 
     for (const pid of (yield* forced).filter((pid) => !drawing.includes(pid)))
       yield* forceRender(pid, false);
@@ -861,6 +873,8 @@ export const overlayCopyRun = Effect.gen(function* () {
       // For the bar and the Overlays panel, which name what's copied
       target: target.value,
       ...plan,
+      shown,
+      hidden,
       opacity: layout.opacity,
       border,
       colour,
@@ -902,6 +916,24 @@ const running = systemctl("is-active", "--quiet", UNIT).pipe(
   Effect.as(true),
   Effect.orElseSucceed(() => false),
 );
+
+/** Whether the copy is hidden by hand, or nothing with no copy on. */
+export const copyHidden = Effect.gen(function* () {
+  if (Option.isNone(yield* readTarget) || !(yield* running))
+    return Option.none<boolean>();
+
+  const fs = yield* FileSystem.FileSystem;
+
+  return Option.some(yield* fs.exists(hiddenFile()));
+}).pipe(Effect.withSpan("OverlayCopy.hidden"));
+
+/** Hide the copy by hand, or show it again. */
+export const setCopyHidden = Effect.fn("OverlayCopy.setHidden")(function* (
+  hidden: boolean,
+) {
+  if (hidden) writeFileAtomic(hiddenFile(), "");
+  else yield* remove(hiddenFile());
+});
 
 /** `dot overlay copy stop`: end the copy and give the sound back. */
 export const overlayCopyStop = Effect.gen(function* () {
@@ -982,16 +1014,18 @@ const toggle = Effect.fn("OverlayCopy.toggle")(function* (
         (yield* pointedAt)))
   ) {
     yield* overlayCopyStop;
-    yield* say("Stopped the copy.");
+    yield* say("Stopped the copy on the media screen.");
 
     return;
   }
 
+  // A copy just asked for shows, whatever the last one did
+  yield* setCopyHidden(false);
   writeFileAtomic(targetFile(), JSON.stringify(next));
 
   if (!active) yield* start;
 
-  const message = `Copying ${what}; it shows when you leave.`;
+  const message = `Copying ${what} to the media screen; it shows when you leave.`;
 
   yield* say(message);
   yield* notify("Media screen", message);
@@ -1056,24 +1090,27 @@ export const overlayCopyWorkspace = Effect.gen(function* () {
   yield* toggle({ kind: "workspace", id }, `workspace ${id}`);
 }).pipe(Effect.withSpan("OverlayCopy.workspace"));
 
-/** The copy's line in `dot overlay status`. */
+/** The copy's line in `dot overlay status`, saying whether there's one. */
 export const overlayCopyStatus = Effect.gen(function* () {
   const target = yield* readTarget;
 
-  if (Option.isNone(target) || !(yield* running)) return;
+  if (Option.isNone(target) || !(yield* running)) return false;
 
   const view = yield* readView;
+  const hidden = Option.getOrElse(yield* copyHidden, () => false);
 
   const what =
     target.value.kind === "window"
       ? `window ${target.value.address}`
       : `workspace ${target.value.id}`;
 
-  yield* say(
-    `A copy of ${what} is on, ${
-      Option.isSome(view) && view.value.shown
-        ? "shown"
-        : "hidden while you're on it"
-    }.`,
-  );
+  const state = hidden
+    ? "hidden"
+    : Option.isSome(view) && view.value.shown
+      ? "shown"
+      : "waiting until you leave it";
+
+  yield* say(`A copy of ${what} is on the media screen, ${state}.`);
+
+  return true;
 }).pipe(Effect.withSpan("OverlayCopy.status"));
