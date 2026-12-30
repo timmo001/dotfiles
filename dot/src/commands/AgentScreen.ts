@@ -1084,6 +1084,14 @@ export const agentScreenGive = Effect.gen(function* () {
 
   const { desk, cursor, window, mode } = saved.value;
 
+  // A copied workspace's takeover you've already left, by the bar or a click:
+  // leave the focus and pointer where you put them
+  const left =
+    desk === COPY &&
+    (yield* monitors).some(
+      (monitor) => monitor.focused && !isHiddenOutput(monitor.name),
+    );
+
   if (desk === COPY)
     yield* executor.run("hyprctl", ["eval", "media_workspace.take(false)"]);
 
@@ -1095,12 +1103,15 @@ export const agentScreenGive = Effect.gen(function* () {
     ])
     .pipe(Effect.ignore);
 
-  if (window && (yield* clients).some((client) => client.address === window))
-    yield* dispatch(`hl.dsp.focus({ window = "address:${window}" })`).pipe(
-      Effect.ignore,
-    );
+  if (!left) {
+    if (window && (yield* clients).some((client) => client.address === window))
+      yield* dispatch(`hl.dsp.focus({ window = "address:${window}" })`).pipe(
+        Effect.ignore,
+      );
 
-  yield* dispatch(`hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`);
+    yield* dispatch(`hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`);
+  }
+
   yield* fs.remove(takeoverFile()).pipe(Effect.ignore);
   yield* say(
     desk === MEDIA || desk === COPY

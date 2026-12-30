@@ -112,6 +112,15 @@ local function shape()
   })
 end
 
+-- Shaped as the monitor the workspace is on, so no window changes size
+local function fit(monitor)
+  copy.origin = monitor.name
+  copy.mode = string.format("%dx%d@%.2f", monitor.width, monitor.height, math.min(monitor.refresh_rate, 60))
+  copy.scale = monitor.scale
+  copy.transform = monitor.transform
+  shape()
+end
+
 -- For a single window: where it is on the hidden screen, as fractions of it
 local function frame()
   if not (copy.window and away()) then
@@ -134,21 +143,31 @@ local function frame()
   }
 end
 
+-- How many moves are still holding each window's animations off
+local held = {}
+
 -- Moving between screens would otherwise fly the windows in from off screen
 local function still(run)
   local windows = {}
   for _, window in ipairs(hl.get_workspace_windows(selector())) do
     windows[#windows + 1] = "address:" .. window.address
   end
-  local function animate(value)
-    for _, window in ipairs(windows) do
-      hl.dispatch(hl.dsp.window.set_prop({ window = window, prop = "no_anim", value = value }))
-    end
+  local function animate(window, value)
+    hl.dispatch(hl.dsp.window.set_prop({ window = window, prop = "no_anim", value = value }))
   end
-  animate("1")
+  for _, window in ipairs(windows) do
+    held[window] = (held[window] or 0) + 1
+    animate(window, "1")
+  end
   run()
   hl.timer(function()
-    animate("unset")
+    for _, window in ipairs(windows) do
+      held[window] = held[window] - 1
+      if held[window] == 0 then
+        held[window] = nil
+        animate(window, "unset")
+      end
+    end
   end, { timeout = 200, type = "oneshot" })
 end
 
@@ -223,8 +242,14 @@ local function settle()
       copy.id, copy.name = on.id, on.name
     end
   end
-  if not workspace() then
+  local ws = workspace()
+  if not ws then
     return end_it()
+  end
+  -- Moved to another of your monitors, by you
+  local on = ws.monitor
+  if on and not hidden(on.name) and on.name ~= copy.origin then
+    fit(on)
   end
   leave()
   frame()
@@ -304,18 +329,9 @@ function M.start(window)
   copy = {
     id = ws.id,
     name = ws.name,
-    origin = monitor.name,
-    mode = string.format(
-      "%dx%d@%.2f",
-      monitor.width,
-      monitor.height,
-      math.min(monitor.refresh_rate, 60)
-    ),
-    scale = monitor.scale,
-    transform = monitor.transform,
     window = window,
   }
-  shape()
+  fit(monitor)
   watch()
   write()
   later(settle)
@@ -359,6 +375,11 @@ hl.workspace_rule({ workspace = SPARE, monitor = OUTPUT, default = true })
 hl.on("monitor.focused", function(monitor)
   if not copy then
     return
+  end
+  -- You left a takeover some other way than giving it back, so give it back
+  if taken and not hidden(monitor.name) then
+    taken = false
+    hl.exec_cmd("dot agent screen give")
   end
   if monitor.name == OUTPUT then
     -- Still the monitor and pointer you're leaving
