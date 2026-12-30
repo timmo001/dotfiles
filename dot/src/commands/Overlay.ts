@@ -594,6 +594,20 @@ const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
   yield* fs.writeFileString(frontFile(), address).pipe(Effect.ignore);
 });
 
+/**
+ * Fill the media screen with the newest window on it, never the one closing,
+ * even if it's still on its way out.
+ */
+export const fillNewest = Effect.fn("Overlay.fillNewest")(function* (
+  closing: string,
+) {
+  const newest = Option.getOrElse(yield* mediaWindows, () => [])
+    .filter((window) => window.address !== closing)
+    .at(-1);
+
+  if (newest) yield* fillScreen(newest.address, "fullscreen");
+});
+
 /** Turn the media screen on, empty, and show it in its corner. */
 export const overlayOn = Effect.gen(function* () {
   yield* addOutput(MEDIA);
@@ -631,13 +645,7 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
       yield* Effect.sleep(Duration.millis(100));
     }
 
-    // Never the one closing, even if it's still on its way out
-    const newest = Option.getOrElse(yield* mediaWindows, () => [])
-      .filter((window) => window.address !== address)
-      .at(-1);
-
-    if (newest) yield* fillScreen(newest.address, "fullscreen");
-
+    yield* fillNewest(address);
     yield* say(`Closed ${address}.`);
 
     return;

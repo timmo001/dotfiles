@@ -35,11 +35,13 @@ import {
 import {
   awayFile,
   currentView,
+  fillNewest,
   forgetVolume,
   isOverlayView,
   land,
   launchFor,
   openedFile,
+  overlayClose,
   pagePlayer,
   playerOwners,
   readOpened,
@@ -66,6 +68,9 @@ import {
 const UNIT = "dot-overlay-window-copy";
 
 const stateFile = () => runtimeFile("dot-overlay-window-copy.json");
+
+/** The copy last closed on purpose, so one still opening isn't a failure. */
+const closedFile = () => runtimeFile("dot-overlay-window-copy-closed");
 
 const State = Schema.fromJsonString(
   Schema.Struct({
@@ -279,15 +284,22 @@ const comeBack = Effect.gen(function* () {
   if ((yield* currentView) === "hidden") yield* showView(view.value);
 });
 
+/** Close a copy's window on purpose. */
+const closeCopy = (address: string) =>
+  Effect.sync(() => writeFileAtomic(closedFile(), address)).pipe(
+    Effect.andThen(
+      dispatch(`hl.dsp.window.close({ window = "address:${address}" })`),
+    ),
+    Effect.ignore,
+  );
+
 /** Forget the copy, closing its window too when asked. */
 const end = Effect.fn("OverlayWindowCopy.end")(function* (
   state: State,
   close: boolean,
 ) {
   if (close) {
-    yield* dispatch(
-      `hl.dsp.window.close({ window = "address:${state.copy}" })`,
-    ).pipe(Effect.ignore);
+    yield* closeCopy(state.copy);
 
     // Some apps, such as mpv, take a few seconds to go
     for (let attempt = 0; attempt < 50; attempt++) {
@@ -298,13 +310,14 @@ const end = Effect.fn("OverlayWindowCopy.end")(function* (
     }
   }
 
-  // With nothing left on it the media screen turns off, so showing it would
-  // only flash it, and what you'd hidden before stays hidden
-  if (
-    (yield* onMedia).some((client) => client.address !== state.copy) &&
-    !state.wasHidden
-  )
-    yield* comeBack;
+  // The shell only turns the media screen off once it has seen a window on it
+  // for a second, so with nothing left, turn it off here
+  if ((yield* onMedia).some((client) => client.address !== state.copy)) {
+    yield* fillNewest(state.copy).pipe(Effect.ignore);
+
+    // What you'd hidden before stays hidden
+    if (!state.wasHidden) yield* comeBack;
+  } else yield* overlayClose(undefined).pipe(Effect.ignore);
 
   yield* remove(awayFile());
   yield* remove(copyViewFile());
@@ -365,10 +378,9 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
     reveal: false,
   }).pipe(Effect.tapError(() => comeBack.pipe(Effect.ignore)));
 
-  if (Option.isSome(previous))
-    yield* dispatch(
-      `hl.dsp.window.close({ window = "address:${previous.value.copy}" })`,
-    ).pipe(Effect.ignore);
+  yield* remove(closedFile());
+
+  if (Option.isSome(previous)) yield* closeCopy(previous.value.copy);
 
   const page = launch.kind === "webapp";
   let player = "";
@@ -418,8 +430,12 @@ const waitForPlayback = Effect.fn("OverlayWindowCopy.waitForPlayback")(
     title: string,
   ) {
     for (let attempt = 0; attempt < 300; attempt++) {
-      if (!(yield* clients).some((client) => client.address === copy.address))
+      if (!(yield* clients).some((client) => client.address === copy.address)) {
+        // A second press, or a newer copy, closed it
+        if ((yield* readText(closedFile())) === copy.address) return;
+
         return yield* fail(`${title} closed before it started playing.`);
+      }
 
       const time = yield* mpvProperties(copy.pid, ["time-pos"]);
 
