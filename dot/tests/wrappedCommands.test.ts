@@ -330,6 +330,13 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
     "echo restart | sudo xargs ha core",
     "echo restart | xargs ssh root@box ha core",
     "echo restart | xargs ha-bridge homeassistant",
+    "sudo -u root ha $X $Y",
+    "H=ha; sudo -u root $H core $C",
+    "sudo -Eu root -- ha $X $Y",
+    "sudo --user root FOO=1 ha $X $Y",
+    "doas -u root ha $X $Y",
+    "pkexec --user root ha $X $Y",
+    "ssh root@box sudo -u root ha '$X' '$Y'",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -350,8 +357,53 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
     'sudo grep ha "$file"',
     'ssh root@box grep ha "$log" /var/log/syslog',
     "echo ha $X",
+    "sudo -u root ha core info",
+    "sudo -u ha ls $X",
+    'sudo -u root grep ha "$file" /var/log/syslog',
   ])("leaves: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
+  });
+
+  const unreadRules = [...rules, listed("unread-subcommand: *")];
+
+  const unread = (line: string, under = unreadRules) =>
+    judgeShell({
+      resources: [line],
+      line,
+      incoming: "allow",
+      rules: under,
+      parser,
+    });
+
+  test.each([
+    ["C=restart; ha core $C", "ha core $C"],
+    ["ha core re$(true)start", "ha core re$(true)start"],
+    ["S=restart; ha-bridge homeassistant $S", "ha-bridge homeassistant $S"],
+    ["S=stop; ha-bridge homeassistant $S", "ha-bridge homeassistant $S"],
+    ["ssh root@box 'C=restart; ha core $C'", "ha core $C"],
+  ])("is prompted for under shell.listed: %s", async (line, command) => {
+    expect(await unread(line)).toMatchObject({
+      effect: "allow",
+      listed: [`unread-subcommand: ${command}`],
+    });
+  });
+
+  test("asks an ordinary way where only a rule for everything matches the prompt", async () => {
+    const after: PermissionRule[] = [
+      ...unreadRules,
+      { action: "*", resource: "*", effect: "allow" },
+    ];
+
+    expect(await unread("ha core $C", after)).toMatchObject({
+      effect: "ask",
+      listed: [],
+    });
+  });
+
+  test("leaves a command already listed to its own prompt", async () => {
+    expect((await unread("ha core restart $X")).listed).toEqual([
+      "ha core restart $X",
+    ]);
   });
 });
 

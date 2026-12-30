@@ -20,6 +20,12 @@ export interface Call {
   readonly fed?: readonly string[];
 }
 
+/**
+ * Starts the `shell.listed` resource of a command whose subcommand can't be read. Only a rule written for it
+ * should match, so the guard asks an ordinary way where the rules have none.
+ */
+export const UNREAD_PREFIX = "unread-subcommand: ";
+
 /** The `ha-bridge` groups with a command that takes Home Assistant down. Every group of `ha` counts. */
 const BRIDGE_GROUPS = new Set(["homeassistant", "hassio", "update", "agent"]);
 
