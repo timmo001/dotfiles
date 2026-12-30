@@ -1120,13 +1120,17 @@ export const agentScreenGive = Effect.gen(function* () {
   );
 }).pipe(Effect.withSpan("AgentScreen.give"));
 
-/** Take the media screen first, then the agent screens in order. */
-const byTakeOrder = (a: Monitor, b: Monitor) =>
-  a.name === MEDIA || a.name === COPY
-    ? -1
-    : b.name === MEDIA || b.name === COPY
-      ? 1
-      : a.name.localeCompare(b.name, "en", { numeric: true });
+/**
+ * Take the media screen first, what's in front on it before what's behind,
+ * then the agent screens in order.
+ */
+const byTakeOrder = (front: string) => {
+  const rank = ({ name }: Monitor) =>
+    name === front ? 0 : name === MEDIA || name === COPY ? 1 : 2;
+
+  return (a: Monitor, b: Monitor) =>
+    rank(a) - rank(b) || a.name.localeCompare(b.name, "en", { numeric: true });
+};
 
 /**
  * Take over an agent screen or the media screen, such as for a sign-in an
@@ -1141,9 +1145,17 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
   const all = yield* monitors;
   const windows = yield* clients;
 
+  // As dot overlay records it: the copied workspace, or a window on the media
+  // screen. Read here, as Overlay.ts builds on this file
+  const inFront = (yield* (yield* FileSystem.FileSystem)
+    .readFileString(
+      join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-front"),
+    )
+    .pipe(Effect.orElseSucceed(() => ""))).trim();
+
   const outputs = all
     .filter((monitor) => isHiddenOutput(monitor.name))
-    .toSorted(byTakeOrder);
+    .toSorted(byTakeOrder(inFront === "workspace" ? COPY : MEDIA));
 
   const busy = outputs.filter((output) =>
     windows.some((window) => window.monitor === output.id),
