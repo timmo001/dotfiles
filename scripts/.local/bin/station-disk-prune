@@ -137,6 +137,12 @@ rebalance() {
   # The warn limit for unallocated space in ~/.config/dot/disk.yml.
   local limit=$((25 * 1024 ** 3)) left
 
+  # Both rewrite or read the whole disk, and the weekly timer catches up later.
+  if systemctl is-active --quiet btrfs-scrub@-.service; then
+    echo "Left the balance for later: a scrub is running"
+    return
+  fi
+
   # Commit the deletions first, so the balance sees the room they left.
   sync -f /
   left=$(btrfs filesystem usage -b / 2>/dev/null | awk '/Device unallocated:/ {print $3}')
