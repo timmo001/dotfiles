@@ -38,6 +38,8 @@ Item {
   readonly property var mediaWindows: service ? service.mediaWindows : []
   readonly property bool mediaPlayer: !!service && service.mediaPlayer
   readonly property var copy: service ? service.copy : null
+  // The window behind a copy in front has no shape to change
+  readonly property bool canShape: mediaOn && mediaWindows.length > 0 && !service.copyFront
   // Show covers the media screen and a copy on it: on while either shows
   readonly property bool mediaShowing: (mediaOn && mediaView !== "hidden")
     || (copy !== null && !copy.hidden)
@@ -221,7 +223,7 @@ Item {
       add("media:border", { adjustable: true })
     }
     if (mediaOn) {
-      if (mediaWindows.length > 0) add("media:aspect", { adjustable: true })
+      if (canShape) add("media:aspect", { adjustable: true })
       add("media:label", { adjustable: true })
       add("media:take")
       add("media:off")
@@ -562,7 +564,7 @@ Item {
           }
 
           SettingRow {
-            visible: root.mediaOn && root.mediaWindows.length > 0
+            visible: root.canShape
             controller: filterController
             entryKey: "media:aspect"
             label: "Aspect"
