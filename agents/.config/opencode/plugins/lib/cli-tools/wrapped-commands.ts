@@ -15,7 +15,7 @@ import {
   strictest,
   wildcardMatch,
 } from "./permission-policy";
-import { DISGUISED_MESSAGE, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
+import { DISGUISED_MESSAGE, MISE_WHICH, miseWhichMessage, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
 
 /** The action whose `ask` rules name the commands that get a prompt of their own. */
 export const LISTED_ACTION = "shell.listed";
@@ -123,6 +123,10 @@ interface Found {
   readonly others: Set<string>;
   unreadable: boolean;
   denied?: string;
+  /** The variables some assignment gives what `mise which` prints, and the program each names. */
+  readonly miseVariables: Map<string, string>;
+  /** The message for a program named by `mise which`, which refuses a request that would prompt. */
+  mise?: string;
   scripts: number;
   /** When reading stops, as the parser and the walk can't be interrupted. */
   readonly deadline: number;
@@ -258,11 +262,19 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
   const statements: Stmt[] = [];
   /** Every statement, of any kind, that redirects into a file. */
   const writes: Stmt[] = [];
+  /** The assignments of what `mise which` prints, as the variable and the program. */
+  const miseVariables: (readonly [string, string])[] = [];
 
   JSON.stringify(tree, (key, node: Node | null) => {
     if (node?.type === "Lit" && key !== "param") literals.push(node.value);
 
     if (node?.type === "Assign" && node.name?.value === TRUST_VARIABLE && node.value) trustValues.push(node.value);
+
+    if (node?.type === "Assign" && node.name && node.value) {
+      const program = MISE_WHICH.exec(source(node.value))?.[1];
+
+      if (program !== undefined) miseVariables.push([node.name.value, program]);
+    }
 
     if (node?.type === "Stmt" && node.cmd?.type === "CallExpr") statements.push(node);
 
@@ -271,7 +283,7 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
     return node;
   });
 
-  return { literals, trustValues, statements, writes };
+  return { literals, trustValues, statements, writes, miseVariables };
 };
 
 /** The statements that run one after another, so also the parts of `a && b` lists. */
@@ -303,7 +315,17 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
-  const { literals, trustValues, statements, writes } = survey(tree, source);
+  const { literals, trustValues, statements, writes, miseVariables } = survey(tree, source);
+
+  for (const [name, program] of miseVariables) found.miseVariables.set(name, program);
+
+  /** Notes a program that `mise which` names, in the word itself or through a variable. */
+  const spot = (program: Arg) => {
+    const held = /^"?\$\{?(\w+)\}?"?$/.exec(program.raw)?.[1];
+    const name = MISE_WHICH.exec(program.raw)?.[1] ?? (held === undefined ? undefined : found.miseVariables.get(held));
+
+    if (name !== undefined) found.mise ??= miseWhichMessage(name);
+  };
 
   // Worked out once however many commands use a variable.
   let rewrites: boolean | undefined;
@@ -390,6 +412,8 @@ const read = async (
 
     if (head === undefined) return;
 
+    spot(head);
+
     // A variable in front of a literal name (`"$dir/gh"`) still says which program it is.
     const tail = head.plain ? undefined : /\/([\w.@+-]+)$/.exec(head.value)?.[1];
 
@@ -472,7 +496,7 @@ const read = async (
           .map((item) => item.value)
           .join(" ");
 
-        const { unreadable } = found;
+        const { unreadable, mise } = found;
         const from = found.commands.length;
 
         try {
@@ -480,7 +504,11 @@ const read = async (
           parsed = true;
 
           // Well past the host, a word is more likely an argument than the start of the remote command.
-          if (operand >= 0 && index > operand + 1 && !/\s/.test(word.value)) mark(found, from, { guessed: true });
+          if (operand >= 0 && index > operand + 1) {
+            if (!/\s/.test(word.value)) mark(found, from, { guessed: true });
+
+            found.mise = mise;
+          }
         } catch (error) {
           // Starting at the host or an option's argument can split a loop in two, so only the quoted script must parse.
           if (/\s/.test(word.value)) throw error;
@@ -557,6 +585,9 @@ const read = async (
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
         const held = (index === first || index === start) && !word.plain ? variable(word, stmt.start) : undefined;
         const program = held?.[0] ?? word;
+
+        // A substitution past `sudo`'s options is skipped below, as any unread word is.
+        if (index === start) spot(program);
 
         if (index !== first && NOT_A_PROGRAM.test(program.value)) continue;
 
@@ -665,12 +696,14 @@ const read = async (
     );
 
     // The statement's own command comes first. Only the line's own `grep` counts, not one a wrapper or shell
-    // runs, and not one whose output goes to a file.
+    // runs, not one on a line that may set where it is looked up, and not one whose output goes to a file.
     const own = found.commands[from];
 
     if (own === undefined || depth > 0) continue;
 
-    if (own.program === "grep" && !writes.some((outer) => outer.start <= stmt.start && stmt.end <= outer.end)) {
+    const setsPath = mentions("PATH") + mentions("path") > 0;
+
+    if (own.program === "grep" && !setsPath && !writes.some((outer) => outer.start <= stmt.start && stmt.end <= outer.end)) {
       const blanked = withoutText(own.args);
 
       found.commands[from] = { ...own, blanked };
@@ -782,6 +815,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     greps: new Map(),
     others: new Set(),
     unreadable: false,
+    miseVariables: new Map(),
     scripts: 0,
     deadline: Date.now() + TIME_LIMIT,
   };
@@ -941,6 +975,11 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       ? "ask"
       : "allow",
   ]);
+
+  // In place of any prompt, as the program can be called by its name. A line that runs as it is stays so.
+  if (found.mise !== undefined && (effect === "ask" || listed.length + prompts.length > 0)) {
+    return { effect: "deny", message: found.mise, listed: [] };
+  }
 
   if (effect === "ask" || asks.length > 0) {
     const open = commands

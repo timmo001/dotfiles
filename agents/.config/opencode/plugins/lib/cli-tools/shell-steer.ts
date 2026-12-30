@@ -9,6 +9,20 @@ export const DISGUISED_MESSAGE =
 export const SECRETS_MESSAGE =
   "Secrets aren't readable from the shell. Read `.env.example`, or list the setting names only (names, never values), or ask the coordinator.";
 
+/** A word that names a program by what `mise which` prints for it, with or without a fallback, capturing its name. */
+export const MISE_WHICH =
+  /^"?(?:\$\(|`)\s*(?:command\s+)?mise\s+(?:[^\n;&|()`]*?\s)?which\s+(?:[^\s;&|()`]+\s+)*?([\w.+-]+)(?:\s+2>\s*[^\s;&|()`]+)?(?:\s*\|\|[^()`]*)?\s*[)`]"?$/;
+
+/** The message for a program named by `mise which`, rather than by its name. */
+export const miseWhichMessage = (name: string): string => {
+  const refused = `Don't run a program by \`$(mise which ${name})\`:`;
+
+  // The name runs a wrapper that goes back to the real server's folders, so a scratch one needs the program's path.
+  return name === "opencode2"
+    ? `${refused} call \`opencode2\` for the real server. For a scratch one, run \`mise which opencode2\` on its own and write out the path it prints.`
+    : `${refused} call \`${name}\` directly, or \`mise exec -- ${name}\` if it isn't found.`;
+};
+
 const SECRET_PATH =
   /\.env(?:rc)?(?:\.(?!example$)[\w.-]+)?$|\.dev\.vars$|\.(?:pem|key|p12|pfx)$|\/\.(?:aws|ssh|gnupg|kube)\/|\/\.docker\/config\.json$|\/\.config\/gh\/hosts\.yml$|\/\.local\/share\/opencode\/mcp-auth\.json$/;
 
