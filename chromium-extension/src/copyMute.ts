@@ -4,6 +4,7 @@
  * muted here are ever unmuted, a tab you muted stays muted, and nothing needs
  * storing: whatever ends this, the next start gives the sound back.
  */
+import { isClosedTab } from "./closedTab";
 import { type ActiveTab, type CopiedPage, tabFor } from "./copiedTab";
 import { HOST_NAME } from "./dot";
 
@@ -41,10 +42,15 @@ async function mute(): Promise<void> {
   for (const tab of all) {
     if (tab.id === undefined) continue;
 
-    if (muted.has(tab.id) && !keep.has(tab.id))
-      await chrome.tabs.update(tab.id, { muted: false });
-    else if (keep.has(tab.id) && !tab.mutedInfo?.muted)
-      await chrome.tabs.update(tab.id, { muted: true });
+    try {
+      if (muted.has(tab.id) && !keep.has(tab.id))
+        await chrome.tabs.update(tab.id, { muted: false });
+      else if (keep.has(tab.id) && !tab.mutedInfo?.muted)
+        await chrome.tabs.update(tab.id, { muted: true });
+    } catch (error: unknown) {
+      // The other tabs still need their change
+      if (!isClosedTab(error)) throw error;
+    }
   }
 }
 

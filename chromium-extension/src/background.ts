@@ -1,3 +1,4 @@
+import { isClosedTab } from "./closedTab";
 import { muteCopiedTabs } from "./copyMute";
 import {
   type PageAction,
@@ -34,7 +35,7 @@ async function resolvePage(url: string): Promise<PageState> {
   return state;
 }
 
-async function refreshTab(tab: chrome.tabs.Tab | undefined): Promise<void> {
+async function updateTab(tab: chrome.tabs.Tab | undefined): Promise<void> {
   if (tab?.id === undefined) return;
 
   if (!isGitHubPage(tab.url)) {
@@ -68,6 +69,14 @@ async function refreshTab(tab: chrome.tabs.Tab | undefined): Promise<void> {
       }),
     ),
   );
+}
+
+async function refreshTab(tab: chrome.tabs.Tab | undefined): Promise<void> {
+  try {
+    await updateTab(tab);
+  } catch (error: unknown) {
+    if (!isClosedTab(error)) console.error("Could not refresh the tab.", error);
+  }
 }
 
 async function refreshActiveTab(): Promise<void> {
@@ -160,7 +169,8 @@ async function routeWebAppLink({
 
     await chrome.tabs.remove(tabId);
   } catch (error: unknown) {
-    console.error("Could not check the web app link.", error);
+    if (!isClosedTab(error))
+      console.error("Could not check the web app link.", error);
 
     return;
   }
