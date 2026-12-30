@@ -1,0 +1,30 @@
+#!/bin/sh
+# Show the desktop on Station's TV through Moonlight, started by Steam's "Steam
+# on the desktop" and "Desktop" shortcuts so the controller acts as a gamepad.
+# The desktop's Sunshine runs stream-screens around each stream.
+host=arch-omarchy.local
+
+case "$1" in
+steam)
+  app="Steam Big Picture"
+  # Game sound plays on the TV only.
+  audio=--no-audio-on-host
+  ;;
+screen)
+  app=Desktop
+  audio=--audio-on-host
+  ;;
+*)
+  echo "Usage: desktop-stream steam|screen" >&2
+  exit 2
+  ;;
+esac
+
+# Steam only sees which X11 window has focus, so on the Plasma (Wayland)
+# desktop it would switch to the mouse layout the moment Moonlight took focus.
+export QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11
+
+# Quitting the app, not only the stream, is what makes Sunshine put the
+# desktop's screens back. A game that's still running there keeps running.
+exec moonlight stream "$host" "$app" --resolution 3840x2160 --fps 60 \
+  --display-mode fullscreen --quit-after "$audio"

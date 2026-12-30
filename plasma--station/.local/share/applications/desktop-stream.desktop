@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop
+Comment=Show the desktop's whole screen here over Moonlight
+Exec=steam steam://rungameid/17716524342646407168
+Icon=desktop-screen
+Terminal=false
+Categories=Game;
+Keywords=moonlight;desktop;stream;sunshine;

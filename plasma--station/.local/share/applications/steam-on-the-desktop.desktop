@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Steam on the desktop
+Comment=Play the desktop's Steam games here over Moonlight, through Steam so the controller acts as a gamepad
+Exec=steam steam://rungameid/14466608373145010176
+Icon=desktop-steam
+Terminal=false
+Categories=Game;
+Keywords=moonlight;desktop;stream;sunshine;
