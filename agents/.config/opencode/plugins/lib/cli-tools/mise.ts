@@ -1,6 +1,6 @@
 import { Duration, Effect, Layer, Schema } from "effect";
 import { type ClientNamespace, clientTools, commandExists, runCliOutput, toToolError } from "./tool";
-import { trustResource } from "./trust-resource";
+import { trustResource } from "./own-trust";
 
 const tool = clientTools(Layer.empty);
 
@@ -28,6 +28,8 @@ const mise = (
     mergeStderr: options.mergeStderr,
     scoped: options.scoped,
   });
+
+const trust = (path: string | undefined, dir: string) => mise(["trust", ...(path === undefined ? [] : [path])], dir);
 
 const Variables = Schema.Record(Schema.String, Schema.String);
 
@@ -177,9 +179,13 @@ export const miseNamespace: ClientNamespace = {
         directory,
         path: Schema.optionalKey(Schema.String).annotate({ description: "A config file or directory" }),
       }),
-      resource: (input, context) => trustResource(cwd(input, context), input.path),
       summary: (input) => `mise trust ${input.path ?? ""}`.trim(),
-      run: (input, context) => mise(["trust", ...(input.path === undefined ? [] : [input.path])], cwd(input, context)),
+      run: (input, context) => trust(input.path, cwd(input, context)),
+      // Reading whose it is waits on git, which `resource` can't.
+      plan: (input, context) =>
+        Effect.promise(() => trustResource(cwd(input, context), input.path)).pipe(
+          Effect.map((resource) => ({ resource, run: trust(input.path, cwd(input, context)) })),
+        ),
     }),
   ],
 };
