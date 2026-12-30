@@ -164,7 +164,7 @@ None.
 
 ## Added files
 
-74 files only on this branch.
+80 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -216,6 +216,8 @@ None.
 - [`plasma--station/Desktop/chromium.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/chromium.desktop)
 - [`plasma--station/Desktop/desktop-stream.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/desktop-stream.desktop)
 - [`plasma--station/Desktop/gaming-mode.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/gaming-mode.desktop)
+- [`plasma--station/Desktop/hdr-off.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/hdr-off.desktop)
+- [`plasma--station/Desktop/hdr-on.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/hdr-on.desktop)
 - [`plasma--station/Desktop/moonlight.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/moonlight.desktop)
 - [`plasma--station/Desktop/on-screen-keyboard.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/on-screen-keyboard.desktop)
 - [`plasma--station/Desktop/steam-on-the-desktop.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/steam-on-the-desktop.desktop)
@@ -224,6 +226,10 @@ None.
 - [`plasma--station/Desktop/xbox-remote-play.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/Desktop/xbox-remote-play.desktop)
 - [`scripts/.local/bin/station-agent-prune`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/station-agent-prune)
 - [`scripts/.local/bin/station-disk-prune`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/bin/station-disk-prune)
+- [`scripts/.local/share/applications/dot-hdr-off.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/share/applications/dot-hdr-off.desktop)
+- [`scripts/.local/share/applications/dot-hdr-on.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/share/applications/dot-hdr-on.desktop)
+- [`scripts/.local/share/icons/hicolor/512x512/apps/dot-hdr-off.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/share/icons/hicolor/512x512/apps/dot-hdr-off.png)
+- [`scripts/.local/share/icons/hicolor/512x512/apps/dot-hdr-on.png`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/scripts/.local/share/icons/hicolor/512x512/apps/dot-hdr-on.png)
 - [`station/bin/desk`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/desk)
 - [`station/bin/game`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/game)
 - [`station/bin/headless`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/station/bin/headless)
