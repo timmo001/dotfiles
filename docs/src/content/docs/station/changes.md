@@ -64,7 +64,7 @@ None.
 
 ## Changed files
 
-93 files in both branches with different contents.
+94 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -119,6 +119,7 @@ None.
 | `docs/src/content/docs/stow.mdx` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-159750c1f8298d4995908c2873abd4f23e0fce5019a2042bb60891563386c200), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/docs/src/content/docs/stow.mdx), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/stow.mdx) |
 | `dot/src/cli/spec.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-f3fbf206b61561eae411b880c611fd986a8f36f1c23a92193156e4160bcd7f98), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/cli/spec.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/cli/spec.ts) |
 | `dot/src/commands/AgentTools.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-c4db7d1c13ab476b618d4370b9a736bafa88d7be8471b788ac6594226c4edd8b), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/commands/AgentTools.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentTools.ts) |
+| `dot/src/commands/Game.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-a86686366166175ed1109dc4c6d84cce4ab95e6d1f24eb05b6a514e546655d81), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/commands/Game.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Game.ts) |
 | `dot/src/commands/Hdr.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-3c782353f37b6c4ad27f480bab36a63813582ee0f9ea3803326f94e27e9328c2), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/commands/Hdr.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Hdr.ts) |
 | `dot/src/commands/Init.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-33f1c5e9c356bcf590fda5c6c3894b161936953d0093a5797e090951f6256d9e), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/commands/Init.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Init.ts) |
 | `dot/src/commands/Install.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-a9ea6711c8fcac29338842ef900818f9803cb8c1089089e452ffbcf667ab1793), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/commands/Install.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Install.ts) |
