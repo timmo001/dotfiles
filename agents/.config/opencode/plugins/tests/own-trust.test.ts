@@ -81,6 +81,16 @@ beforeAll(async () => {
   await writeFile(at("below/mise.toml"), "");
   await repository("below/own", { origin: mine });
 
+  // Folders named mise above a repository: mise's download cache, and ones that hold settings or tasks.
+  for (const [name, inside] of [["cache", "bun/1.0"], ["set", ""], ["drop-in", "conf.d"], ["tasked", "tasks"]] as const) {
+    await mkdir(at(`${name}/mise/${inside}`), { recursive: true });
+    await repository(`${name}/own`, { origin: mine });
+  }
+
+  await writeFile(at("cache/mise/bun/1.0/config.toml"), "");
+  await symlink(at("missing.toml"), at("set/mise/config.toml"));
+  await writeFile(at("drop-in/mise/conf.d/a.toml"), "");
+
   await repository("listed", { origin: "git@github.com:Me/Listed.git" });
   await repository("mirrored", { origin: mine, mirror: "https://gitlab.com/them/project.git" });
   await repository("rewritten", { origin: theirs });
@@ -155,6 +165,16 @@ describe("mise trust in the user's own repositories", () => {
 
   test.each([["worktree"], ["own-branch"]])("runs in %s", async (folder) => {
     expect(await judge("mise trust", at(folder))).toBe("runs");
+  });
+
+  test("runs beside a folder named mise only when that holds no settings", async () => {
+    expect(await judge("mise trust", at("cache/own"))).toBe("runs");
+    expect(await trustResource(at("cache/own"))).toStartWith("own ");
+
+    for (const folder of ["set/own", "drop-in/own", "tasked/own"]) {
+      expect(await judge("mise trust", at(folder))).toStartWith("asks");
+      expect(await trustResource(at(folder))).toStartWith("other ");
+    }
   });
 
   test("runs for a path or --cd written out, from anywhere", async () => {
