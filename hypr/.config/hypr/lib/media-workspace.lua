@@ -332,12 +332,8 @@ local function load()
     local value = text:match('"' .. key .. '":"(.-[^\\])"')
     return value and value:gsub("\\(.)", "%1")
   end
-  local id = tonumber(text:match('"id":(%-?%d+)'))
-  if not id or string_field("session") ~= SESSION then
-    return
-  end
-  copy = {
-    id = id,
+  local found = {
+    id = tonumber(text:match('"id":(%-?%d+)')),
     name = string_field("name"),
     origin = string_field("origin"),
     mode = string_field("mode"),
@@ -345,6 +341,13 @@ local function load()
     transform = tonumber(text:match('"transform":(%d+)')),
     window = string_field("window"),
   }
+  if
+    string_field("session") ~= SESSION
+    or not (found.id and found.name and found.origin and found.mode and found.scale and found.transform)
+  then
+    return
+  end
+  copy = found
   -- A reload forgets the screen's shape, which would resize every window
   shape()
   watch()

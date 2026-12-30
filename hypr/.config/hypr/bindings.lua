@@ -91,8 +91,11 @@ o.workspaces.reconcile = function() end
 o.workspaces.focus = function(slot)
   return hl.dsp.focus({ workspace = tostring(slot) })
 end
--- A workspace copied to the media screen; a global for dot's `hyprctl eval`
-media_workspace = require("hypr.lib.media-workspace")
+-- A workspace copied to the media screen; a global for dot's `hyprctl eval`.
+-- Whatever breaks in it, this file still loads and the number keys still switch.
+xpcall(function()
+  media_workspace = require("hypr.lib.media-workspace")
+end, print)
 for workspace = 1, 10 do
   local key = "code:" .. tostring(workspace + 9)
   local id = tostring(workspace)
@@ -100,7 +103,13 @@ for workspace = 1, 10 do
   hl.unbind("SUPER + SHIFT + " .. key)
   hl.unbind("SUPER + SHIFT + ALT + " .. key)
   o.bind("SUPER + " .. key, "Switch to workspace " .. workspace, function()
-    media_workspace.go(id)
+    local ran, failed = pcall(function()
+      media_workspace.go(id)
+    end)
+    if not ran then
+      print(failed)
+      hl.dispatch(hl.dsp.focus({ workspace = id }))
+    end
   end)
   o.bind("SUPER + SHIFT + " .. key, "Move window to workspace " .. workspace, hl.dsp.window.move({ workspace = id }))
   o.bind(
