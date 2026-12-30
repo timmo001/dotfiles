@@ -202,7 +202,8 @@ Item {
     return null
   }
 
-  // The copy of a window or workspace (dot overlay copy), from the view file
+  // The copy of a window or workspace on the media screen (dot overlay copy),
+  // from the view file
   // dot keeps for as long as one is on
   FileView {
     id: copyFile
@@ -218,12 +219,12 @@ Item {
     try { view = JSON.parse(copyFile.text() || "null") } catch (e) { return null }
     if (!view || !view.target) return null
     if (view.target.kind === "workspace")
-      return { workspace: true, name: "Workspace " + view.target.id, shown: view.shown === true }
+      return { workspace: true, name: "Workspace " + view.target.id, shown: view.shown === true, hidden: view.hidden === true }
     var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
     var name = ""
     for (var i = 0; i < toplevels.length; i++)
       if ("0x" + toplevels[i].address === view.target.address) name = String(toplevels[i].title || "")
-    return { workspace: false, name: name || "A window", shown: view.shown === true }
+    return { workspace: false, name: name || "A window", shown: view.shown === true, hidden: view.hidden === true }
   }
 
   // The bar widget showing the panel, so `toggle` can reach it

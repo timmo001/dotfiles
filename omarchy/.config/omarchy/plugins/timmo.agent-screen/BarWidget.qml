@@ -38,8 +38,9 @@ BarWidget {
   readonly property string tooltipText: {
     if (!service) return "Overlays"
     var lines = []
-    if (copyOn) lines.push((service.copy.shown ? "Copy showing: " : "Copy waiting until you leave: ") + service.copy.name)
     if (mediaOn) lines.push("Media screen: " + service.mediaWindows.length + " open")
+    if (copyOn) lines.push("Media screen: a copy of " + service.copy.name
+      + (service.copy.hidden ? ", hidden" : (service.copy.shown ? "" : ", waiting until you leave it")))
     if (agentsOn) lines.push("Agent screens: " + service.busyScreens.length + " in use")
     if (service.anyFlagged) lines.push("Needs you: " + service.flagged.join(", "))
     return lines.length > 0 ? lines.join("\n") : "Overlays"

@@ -38,7 +38,13 @@ Item {
   readonly property var mediaWindows: service ? service.mediaWindows : []
   readonly property bool mediaPlayer: !!service && service.mediaPlayer
   readonly property var copy: service ? service.copy : null
-  readonly property bool copyShown: copy !== null && copy.shown
+  // Show covers the media screen and a copy on it: on while either shows
+  readonly property bool mediaShowing: (mediaOn && mediaView !== "hidden")
+    || (copy !== null && !copy.hidden)
+  // A copy alone leaves the media screen on, or waiting until you leave it
+  readonly property string mediaState: mediaOn
+    ? (mediaView === "hidden" ? "hidden" : viewLabel(mediaViews, mediaView))
+    : (!copy ? "off" : (copy.hidden ? "hidden" : (copy.shown ? "on" : "waiting")))
   readonly property bool agentsOn: !!service && service.agentScreens.length > 0
   readonly property string agentMode: service ? service.mode : "overlay"
   readonly property var busyScreens: service ? service.busyScreens : []
@@ -149,8 +155,7 @@ Item {
 
   function heroMeta() {
     var parts = []
-    if (copy) parts.push(copyShown ? "Copy showing" : "Copy waiting")
-    parts.push(mediaOn ? "Media screen " + (mediaView === "hidden" ? "hidden" : viewLabel(mediaViews, mediaView)) : "Media screen off")
+    parts.push("Media screen " + mediaState)
     parts.push(agentsOn ? busyScreens.length + " agent " + (busyScreens.length === 1 ? "screen" : "screens") + " in use" : "No agent screens")
     return parts.join(" · ")
   }
@@ -201,18 +206,21 @@ Item {
     function add(key, extra) { result.push(Object.assign({ key: key }, extra || {})) }
 
     if (copy) add("copy:end")
-    if (!mediaOn) add("media:on")
+    if (!mediaOn && !copy) add("media:on")
     for (var i = 0; i < mediaWindows.length; i++) add("media:window:" + mediaWindows[i].address, { address: mediaWindows[i].address })
     if (mediaOn && mediaPlayer) add("media:playback", { adjustable: true })
     if (mediaOn && mediaWindows.length > 1) add("media:next")
-    if (mediaOn) {
-      add("media:view", { adjustable: true })
+    if (mediaOn) add("media:view", { adjustable: true })
+    // A copy is on the media screen, so these are its settings too
+    if (mediaOn || copy) {
       add("media:show", { adjustable: true })
       add("media:place", { adjustable: true })
       add("media:size", { adjustable: true })
       add("media:opacity", { adjustable: true })
       add("media:padding", { adjustable: true })
       add("media:border", { adjustable: true })
+    }
+    if (mediaOn) {
       if (mediaWindows.length > 0) add("media:aspect", { adjustable: true })
       add("media:label", { adjustable: true })
       add("media:take")
@@ -244,7 +252,7 @@ Item {
     else if (key.indexOf("media:window:") === 0) run(key, ["overlay", "close", entry.address])
     else if (key === "media:playback") run(key, ["overlay", "play-pause"])
     else if (key === "media:next") run(key, ["overlay", "next"])
-    else if (key === "media:show") run(key, ["overlay", "view", mediaView === "hidden" ? "corner" : "hidden"])
+    else if (key === "media:show") run(key, ["overlay", "view", mediaShowing ? "hidden" : "corner"])
     else if (key === "media:label") run(key, ["overlay", "label", labelShown("media") ? "off" : "on"])
     else if (key === "media:take") root.takeRequested("OVERLAY")
     else if (key === "media:off") run(key, ["overlay", "close"])
@@ -259,7 +267,7 @@ Item {
     var setting = key.split(":")[1]
     if (key === "media:playback") run(key, ["overlay", "volume", direction < 0 ? "down" : "up"])
     else if (key === "media:view") run(key, ["overlay", "view", mediaViewPicker.next(direction)])
-    else if (key === "media:show") run(key, ["overlay", "view", direction > 0 ? (mediaView === "hidden" ? "corner" : mediaView) : "hidden"])
+    else if (key === "media:show") run(key, ["overlay", "view", direction < 0 ? "hidden" : (mediaOn && mediaView !== "hidden" ? mediaView : "corner")])
     else if (key === "agent:view") run(key, ["agent", "screen", "view", agentViewPicker.next(direction)])
     else if (setting === "place") run(key, command(kind).concat(["place", (kind === "media" ? mediaPlace : agentPlace).next(direction)]))
     else if (["size", "opacity", "padding", "border"].indexOf(setting) >= 0) step(kind, setting, direction)
@@ -318,26 +326,29 @@ Item {
           }
         }
 
-        // ---------- Copy ----------
+        // ---------- Media screen ----------
         PanelCard {
-          visible: root.copy !== null
           look: root.look
 
           SectionHeading {
-            title: "Copy"
-            detail: root.copyShown ? "showing" : "waiting"
+            title: "Media screen"
+            detail: root.mediaState === "off" ? "off" : root.mediaState + " · " + root.placeLabel("media")
             foreground: root.foreground
             fontFamily: root.fontFamily
             look: root.look
           }
 
           PanelRow {
+            visible: root.copy !== null
             controller: filterController
             entryKey: "copy:end"
             showDivider: false
             icon: root.copy && root.copy.workspace ? "󰕰" : "󰖯"
             primaryText: root.copy ? root.copy.name : ""
-            secondaryText: root.copyShown ? "Showing until you go back to its workspace" : "Shows when you leave its workspace"
+            secondaryText: !root.copy ? ""
+              : (root.copy.hidden ? "A copy, hidden. Show brings it back"
+              : (root.copy.shown ? "A copy, showing until you go back to its workspace"
+              : "A copy, shows when you leave its workspace"))
             pending: root.pendingKey === entryKey
             foreground: root.foreground
             fontFamily: root.fontFamily
@@ -353,24 +364,9 @@ Item {
               }
             }
           }
-        }
-
-        // ---------- Media screen ----------
-        PanelCard {
-          look: root.look
-
-          SectionHeading {
-            title: "Media screen"
-            detail: root.mediaOn
-              ? (root.mediaView === "hidden" ? "hidden" : root.viewLabel(root.mediaViews, root.mediaView)) + " · " + root.placeLabel("media")
-              : "off"
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            look: root.look
-          }
 
           PanelRow {
-            visible: !root.mediaOn
+            visible: !root.mediaOn && root.copy === null
             controller: filterController
             entryKey: "media:on"
             showDivider: false
@@ -385,7 +381,7 @@ Item {
           }
 
           EmptyState {
-            visible: root.mediaOn && root.mediaWindows.length === 0
+            visible: root.mediaOn && root.mediaWindows.length === 0 && root.copy === null
             text: "Nothing on it yet. Super + O moves the focused window onto it."
             fontFamily: root.fontFamily
             look: root.look
@@ -498,7 +494,7 @@ Item {
           }
 
           SettingRow {
-            visible: root.mediaOn
+            visible: root.mediaOn || root.copy !== null
             controller: filterController
             entryKey: "media:show"
             label: "Show"
@@ -508,7 +504,7 @@ Item {
             look: root.look
 
             ToggleSwitch {
-              checked: root.mediaView !== "hidden"
+              checked: root.mediaShowing
               busy: root.pendingKey === "media:show"
               rounded: true
               foreground: root.foreground
@@ -517,7 +513,7 @@ Item {
           }
 
           SettingRow {
-            visible: root.mediaOn
+            visible: root.mediaOn || root.copy !== null
             controller: filterController
             entryKey: "media:place"
             label: "Place"
@@ -537,7 +533,7 @@ Item {
           }
 
           SettingRow {
-            visible: root.mediaOn
+            visible: root.mediaOn || root.copy !== null
             controller: filterController
             entryKey: "media:size"
             label: "Size"
@@ -561,7 +557,7 @@ Item {
           }
 
           ScreenLook {
-            visible: root.mediaOn
+            visible: root.mediaOn || root.copy !== null
             kind: "media"
           }
 
