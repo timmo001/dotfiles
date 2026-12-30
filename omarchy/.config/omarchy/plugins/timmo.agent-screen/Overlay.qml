@@ -323,7 +323,7 @@ Item {
     readonly property bool muted: player.front !== null && player.front.muted !== undefined ? player.front.muted : player.mpris !== null && player.mpris.volumeSupported && player.mpris.volume === 0
     readonly property int count: 2 + (player.volumes ? 2 : 0) + (player.playlist ? 2 : 0)
 
-    visible: player.shown && player.busy
+    visible: player.shown && player.busy && !(root.service && root.service.copyFront)
     width: playerRow.implicitWidth + Style.space(8)
     height: player.button + Style.space(8)
 
@@ -846,7 +846,9 @@ Item {
     Text {
       id: hint
       anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: root.gap }
-      text: taken.media
+      text: root.service && root.service.copied && root.service.takenName === root.service.copyName
+        ? "Your pointer and keyboard are on workspace " + root.service.copied.name + ". Super + Ctrl + S gives it back."
+        : taken.media
         ? "Your pointer and keyboard are on the media screen. Super + O moves the focused window back, and Super + Ctrl + S gives it back."
         : "Your pointer and keyboard are on " + (root.service ? root.service.takenName : "") + ". Super + Ctrl + S gives it back."
       color: Commons.Color.popups.text
