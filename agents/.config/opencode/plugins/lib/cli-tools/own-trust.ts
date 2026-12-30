@@ -310,7 +310,10 @@ const settingsIn = (directory: string): readonly string[] =>
 
       if (!CONFIG_FOLDER.test(name) || !isFolder(path) || path === join(home(), ".config/mise")) return [];
 
-      return [path, ...tomlFiles(path), ...tomlFiles(join(path, "conf.d")), ...tasksIn(join(path, "tasks"))];
+      const held = [...tomlFiles(path), ...tomlFiles(join(path, "conf.d")), ...tasksIn(join(path, "tasks"))];
+
+      // mise's own cache folder, for one, has the name but holds no settings.
+      return held.length === 0 ? [] : [path, ...held];
     }),
   );
 
