@@ -271,11 +271,12 @@ const removeWorktree = (
     const agents = agentMade(match.listed);
     const label = `${agents ? "agent" : "other"} ${clean(match.listed)}`;
 
-    // The permission rules tell the two apart by the resource: one agents didn't make is judged as a discard.
+    // The permission rules tell these apart by the resource: only losing something from a worktree agents didn't
+    // make is judged as a discard.
     const judged = (lost: readonly string[], run: Effect.Effect<string | undefined, Tool.Error>) => {
       const loses = lost.length === 0 ? "" : ` ${describeLost(lost)}`;
 
-      return agents
+      return agents || lost.length === 0
         ? { resource: `${label}${loses}`, run }
         : {
             permission: { namespace: "git", tool: "discard", alwaysAsk: true },
