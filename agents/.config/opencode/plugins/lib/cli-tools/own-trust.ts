@@ -105,8 +105,8 @@ export const trustForm = (called: string, args: readonly Read[]): readonly strin
   return [[program, "trust", ...words.slice(at + 1), ...words.slice(0, at)].join(" ")];
 };
 
-/** How long a whole check may spend waiting on git. */
-const PATIENCE = 1500;
+/** How long a whole check may spend waiting on git. A busy server hears back late, however quick git was. */
+const PATIENCE = 5000;
 
 const home = () => process.env.HOME ?? homedir();
 
