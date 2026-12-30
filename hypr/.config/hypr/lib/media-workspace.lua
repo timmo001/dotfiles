@@ -201,7 +201,10 @@ local function bring(preferred)
     if output then
       output:set_workspace(SPARE)
     end
-    hl.dispatch(hl.dsp.workspace.move({ workspace = selector(), monitor = monitor.name }))
+    -- An empty one is gone as soon as that screen lets go of it
+    if workspace() then
+      hl.dispatch(hl.dsp.workspace.move({ workspace = selector(), monitor = monitor.name }))
+    end
   end)
   return monitor
 end
@@ -222,6 +225,11 @@ end
 local function end_it()
   M.stop()
   hl.exec_cmd("dot overlay close workspace")
+end
+
+-- Hyprland keeps a workspace with nothing on it while the hidden screen has it
+local function emptied()
+  return away() and #hl.get_workspace_windows(selector()) == 0
 end
 
 local function settle()
@@ -254,6 +262,14 @@ local function settle()
   leave()
   frame()
   write()
+  if emptied() then
+    -- A window on its way out and back leaves it empty for a moment
+    hl.timer(function()
+      if copy and emptied() then
+        end_it()
+      end
+    end, { timeout = 500, type = "oneshot" })
+  end
 end
 
 -- Focus reached the hidden screen some other way than the keys below: the bar,
