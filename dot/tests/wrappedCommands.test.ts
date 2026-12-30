@@ -355,6 +355,70 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
   });
 });
 
+describe("a grep and the text it looks for", () => {
+  const wide: PermissionRule[] = [
+    { action: "*", resource: "*", effect: "allow" },
+    shell("*/.ssh/id_*", "deny"),
+    shell("*ha core restart*", "ask"),
+    listed("*ha core restart*"),
+  ];
+
+  const grep = async (line: string, resources = [line]) => {
+    const incoming = resources.some((resource) =>
+      resource.includes("ha core restart"),
+    )
+      ? "ask"
+      : "allow";
+
+    return judgeShell({ resources, line, incoming, rules: wide, parser });
+  };
+
+  test.each([
+    'grep "ha core restart" f',
+    "grep -rn -e 'ha core restart' -e \"$P\" .",
+    'grep "ha core restart" "ha core restart.txt" 2>/dev/null',
+    'LC_ALL=C grep -c "ha core restart" < f',
+    '/usr/bin/grep "ha core restart" f',
+  ])("runs: %s", async (line) => {
+    expect(await grep(line)).toMatchObject({ effect: "allow", listed: [] });
+  });
+
+  test.each<[string, string[]]>([
+    [
+      'grep "$(ha core restart)" f',
+      ['grep "$(ha core restart)" f', "ha core restart"],
+    ],
+    [
+      'grep "${X:-$(ha core restart)}" f',
+      ['grep "${X:-$(ha core restart)}" f'],
+    ],
+    ["grep x <(ha core restart)", ["grep x", "ha core restart"]],
+    ["grep x f | ha core restart", ["grep x f", "ha core restart"]],
+    [
+      'grep "ha core restart" f > out.sh',
+      ['grep "ha core restart" f > out.sh'],
+    ],
+    ['{ grep "ha core restart" f; } > out.sh', ['grep "ha core restart" f']],
+    ['grep "ha core restart" f | bash', ['grep "ha core restart" f', "bash"]],
+    ['sudo grep "ha core restart" f', ['sudo grep "ha core restart" f']],
+    [
+      "grep \"ha core restart\" *(e:'ha core restart':)",
+      ["grep \"ha core restart\" *(e:'ha core restart':)"],
+    ],
+    ['echo "ha core restart"', ['echo "ha core restart"']],
+  ])("still asks: %s", async (line, resources) => {
+    const verdict = await grep(line, resources);
+
+    expect(verdict.effect === "ask" || verdict.listed.length > 0).toBe(true);
+  });
+
+  test("is still refused a file the rules deny", async () => {
+    expect((await grep('grep "ha core restart" ~/.ssh/id_rsa')).effect).toBe(
+      "deny",
+    );
+  });
+});
+
 describe("without the parser", () => {
   const missing = loadParser(() => Promise.reject(new Error("missing")));
 
