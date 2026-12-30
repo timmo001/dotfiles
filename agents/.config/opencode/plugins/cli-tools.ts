@@ -13,6 +13,7 @@ import { gitNamespace } from "./lib/cli-tools/git";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
 import { denialMessage } from "./lib/cli-tools/denial-message";
+import { markAgentMade, newWorktrees } from "./lib/cli-tools/agent-worktrees";
 import { judgeShell, LISTED_ACTION, loadParser, type ShellVerdict } from "./lib/cli-tools/wrapped-commands";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
@@ -337,13 +338,17 @@ export default Plugin.define({
 
       // Each shell call's command line, for what the resources leave out, where it runs, and what was approved
       // for it.
-      const calls = new Map<string, { readonly line: string; readonly workdir: string; readonly approved: Set<string> }>();
+      const calls = new Map<
+        string,
+        { readonly line: string; readonly workdir: string; readonly approved: Set<string>; readonly adds: readonly string[] }
+      >();
+
       const decodeShellInput = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }));
       const isUpkeepRun = Schema.is(Schema.Struct({ upkeep: Schema.Struct({ run: Schema.String }) }));
       const parser = loadParser();
 
       yield* context.tool.hook("execute.before", (event) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           if (event.tool !== "shell" && event.tool !== "bash") return;
 
           const input = decodeShellInput(event.input);
@@ -353,11 +358,18 @@ export default Plugin.define({
           // A call that is stopped never reaches execute.after, so the oldest make way.
           if (calls.size >= 200) calls.delete(calls.keys().next().value ?? "");
 
-          calls.set(event.id, {
-            line: input.value.command,
-            workdir: stringArg(argRecord(event.input).workdir),
-            approved: new Set(),
-          });
+          const line = input.value.command;
+          const workdir = stringArg(argRecord(event.input).workdir);
+
+          // Looked at before the line runs, to mark only the worktrees it makes.
+          const adds = !line.includes("worktree")
+            ? []
+            : yield* context.session.get({ sessionID: event.sessionID }).pipe(
+                Effect.map((session) => newWorktrees(line, resolve(session.location.directory, workdir))),
+                Effect.orElseSucceed((): readonly string[] => []),
+              );
+
+          calls.set(event.id, { line, workdir, approved: new Set(), adds });
         }),
       );
 
@@ -459,6 +471,9 @@ export default Plugin.define({
       yield* context.tool.hook("execute.after", (event) =>
         Effect.gen(function* () {
           if (event.tool !== "shell" && event.tool !== "bash") return;
+
+          // A line can fail after its `git worktree add` worked, so this doesn't depend on the status.
+          for (const path of calls.get(event.id)?.adds ?? []) markAgentMade(path);
 
           calls.delete(event.id);
 

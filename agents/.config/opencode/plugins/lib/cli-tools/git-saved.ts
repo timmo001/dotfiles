@@ -76,6 +76,8 @@ export interface Copy {
   readonly ref?: string;
   /** The command that brings the copy back. */
   readonly recover?: string;
+  /** Commits no branch, tag or remote held, which the copy now does. */
+  readonly commits?: readonly string[];
 }
 
 const git = (
@@ -448,20 +450,42 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
 
       const staged = unmerged.size > 0 ? undefined : yield* tree("staged", [], [], true);
       const gone = [...lost];
-      const state = JSON.stringify([head, work, staged, gone]);
       const headTree = yield* git(top, ["rev-parse", "HEAD^{tree}"]);
+
+      // Removing a worktree takes its HEAD and reflog, and with them any commit nothing else names.
+      const loose: string[] = [];
+
+      if (restore === undefined) {
+        const reflog = yield* git(top, ["log", "-g", "-n", "1000", "--format=%H", "HEAD", "--"]).pipe(
+          Effect.orElseSucceed(() => ""),
+        );
+
+        const unheld = yield* git(top, [
+          "rev-list",
+          head,
+          ...new Set(reflog.split("\n").filter((sha) => sha !== "")),
+          "--not",
+          "--branches",
+          "--tags",
+          "--remotes",
+        ]);
+
+        if (unheld !== "")
+          loose.push(...(yield* git(top, ["merge-base", "--independent", ...unheld.split("\n").slice(0, 1000)])).split("\n"));
+      }
 
       const needed =
         restore === undefined
-          ? work !== headTree ||
-            (staged !== undefined && staged !== headTree) ||
-            (yield* git(top, ["for-each-ref", "--count=1", "--contains", head, "refs/heads", "refs/remotes", "refs/tags"])) === ""
+          ? work !== headTree || (staged !== undefined && staged !== headTree) || loose.length > 0
           : files.length > 0 || (restore.both === true && staged !== headTree);
+
+      const state = JSON.stringify([head, work, staged, gone, loose]);
 
       if (!needed || !save) return { lost: gone, state } satisfies Copy;
 
       const stagedCommit = staged === undefined ? undefined : yield* commit(staged, [head]);
-      const sha = yield* commit(work, stagedCommit === undefined ? [head] : [head, stagedCommit]);
+      const parents = stagedCommit === undefined ? [head] : [head, stagedCommit];
+      const sha = yield* commit(work, [...parents, ...loose.filter((tip) => tip !== head)]);
       const ref = yield* keep(top, restore === undefined ? "worktree" : "restore", basename(top), sha);
       const raw = yield* rawCheckout(top);
 
@@ -492,7 +516,7 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
           ...(staged === undefined ? [] : [command(top, ["read-tree", "--reset", `${ref}^2`])]),
         ].join(" && ");
 
-        return { lost: gone, state, ref, recover } satisfies Copy;
+        return { lost: gone, state, ref, recover, commits: loose } satisfies Copy;
       }
 
       const recover = [
