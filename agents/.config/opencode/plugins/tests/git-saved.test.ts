@@ -249,7 +249,9 @@ test("removing without force copies an unreferenced commit, stops at ignored fil
 
   const asked = await call("worktree_remove", { path: tree, lose: ["build/.env", "build/nested/"] });
 
-  expect(asked.resource).toBe(`agent ${tree} would lose build/.env, build/nested/`);
+  // The repository in `build/` isn't the agents', so losing it is judged like anything of the user's.
+  expect(asked.permission).toEqual({ namespace: "git", tool: "discard", alwaysAsk: true });
+  expect(asked.resource).toBe(`worktree_remove other ${tree} would lose build/.env, build/nested/`);
   await rm(join(tree, "build"), { recursive: true });
   await writeFile(join(tree, "file.txt"), "changed\n");
   await expect(call("worktree_remove", { path: tree })).rejects.toThrow("modified");

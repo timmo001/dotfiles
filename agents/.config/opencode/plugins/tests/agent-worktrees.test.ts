@@ -1,5 +1,6 @@
 // oxlint-disable timmo-effect/prefer-platform-services -- these drive real git repositories and files directly
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -223,4 +224,156 @@ test("only the worktrees a line is about to make are picked out", () => {
   expect(newWorktrees(`git worktree add ${root}/new -b new && ls`, repo)).toEqual([join(root, "new")]);
   expect(newWorktrees("cd .. && git -C repo worktree add --detach ../up 2>&1 | tail", repo)).toEqual([join(root, "up")]);
   expect(newWorktrees(`git worktree add ${theirs}`, repo)).toEqual([]);
+});
+
+/** `<root>/link` leads to `<root>/deep/er`, so `link/..` is `<root>/deep` and not `<root>`. */
+const linkDown = async () => {
+  await mkdir(join(root, "deep", "er"), { recursive: true });
+  await symlink(join(root, "deep", "er"), join(root, "link"));
+};
+
+test("a move is judged by where the worktree ends up", async () => {
+  await linkDown();
+  await symlink(scratch, join(root, "to-scratch"));
+  await mkdir(join(repo, "sub"));
+  await symlink(join(root, ".cache"), join(root, "deep", "cache"));
+
+  for (const [name, line] of [
+    ["into-folder", (from: string) => `git worktree move ${from} ${scratch}`],
+    ["through-link", (from: string) => `git worktree move ${from} ${root}/to-scratch/`],
+    ["up-from-link", (from: string) => `git worktree move ${from} ${root}/link/../cache/agent-scratch`],
+    ["from-c", (from: string) => `git -C ${root}/link/../../repo worktree move ${from} ../.cache/agent-scratch`],
+    ["from-sub", (from: string) => `git -C sub worktree move ${from} ../../.cache/agent-scratch`],
+    ["up-source", (from: string) => `git worktree move ../${from.slice(root.length + 1)} ${scratch}`],
+  ] as const) {
+    const from = add(join(root, name));
+
+    await markMovedAsTheirs(line(from), repo);
+    sh(line(from));
+    expect(sh("git worktree list")).toContain(`${scratch}/${name} `);
+    expect(agentMade(join(scratch, name))).toBe(false);
+  }
+
+  // Under a name of its own, in a folder that's already there but isn't an agents' one.
+  const elsewhere = add(join(root, "elsewhere"));
+  expect(await change(`git worktree move ${elsewhere} ${root}/deep`)).toEqual(nothing);
+});
+
+test("a line that moves a worktree does nothing else to worktrees after it", async () => {
+  for (const line of [
+    `git worktree move ${theirs} ${root}/next && git worktree remove ${root}/next`,
+    `git worktree move ${theirs} ${root}/next && git worktree move ${root}/next ${scratch}`,
+    `git worktree move ${theirs} ${root}/next; git worktree add ${root}/next`,
+    `git worktree add ${root}/next && git worktree move ${root}/next ${scratch}`,
+  ])
+    expect(await change(line)).toHaveProperty("refusal");
+});
+
+test("a repair from below a worktree's top is for the whole worktree", async () => {
+  sh(`mv '${theirs}' '${scratch}/by-hand'`);
+  await mkdir(join(scratch, "by-hand", "sub"));
+
+  const line = `git -C ${scratch}/by-hand/sub worktree repair`;
+  await markMovedAsTheirs(line, repo);
+  sh(line);
+
+  expect(agentMade(join(scratch, "by-hand"))).toBe(false);
+});
+
+/** A marked agents' worktree outside the folders agents work in, ignoring what each test puts inside. */
+const markedOuter = async () => {
+  const outer = add(join(root, "outer"));
+  markAgentMade(outer);
+  await writeFile(join(repo, ".git", "info", "exclude"), "held/\nnode_modules/\n");
+
+  return outer;
+};
+
+/** A second repository, and a worktree of it at `path`. */
+const otherWorktree = (path: string) => {
+  const other = join(root, "other-repo");
+
+  if (!existsSync(other))
+    sh(`git init --quiet --initial-branch=main '${other}' && git -C '${other}' commit --quiet --allow-empty -m first`);
+
+  sh(`git -C '${other}' worktree add --quiet -b 'b-${crypto.randomUUID()}' '${path}'`);
+};
+
+test("another repository inside an agents' worktree counts as something to lose", async () => {
+  const outer = await markedOuter();
+  const losing = { losing: [outer], moved: [] };
+
+  for (const [name, make] of [
+    ["held/a/b/worktree", otherWorktree],
+    ["held/a/clone", (path: string) => sh(`git init --quiet '${path}'`)],
+    ["held/a/bare.git", (path: string) => sh(`git init --quiet --bare '${path}'`)],
+    ["untracked/clone", (path: string) => sh(`git init --quiet '${path}'`)],
+    ["held/build/clone", (path: string) => sh(`git init --quiet '${path}'`)],
+  ] as const) {
+    make(join(outer, name));
+
+    expect(await change(`git worktree remove ${outer}`)).toEqual(losing);
+
+    // An untracked one has git refuse, so only forced is there anything to lose. A bare one's files are each named.
+    const refused = await call("worktree_remove", { path: outer, force: true }).then(
+      () => "",
+      (error: Error) => error.message,
+    );
+
+    const lose: string[] = JSON.parse(refused.slice(refused.indexOf("exactly these: ") + "exactly these: ".length));
+    expect(lose).toContain(`${name}/`);
+
+    const asked = await call("worktree_remove", { path: outer, force: true, lose });
+
+    expect(asked.permission).toEqual({ namespace: "git", tool: "discard", alwaysAsk: true });
+    expect(asked.resource).toContain(`worktree_remove other ${outer} would lose `);
+
+    await rm(join(outer, name.split("/")[0] ?? ""), { recursive: true });
+  }
+
+  otherWorktree(join(outer, "held", "inner"));
+  await expect(call("worktree_remove", { path: outer })).rejects.toThrow('["held/inner/"]');
+});
+
+test("repositories in build output and agents' own don't make a removal ask", async () => {
+  const outer = await markedOuter();
+  sh(`git init --quiet '${join(outer, "node_modules", "dependency")}'`);
+
+  expect(await change(`git worktree remove ${outer}`)).toEqual(nothing);
+  expect((await call("worktree_remove", { path: outer })).resource).toBe(`agent ${outer}`);
+
+  // Inside a folder agents work in, what's inside is theirs too, unless it was moved there.
+  const inside = add(join(scratch, "inside"));
+  sh(`git init --quiet '${join(inside, "held", "clone")}'`);
+  otherWorktree(join(inside, "held", "worktree"));
+
+  expect(await change(`git worktree remove ${inside}`)).toEqual(nothing);
+
+  await markMovedAsTheirs(`git worktree move ${theirs} ${inside}/held`, repo);
+  sh(`git worktree move '${theirs}' '${inside}/held'`);
+
+  expect(await change(`git worktree remove ${inside}`)).toEqual({ losing: [inside], moved: [] });
+});
+
+test("what an agents' worktree holds still counts once it's moved among the agents'", async () => {
+  const outer = await markedOuter();
+  sh(`git init --quiet '${join(outer, "held", "clone")}'`);
+
+  const line = `git worktree move ${outer} ${scratch}`;
+  await markMovedAsTheirs(line, repo);
+  sh(line);
+
+  const at = join(scratch, "outer");
+
+  expect(await change(`git worktree remove ${at}`)).toEqual({ losing: [at], moved: [] });
+});
+
+test("the tool marks what it adds where git puts it", async () => {
+  await linkDown();
+  const lexical = add(join(root, "up"));
+  const adding = await call("worktree_add", { path: `${root}/link/../up`, detach: true });
+  await Effect.runPromise(adding.run);
+
+  expect(agentMade(join(root, "deep", "up"))).toBe(true);
+  expect(agentMade(lexical)).toBe(false);
 });

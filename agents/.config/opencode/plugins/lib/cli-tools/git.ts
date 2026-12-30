@@ -3,7 +3,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Tool } from "@opencode/schema/tool";
 import { layer as ghClientLayer, Repository } from "@timmo001/effect-gh/cli";
 import { Duration, Effect, FileSystem, Layer, Schema } from "effect";
-import { agentMade, markAgentMade } from "./agent-worktrees";
+import { agentMade, lands, markAgentMade, theirRepositories } from "./agent-worktrees";
 import { clean, type Copy, describeLost, keep, keptUntil, saveBranch, saveStash, saveWork, worktrees } from "./git-saved";
 import {
   type ClientNamespace,
@@ -268,7 +268,9 @@ const removeWorktree = (
 
     // Without force git also refuses one with changes, so there's nothing to copy for it.
     const status = ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"];
-    const agents = agentMade(match.listed);
+    // Removing it takes any repository inside, which makes it no longer only the agents' own.
+    const inside = yield* Effect.promise(() => theirRepositories(match.listed));
+    const agents = agentMade(match.listed) && inside.length === 0;
     const label = `${agents ? "agent" : "other"} ${clean(match.listed)}`;
 
     // The permission rules tell these apart by the resource: only losing something from a worktree agents didn't
@@ -304,7 +306,8 @@ const removeWorktree = (
       act: (copy) => remove(input.force && (copy.ref !== undefined || copy.lost.length > 0)),
     });
 
-    const { lost, state } = prepared.copy;
+    const { state } = prepared.copy;
+    const lost = [...new Set([...prepared.copy.lost, ...inside])];
 
     if (agents && state === "uncopied")
       return yield* Effect.fail(new Tool.Error({ message: `Nothing was removed, as it ${lost.join(", ")}` }));
@@ -992,7 +995,7 @@ export const gitNamespace: ClientNamespace = {
             ...(input.rev === undefined ? [] : [input.rev]),
           ],
           cwd(input, context),
-        ).pipe(Effect.tap(() => Effect.sync(() => markAgentMade(resolve(cwd(input, context), input.path))))),
+        ).pipe(Effect.tap(() => Effect.sync(() => markAgentMade(lands(cwd(input, context), input.path))))),
     }),
     tool({
       name: "worktree_remove",

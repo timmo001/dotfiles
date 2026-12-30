@@ -7,6 +7,7 @@ import { basename, join, resolve } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Tool } from "@opencode/schema/tool";
 import { Effect, FileSystem, Option } from "effect";
+import { isBuildOutput } from "./build-output";
 import { runCliText, toToolError } from "./tool";
 
 const PREFIX = "refs/dot/saved/";
@@ -16,55 +17,6 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Above either of these a file isn't copied, and removing it asks. */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MAX_COPY_BYTES = 200 * 1024 * 1024;
-
-/** Only tools make these directories, so what's ignored in one can be made again. */
-const TOOL_DIRECTORIES = new Set([
-  "node_modules",
-  "bower_components",
-  "coverage",
-  ".next",
-  ".nuxt",
-  ".svelte-kit",
-  ".astro",
-  ".output",
-  ".turbo",
-  ".cache",
-  ".parcel-cache",
-  ".vite",
-  "__pycache__",
-  ".pytest_cache",
-  ".mypy_cache",
-  ".ruff_cache",
-  ".tox",
-  ".venv",
-  ".gradle",
-  ".blume",
-  ".blume-verify",
-  ".blood",
-]);
-
-/** Builds write to these, but hand-kept files turn up in them too, so they're looked through. */
-const BUILD_DIRECTORIES = new Set(["build", "dist", "out", "target"]);
-
-const BUILD_FILE = /(?:\.(?:tsbuildinfo|pyc)|(?:^|\/)(?:\.coverage|mise\.lock))$/;
-
-/** Secrets, databases and keys, which a build directory's name doesn't vouch for. */
-const HAND_KEPT =
-  /(?:^|\/)(?:\.env(?:\.[^/]*)?|id_(?:rsa|dsa|ecdsa|ed25519)|[^/]*\.(?:env|(?:db|db3|sqlite|sqlite3)(?:-wal|-shm|-journal)?|key|pem|p12|pfx|ppk|jks|keystore))$/;
-
-/** Whether an ignored path can be made again. A path ending in a slash is a directory. */
-export const isBuildOutput = (path: string) => {
-  const parents = path.split("/").slice(0, -1);
-
-  return (
-    BUILD_FILE.test(path) ||
-    // Husky writes these again on install, and mise its lock files.
-    /(?:^|\/)(?:\.husky\/_|\.mise\/locks)\//.test(path) ||
-    parents.some((part) => TOOL_DIRECTORIES.has(part) || part.endsWith(".egg-info")) ||
-    // A directory is listed to look inside it, where one still listed as a directory is a repository.
-    (!path.endsWith("/") && !HAND_KEPT.test(path) && parents.some((part) => BUILD_DIRECTORIES.has(part)))
-  );
-};
 
 /** What became of a call's work: the copy made, and what no copy holds. */
 export interface Copy {
