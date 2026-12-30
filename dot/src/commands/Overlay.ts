@@ -1,6 +1,7 @@
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Duration, Effect, FileSystem, Option, Schema } from "effect";
+import { acquireFileLock } from "../lib/fileLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import {
   activeWindow,
@@ -10,6 +11,7 @@ import {
   type Client,
   clients,
   describeBorder,
+  COPY,
   dispatch,
   fail,
   findOutput,
@@ -30,7 +32,11 @@ import {
   SHELL_TARGET,
   sizeView,
 } from "./AgentScreen.js";
-import { copyHidden, overlayCopyStatus, setCopyHidden } from "./OverlayCopy.js";
+import {
+  endWorkspaceCopy,
+  readCopied,
+  startWorkspaceCopy,
+} from "./OverlayWorkspace.js";
 
 /** The workspace hypr/monitors.lua puts on the media screen. */
 const WORKSPACE = "name:overlay";
@@ -108,9 +114,33 @@ export const isOverlayView = (value: string): value is OverlayView =>
 export const openedFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay.json");
 
-/** The address of the window filling the media screen, for the shell. */
+/**
+ * The address of the window filling the media screen, or `workspace` for the
+ * copied one, for the shell.
+ */
 const frontFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-front");
+
+const writeFront = Effect.fn("Overlay.writeFront")(function* (front: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  yield* fs.writeFileString(frontFile(), front).pipe(Effect.ignore);
+});
+
+/** Whether the copied workspace is what the media screen shows. */
+const copyInFront = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (Option.isNone(yield* readCopied)) return false;
+
+  const front = yield* fs
+    .readFileString(frontFile())
+    .pipe(Effect.orElseSucceed(() => ""));
+
+  return (
+    front.trim() === "workspace" || Option.isNone(yield* findOutput(MEDIA))
+  );
+}).pipe(Effect.withSpan("Overlay.copyInFront"));
 
 /** Who opened what, leaving out windows that are gone. */
 export const readOpened = Effect.gen(function* () {
@@ -232,7 +262,8 @@ export const showView = Effect.fn("Overlay.showView")(function* (
 ) {
   const executor = yield* CommandExecutor;
 
-  if (view !== "tile") yield* stopMirror;
+  // Restarted for the tile, in case what's in front has changed
+  yield* stopMirror;
 
   yield* executor.run("omarchy-shell", [SHELL_TARGET, "media", view], {
     env: SHELL_ENV,
@@ -240,31 +271,21 @@ export const showView = Effect.fn("Overlay.showView")(function* (
 
   if (view !== "tile") return;
 
-  const running = yield* executor.exitCode("systemctl", [
-    "--user",
-    "is-active",
-    "--quiet",
+  yield* executor.run("uwsm-app", [
+    "-t",
+    "service",
+    "-u",
     MIRROR_UNIT,
+    "--",
+    "wl-mirror",
+    (yield* copyInFront) ? COPY : MEDIA,
   ]);
-
-  if (running !== 0)
-    yield* executor.run("uwsm-app", [
-      "-t",
-      "service",
-      "-u",
-      MIRROR_UNIT,
-      "--",
-      "wl-mirror",
-      MEDIA,
-    ]);
 });
 
 /** Show the media screen as you've asked. */
 const applyView = Effect.fn("Overlay.applyView")(function* (view: OverlayView) {
   const fs = yield* FileSystem.FileSystem;
 
-  // A copy is on the media screen too, so it hides and shows with it
-  yield* setCopyHidden(view === "hidden");
   yield* fs.remove(awayFile(), { force: true }).pipe(Effect.ignore);
   yield* showView(view);
 });
@@ -625,10 +646,30 @@ export const overlayOn = Effect.gen(function* () {
 export const overlayClose = Effect.fn("Overlay.close")(function* (
   requested: string | undefined,
 ) {
+  if (
+    requested === "workspace" ||
+    (requested === "front" && (yield* copyInFront))
+  ) {
+    yield* putWorkspaceBack;
+    yield* say("The workspace is back.");
+
+    return;
+  }
+
+  const copied = Option.isSome(yield* readCopied);
+
+  // Closing everything puts a copied workspace back, never closing its windows
+  if (!requested && copied) yield* endWorkspaceCopy;
+
+
   const on = yield* mediaWindows;
 
   if (Option.isNone(on)) {
-    yield* say("The media screen is already off.");
+    yield* say(
+      copied && !requested
+        ? "The workspace is back and the media screen is off."
+        : "The media screen is already off.",
+    );
 
     return;
   }
@@ -683,40 +724,73 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
   yield* say("The media screen is off.");
 });
 
-const COPY_MESSAGES = {
-  corner: "Showing the copy on the media screen.",
-  hidden: "Hiding the media screen. Super + Alt + O shows it again.",
-};
-
 /**
- * Show or hide the media screen, a copy on it included. Turns it on, empty,
- * when it's off with no copy, and off when nothing is on it.
+ * Show or hide the media screen, a copied workspace included. Turns it on,
+ * empty, when it's off with no copy, and off when nothing is on it.
  */
 export const overlayToggle = Effect.gen(function* () {
   const on = yield* mediaWindows;
-  const copy = yield* copyHidden;
 
-  if (Option.isNone(copy)) {
+  if (Option.isNone(yield* readCopied)) {
     if (Option.isNone(on)) return yield* overlayOn;
 
     if (on.value.length === 0) return yield* overlayClose(undefined);
   }
 
-  // One press acts on both: hide while either shows, else show both
-  const hide =
-    (Option.isSome(on) && (yield* currentView) !== "hidden") ||
-    (Option.isSome(copy) && !copy.value);
+  const view = (yield* currentView) === "hidden" ? "corner" : "hidden";
 
-  const view = hide ? "hidden" : "corner";
-
-  if (Option.isSome(on)) {
-    yield* applyView(view);
-    yield* say(VIEW_MESSAGES[view]);
-  } else {
-    yield* setCopyHidden(hide);
-    yield* say(COPY_MESSAGES[view]);
-  }
+  yield* applyView(view);
+  yield* say(VIEW_MESSAGES[view]);
 }).pipe(Effect.withSpan("Overlay.toggle"));
+
+/**
+ * Copy the focused workspace, or only one window of it, to the media screen.
+ * The key again puts it back.
+ */
+export const overlayCopyWorkspace = Effect.fn("Overlay.copyWorkspace")(
+  function* (address: string | undefined) {
+    // A second press waits here, then finds what the first one started
+    yield* acquireFileLock(
+      join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-workspace.lock"),
+      { wait: "15 seconds" },
+    );
+
+    const copied = yield* readCopied;
+
+    if (Option.isSome(copied) && copied.value.window === address) {
+      yield* putWorkspaceBack;
+      yield* say("The workspace is back.");
+
+      return;
+    }
+
+    const what = yield* startWorkspaceCopy(address);
+
+    yield* writeFront("workspace");
+    yield* reveal;
+
+    const message = address
+      ? `That window can't be opened again, so it shows from ${what} on the media screen once you leave it.`
+      : `${what[0]?.toUpperCase()}${what.slice(1)} shows on the media screen once you leave it.`;
+
+    yield* say(message);
+    yield* notify("Media screen", message);
+  },
+  Effect.scoped,
+);
+
+/**
+ * Put a copied workspace back, leaving whatever else is on the media screen
+ * filling it.
+ */
+export const putWorkspaceBack = Effect.gen(function* () {
+  yield* endWorkspaceCopy;
+
+  const on = Option.getOrElse(yield* mediaWindows, () => []);
+  const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
+
+  if (front) yield* fillScreen(front.address, "fullscreen");
+}).pipe(Effect.withSpan("Overlay.putWorkspaceBack"));
 
 /**
  * Show the media screen in its corner, tiled, full screen, or not at all.
@@ -725,23 +799,10 @@ export const overlayToggle = Effect.gen(function* () {
 export const overlayView = Effect.fn("Overlay.view")(function* (
   requested: OverlayView | undefined,
 ) {
-  if (Option.isNone(yield* findOutput(MEDIA))) {
-    if (Option.isSome(yield* copyHidden)) {
-      if (requested === "corner" || requested === "hidden") {
-        yield* setCopyHidden(requested === "hidden");
-        yield* say(COPY_MESSAGES[requested]);
-
-        return;
-      }
-
-      const message =
-        "A copy only shows in its corner. Tile and full screen need a window on the media screen.";
-
-      yield* notify("Media screen", message);
-
-      return yield* fail(message);
-    }
-
+  if (
+    Option.isNone(yield* findOutput(MEDIA)) &&
+    Option.isNone(yield* readCopied)
+  ) {
     // The keybind has no terminal, so say it where it can be seen
     yield* notify(
       "Media screen",
@@ -1632,12 +1693,15 @@ const stepWindow = Effect.fn("Overlay.stepWindow")(function* (
   direction: 1 | -1,
 ) {
   const on = Option.getOrElse(yield* mediaWindows, () => []);
+  const copied = Option.isSome(yield* readCopied);
+  // A copied workspace is one more thing to step to, after the windows
+  const count = on.length + (copied ? 1 : 0);
 
-  if (on.length < 2) {
+  if (count < 2) {
     yield* say(
-      on.length === 0
+      count === 0
         ? "Nothing is on the media screen."
-        : "Only one window is on the media screen.",
+        : "Only one thing is on the media screen.",
     );
 
     return;
@@ -1645,14 +1709,20 @@ const stepWindow = Effect.fn("Overlay.stepWindow")(function* (
 
   // The one filling it, else the newest, as frontWindow has it
   const filling = on.findIndex((window) => window.fullscreen > 0);
-  const front = filling === -1 ? on.length - 1 : filling;
+  const front = (yield* copyInFront)
+    ? on.length
+    : filling === -1
+      ? on.length - 1
+      : filling;
 
-  const target = on[(front + direction + on.length) % on.length] ?? on[0];
+  const target = on[(front + direction + count) % count];
 
-  if (!target) return;
+  if (target) yield* fillScreen(target.address, "fullscreen");
+  else yield* writeFront("workspace");
 
-  yield* fillScreen(target.address, "fullscreen");
-  yield* say(`${target.title} is in front.`);
+  if ((yield* currentView) === "tile") yield* showView("tile");
+
+  yield* say(`${target?.title ?? "The copied workspace"} is in front.`);
 });
 
 /** Bring the next window on the media screen to the front. */
@@ -1676,12 +1746,17 @@ export const overlayReload = Effect.fn("Overlay.reload")(function* (
 
 /** Say whether the media screen is on, how it shows, and what's on it. */
 export const overlayStatus = Effect.gen(function* () {
-  const copy = yield* overlayCopyStatus;
+  const copied = yield* readCopied;
+
+  if (Option.isSome(copied))
+    yield* say(
+      `Workspace ${copied.value.name} is copied: it shows on the media screen while you're elsewhere.`,
+    );
 
   const on = yield* mediaWindows;
 
   if (Option.isNone(on)) {
-    if (!copy) yield* say("The media screen is off.");
+    if (Option.isNone(copied)) yield* say("The media screen is off.");
 
     return;
   }

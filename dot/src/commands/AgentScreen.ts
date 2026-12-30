@@ -28,9 +28,15 @@ const isAgentOutput = (name: string) =>
  */
 export const MEDIA = "OVERLAY";
 
-/** Whether an output is an agent screen or the media screen. */
+/**
+ * The headless output a copied workspace sits on while it's off your monitors,
+ * shown by the media screen. hypr/lib/media-workspace.lua moves it.
+ */
+export const COPY = "OVERLAY-WS";
+
+/** Whether an output is an agent screen or one the media screen shows. */
 export const isHiddenOutput = (name: string) =>
-  isAgentOutput(name) || name === MEDIA;
+  isAgentOutput(name) || name === MEDIA || name === COPY;
 
 /** The agent screen can't do what was asked. */
 export class AgentScreenError extends Schema.TaggedError<AgentScreenError>()(
@@ -1094,7 +1100,7 @@ export const agentScreenGive = Effect.gen(function* () {
   yield* dispatch(`hl.dsp.cursor.move({ x = ${cursor.x}, y = ${cursor.y} })`);
   yield* fs.remove(takeoverFile()).pipe(Effect.ignore);
   yield* say(
-    desk === MEDIA
+    desk === MEDIA || desk === COPY
       ? "Gave the media screen back."
       : `Gave ${desk} back to its agent.`,
   );
@@ -1102,9 +1108,9 @@ export const agentScreenGive = Effect.gen(function* () {
 
 /** Take the media screen first, then the agent screens in order. */
 const byTakeOrder = (a: Monitor, b: Monitor) =>
-  a.name === MEDIA
+  a.name === MEDIA || a.name === COPY
     ? -1
-    : b.name === MEDIA
+    : b.name === MEDIA || b.name === COPY
       ? 1
       : a.name.localeCompare(b.name, "en", { numeric: true });
 
@@ -1225,8 +1231,12 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
     );
   }
 
+  // So focusing it there doesn't bring a copied workspace back to you
+  if (target.name === COPY)
+    yield* executor.run("hyprctl", ["eval", "media_workspace.take(true)"]);
+
   yield* enterScreen(target, windows, host);
   yield* say(
-    `You have ${target.name === MEDIA ? "the media screen" : target.name}, shown full screen on ${host}. ${TAKEOVER_KEYS} (dot agent screen take) steps to the next screen with windows, then gives it back.`,
+    `You have ${target.name === MEDIA || target.name === COPY ? "the media screen" : target.name}, shown full screen on ${host}. ${TAKEOVER_KEYS} (dot agent screen take) steps to the next screen with windows, then gives it back.`,
   );
 });

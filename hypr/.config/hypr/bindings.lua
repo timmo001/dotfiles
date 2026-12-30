@@ -91,13 +91,17 @@ o.workspaces.reconcile = function() end
 o.workspaces.focus = function(slot)
   return hl.dsp.focus({ workspace = tostring(slot) })
 end
+-- A workspace copied to the media screen; a global for dot's `hyprctl eval`
+media_workspace = require("hypr.lib.media-workspace")
 for workspace = 1, 10 do
   local key = "code:" .. tostring(workspace + 9)
   local id = tostring(workspace)
   hl.unbind("SUPER + " .. key)
   hl.unbind("SUPER + SHIFT + " .. key)
   hl.unbind("SUPER + SHIFT + ALT + " .. key)
-  o.bind("SUPER + " .. key, "Switch to workspace " .. workspace, hl.dsp.focus({ workspace = id }))
+  o.bind("SUPER + " .. key, "Switch to workspace " .. workspace, function()
+    media_workspace.go(id)
+  end)
   o.bind("SUPER + SHIFT + " .. key, "Move window to workspace " .. workspace, hl.dsp.window.move({ workspace = id }))
   o.bind(
     "SUPER + SHIFT + ALT + " .. key,

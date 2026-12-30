@@ -390,8 +390,10 @@ Item {
     id: windowActions
 
     property real button: Style.space(26)
-    readonly property bool several: root.service ? root.service.mediaWindows.length > 1 : false
-    readonly property int count: windowActions.several ? 6 : 4
+    readonly property bool workspace: root.service ? root.service.copyFront : false
+    readonly property bool several: root.service ? root.service.mediaWindows.length + (root.service.copyAway ? 1 : 0) > 1 : false
+    // A copied workspace has nothing to fit, reload or send
+    readonly property int count: (windowActions.workspace ? 1 : 4) + (windowActions.several ? 2 : 0)
 
     width: windowActions.button + Style.space(8)
     height: windowColumn.implicitHeight + Style.space(8)
@@ -406,21 +408,21 @@ Item {
       ControlButton {
         size: windowActions.button
         icon: "󰅙"
-        tooltip: "Close this window"
+        tooltip: windowActions.workspace ? "Put the workspace back" : "Close this window"
         onClicked: root.service.run(["overlay", "close", "front"])
       }
 
       ControlButton {
         size: windowActions.button
         icon: String.fromCodePoint(0xf005d)
-        tooltip: "Previous window"
+        tooltip: "Previous"
         shown: windowActions.several
         onClicked: root.service.run(["overlay", "previous"])
       }
       ControlButton {
         size: windowActions.button
         icon: String.fromCodePoint(0xf0045)
-        tooltip: "Next window"
+        tooltip: "Next"
         shown: windowActions.several
         onClicked: root.service.run(["overlay", "next"])
       }
@@ -428,18 +430,21 @@ Item {
       ControlButton {
         size: windowActions.button
         icon: "󰩨"
+        visible: !windowActions.workspace
         tooltip: "Fit the screen to the picture"
         onClicked: root.service.run(["overlay", "aspect", "fit"])
       }
       ControlButton {
         size: windowActions.button
         icon: "󰑐"
+        visible: !windowActions.workspace
         tooltip: "Reload"
         onClicked: root.service.run(["overlay", "reload"])
       }
       ControlButton {
         size: windowActions.button
         icon: "󰍹"
+        visible: !windowActions.workspace
         tooltip: "Send to your desktop"
         onClicked: root.service.run(["overlay", "send"])
       }
@@ -457,12 +462,23 @@ Item {
     // controls
     readonly property real pictureOpacity: media.corner && root.service ? root.service.opacityOf("media") : 1
 
-    ScreenView {
+    // All of the screen, or only a copied window's part of it
+    Item {
+      id: picture
       anchors.fill: parent
+      clip: true
       visible: root.service ? root.service.mediaBusy : false
-      screen: root.service ? root.service.mediaScreen : null
-      shown: media.shown && visible
-      opacity: media.pictureOpacity
+      readonly property var part: root.service && root.service.copyRect ? root.service.copyRect : [0, 0, 1, 1]
+
+      ScreenView {
+        x: -picture.part[0] * width
+        y: -picture.part[1] * height
+        width: picture.width / picture.part[2]
+        height: picture.height / picture.part[3]
+        screen: root.service ? root.service.mediaScreen : null
+        shown: media.shown && picture.visible
+        opacity: media.pictureOpacity
+      }
     }
 
     Rectangle {
@@ -808,7 +824,7 @@ Item {
   PanelWindow {
     id: taken
 
-    readonly property bool media: root.service ? root.service.takenName === root.service.mediaName : false
+    readonly property bool media: root.service ? root.service.takenName === root.service.overlayName || root.service.takenName === root.service.copyName : false
     readonly property real takenAspect: taken.media ? root.mediaAspect : root.agentAspect
     readonly property real hintHeight: hint.implicitHeight + root.gap * 2
     readonly property real viewWidth: Math.min(

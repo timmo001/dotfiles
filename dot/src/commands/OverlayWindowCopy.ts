@@ -47,15 +47,14 @@ import {
   readOpened,
   setPlayerMuted,
   showView,
+  overlayCopyWorkspace,
+  putWorkspaceBack,
   writeOpened,
 } from "./Overlay.js";
 import {
   clients,
   copyViewFile,
   monitors,
-  overlayCopyStop as stopPicture,
-  overlayCopyWindow as copyPicture,
-  overlayCopyWorkspace as copyWorkspacePicture,
   readText,
   remove,
   runtimeFile,
@@ -353,7 +352,6 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
 
   yield* say(message);
   yield* notify("Media screen", message);
-  yield* stopPicture.pipe(Effect.ignore);
   // The old copy stays until the new one lands, so the media screen is never
   // left empty and turned off in between
   yield* systemctl("stop", UNIT).pipe(Effect.ignore);
@@ -492,18 +490,15 @@ export const overlayWindowCopy = Effect.gen(function* () {
           monitor.id === window?.monitor && isHiddenOutput(monitor.name),
       );
 
-      // Nothing there, or already off your desk: the picture says so
-      if (!window || away) {
-        yield* copyPicture;
+      if (!window) return yield* fail("No window has focus to copy");
 
-        return undefined;
-      }
+      if (away) return yield* fail("That window is already off your desk");
 
       const source = yield* sourceOf(window);
 
       if (Option.isNone(source)) {
-        yield* stopWindowCopy;
-        yield* copyPicture;
+        // Its workspace goes to the hidden screen, showing only it
+        yield* overlayCopyWorkspace(window.address);
 
         return undefined;
       }
@@ -522,16 +517,10 @@ export const overlayWindowCopy = Effect.gen(function* () {
   Effect.withSpan("OverlayWindowCopy.copy"),
 );
 
-/** `dot overlay copy workspace`, ending a window's copy first. */
-export const overlayWorkspaceCopy = Effect.gen(function* () {
-  yield* stopWindowCopy;
-  yield* copyWorkspacePicture;
-}).pipe(Effect.withSpan("OverlayWindowCopy.workspace"));
-
 /** `dot overlay copy stop`: end whichever copy is on. */
 export const overlayCopyStop = Effect.gen(function* () {
   yield* stopWindowCopy;
-  yield* stopPicture;
+  yield* putWorkspaceBack;
 }).pipe(Effect.withSpan("OverlayWindowCopy.stop"));
 
 /**

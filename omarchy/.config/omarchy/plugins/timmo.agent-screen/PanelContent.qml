@@ -76,7 +76,7 @@ Item {
       ["Media screen: corner, tile or full screen", "Next view"],
       ["Media screen: move window on or off", "Move window on or off"],
       ["Media screen: copy window", "Copy window or end its copy"],
-      ["Media screen: copy workspace", "Copy workspace or end its copy"]
+      ["Media screen: copy workspace", "Copy workspace or put it back"]
     ] },
     { title: "Agent screens", binds: [
       ["Agent screen view", "Next view"],
@@ -209,7 +209,7 @@ Item {
     if (!mediaOn && !copy) add("media:on")
     for (var i = 0; i < mediaWindows.length; i++) add("media:window:" + mediaWindows[i].address, { address: mediaWindows[i].address })
     if (mediaOn && mediaPlayer) add("media:playback", { adjustable: true })
-    if (mediaOn && mediaWindows.length > 1) add("media:next")
+    if (mediaWindows.length + (copy ? 1 : 0) > 1) add("media:next")
     if (mediaOn) add("media:view", { adjustable: true })
     // A copy is on the media screen, so these are its settings too
     if (mediaOn || copy) {
@@ -247,7 +247,7 @@ Item {
 
   function activateEntry(entry) {
     var key = entry.key
-    if (key === "copy:end") run(key, ["overlay", "copy", "stop"])
+    if (key === "copy:end") run(key, ["overlay", "close", "workspace"])
     else if (key === "media:on") run(key, ["overlay", "on"])
     else if (key.indexOf("media:window:") === 0) run(key, ["overlay", "close", entry.address])
     else if (key === "media:playback") run(key, ["overlay", "play-pause"])
@@ -346,9 +346,9 @@ Item {
             icon: root.copy && root.copy.workspace ? "󰕰" : "󰖯"
             primaryText: root.copy ? root.copy.name : ""
             secondaryText: !root.copy ? ""
-              : (root.copy.hidden ? "A copy, hidden. Show brings it back"
-              : (root.copy.shown ? "A copy, showing until you go back to its workspace"
-              : "A copy, shows when you leave its workspace"))
+              : (root.copy.hidden ? "Hidden. Show brings it back"
+              : (root.copy.shown ? "Showing until you go back to it"
+              : "Shows when you leave it"))
             pending: root.pendingKey === entryKey
             foreground: root.foreground
             fontFamily: root.fontFamily
@@ -356,7 +356,7 @@ Item {
             onActivated: root.activateEntry({ key: entryKey })
             trailingControl: Component {
               PanelButton {
-                text: "End"
+                text: "Put back"
                 foreground: root.foreground
                 fontFamily: root.fontFamily
                 look: root.look
@@ -459,7 +459,7 @@ Item {
           }
 
           PanelRow {
-            visible: root.mediaOn && root.mediaWindows.length > 1
+            visible: root.mediaWindows.length + (root.copy ? 1 : 0) > 1
             controller: filterController
             entryKey: "media:next"
             icon: "󰒭"

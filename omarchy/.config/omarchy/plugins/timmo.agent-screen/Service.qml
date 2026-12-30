@@ -53,6 +53,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Wayland
 import qs.Commons
 
 Item {
@@ -61,7 +62,12 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property string mediaName: "OVERLAY"
+  // The media screen's output, and the one a copied workspace sits on while
+  // it's off your monitors (dot overlay copy workspace). mediaName is whichever
+  // the media screen's view shows.
+  readonly property string overlayName: "OVERLAY"
+  readonly property string copyName: "OVERLAY-WS"
+  readonly property string mediaName: root.copyFront ? root.copyName : root.overlayName
 
   // The four corners and the middle of each edge, on a 3x3 grid
   readonly property var placeCells: ({
@@ -83,7 +89,7 @@ Item {
   }
 
   function isHiddenName(name) {
-    return root.isAgentName(name) || name === root.mediaName
+    return root.isAgentName(name) || name === root.overlayName || name === root.copyName
   }
 
   function screenNamed(name) {
@@ -103,7 +109,9 @@ Item {
     return found
   }
 
-  readonly property var mediaScreen: root.screenNamed(root.mediaName)
+  // Nothing to show while you're on a copied workspace with the screen empty
+  readonly property var mediaScreen: root.copied && !root.copyFront && !root.windowCounts[root.overlayName]
+    ? null : root.screenNamed(root.mediaName)
 
   // How many windows each output has, by name
   readonly property var windowCounts: {
@@ -148,7 +156,7 @@ Item {
     for (var i = 0; i < toplevels.length; i++) {
       var workspace = toplevels[i].workspace
       var monitor = workspace ? workspace.monitor : null
-      if (!monitor || String(monitor.name || "") !== root.mediaName) continue
+      if (!monitor || String(monitor.name || "") !== root.overlayName) continue
       var address = "0x" + String(toplevels[i].address || "")
       var record = root.opened[address]
       found.push({
@@ -168,8 +176,8 @@ Item {
 
   // Whether the volume buttons have something to control: a player, or a
   // Kestrel page in front, which has volume keys
-  readonly property bool mediaPlayer: root.mediaWindows.some(function(window) { return window.player }) ||
-    (root.frontWindow !== null && root.frontWindow.kestrel)
+  readonly property bool mediaPlayer: !root.copyFront && (root.mediaWindows.some(function(window) { return window.player }) ||
+    (root.frontWindow !== null && root.frontWindow.kestrel))
 
   // The window filling the media screen, as dot overlay records it, else
   // the newest
@@ -182,6 +190,7 @@ Item {
   }
 
   readonly property var frontWindow: {
+    if (root.copyFront) return null
     var address = String(frontFile.text() || "").trim()
     var windows = root.mediaWindows
     for (var i = 0; i < windows.length; i++) if (windows[i].address === address) return windows[i]
@@ -211,33 +220,62 @@ Item {
     return null
   }
 
-  // The copy of a window or workspace on the media screen (dot overlay copy),
-  // from the view file
-  // dot keeps for as long as one is on
+  // The copied workspace, from the file Hyprland keeps while there is one
   FileView {
-    id: copyFile
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-overlay-copy-view.json"
+    id: copiedFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dot-overlay-workspace.json"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
   }
 
-  // What's copied and whether the copy shows, or null with none on
-  readonly property var copy: {
-    var view
-    try { view = JSON.parse(copyFile.text() || "null") } catch (e) { return null }
-    // A copy opened as a window is just a window on the media screen
-    if (!view || !view.target || view.target.kind === "opened") return null
-    if (view.target.kind === "workspace")
-      return { workspace: true, name: "Workspace " + view.target.id, shown: view.shown === true, hidden: view.hidden === true }
-    var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
-    var name = ""
-    for (var i = 0; i < toplevels.length; i++)
-      if ("0x" + toplevels[i].address === view.target.address) name = String(toplevels[i].title || "")
-    return { workspace: false, name: name || "A window", shown: view.shown === true, hidden: view.hidden === true }
+  readonly property var copied: {
+    try {
+      var state = JSON.parse(copiedFile.text() || "null")
+      return state && state.session === Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? state : null
+    } catch (e) { return null }
   }
 
-  // The bar widget showing the panel, so `toggle` can reach it
+  // Off your monitors, on the hidden screen
+  readonly property bool copyAway: {
+    if (!root.copied || !root.screenNamed(root.copyName)) return false
+    var workspaces = Hyprland.workspaces ? Hyprland.workspaces.values : []
+    return workspaces.some(function(workspace) {
+      return workspace.id === root.copied.id && workspace.monitor !== null && workspace.monitor.name === root.copyName
+    })
+  }
+
+  readonly property bool copyFront: root.copyAway
+    && (String(frontFile.text() || "").trim() === "workspace" || !root.windowCounts[root.overlayName])
+
+  // Where the copied window sits on the hidden screen, or null for all of it
+  readonly property var copyRect: root.copyFront && root.copied.rect ? root.copied.rect : null
+
+  // What the panel and bar say about the copy, or null with none
+  readonly property var copy: !root.copied ? null : {
+    workspace: !root.copied.window,
+    name: (root.copied.window ? "A window on workspace " : "Workspace ") + root.copied.name,
+    shown: root.copyAway && root.mediaView !== "hidden",
+    hidden: root.mediaView === "hidden"
+  }
+
+  // While this is up Hyprland may move the workspace off your monitors, and it
+  // brings it back if this goes
+  LazyLoader {
+    active: root.copied !== null
+
+    PanelWindow {
+      anchors { top: true; left: true }
+      implicitWidth: 1
+      implicitHeight: 1
+      color: "transparent"
+      mask: Region {}
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.layer: WlrLayer.Background
+      WlrLayershell.namespace: "timmo-media-workspace"
+    }
+  }
+
   property var panelHost: null
 
   // Optional output name from the bar entry's overlayOutput setting, pinning
@@ -291,7 +329,9 @@ Item {
   // Height over width of each kind's screens. The agent screens share one
   // mode in hypr/monitors.lua; dot overlay aspect reshapes the media screen.
   readonly property real defaultAspect: 9 / 16
-  readonly property real mediaAspect: root.mediaScreen && root.mediaScreen.width > 0
+  readonly property real mediaAspect: root.copyRect
+    ? root.mediaScreen.height * root.copyRect[3] / (root.mediaScreen.width * root.copyRect[2])
+    : root.mediaScreen && root.mediaScreen.width > 0
     ? root.mediaScreen.height / root.mediaScreen.width
     : root.defaultAspect
   readonly property real agentAspect: root.agentScreens.length > 0 && root.agentScreens[0].width > 0
@@ -458,7 +498,7 @@ Item {
   }
 
   function label(name) {
-    if (name === root.mediaName) return "Media screen"
+    if (name === root.overlayName || name === root.copyName) return "Media screen"
     if (name === "AGENT") return "New windows"
     var desk = root.desks[name]
     return desk && desk.session ? name + " · " + desk.session : name
@@ -759,7 +799,7 @@ Item {
 
   readonly property var busyNames: {
     var names = root.busyScreens.map(function(screen) { return String(screen.name || "") })
-    if (root.mediaBusy) names.push(root.mediaName)
+    if (root.windowCounts[root.overlayName]) names.push(root.overlayName)
     return names
   }
 
@@ -777,7 +817,11 @@ Item {
         if (busy.indexOf(name) !== -1) continue
         // Its last window went: turn it off, which gives it back first when
         // it's taken over
-        if (name === root.mediaName) Quickshell.execDetached(["dot", "overlay", "close"])
+        // Closing everything would end a copied workspace too
+        if (name === root.overlayName) {
+          if (root.copied) root.emptiedUnderCopy = true
+          else Quickshell.execDetached(["dot", "overlay", "close"])
+        }
         // dot agent screen view tile names each mirror unit this way
         else Quickshell.execDetached(["systemctl", "--user", "stop", "agent-screen-mirror-" + name.toLowerCase() + ".service"])
       }
@@ -786,10 +830,21 @@ Item {
       root.flagged = root.flagged.filter(function(name) { return busy.indexOf(name) !== -1 })
       if (root.busyScreens.length === 0 && (root.mode === "tile" || root.mode === "fullscreen")) root.mode = "overlay"
       // Nothing left to do on a taken over desk, so give the pointer back
-      if (root.mode === "takeover" && root.takenName !== root.mediaName && busy.indexOf(root.takenName) === -1)
+      if (root.mode === "takeover" && root.takenName !== root.overlayName && root.takenName !== root.copyName && busy.indexOf(root.takenName) === -1)
         Quickshell.execDetached(["dot", "agent", "screen", "give"])
     }
   }
+
+  // The media screen emptied while a copy kept it from being turned off
+  property bool emptiedUnderCopy: false
+  onCopiedChanged: {
+    if (root.copied || !root.emptiedUnderCopy) return
+    root.emptiedUnderCopy = false
+    if (!root.windowCounts[root.overlayName]) Quickshell.execDetached(["dot", "overlay", "close"])
+  }
+
+  // The workspace went back to you while you had it taken over
+  onCopyAwayChanged: if (!root.copyAway && root.mode === "takeover" && root.takenName === root.copyName) root.mode = "overlay"
 
   function setMode(next) {
     var value = String(next || "")

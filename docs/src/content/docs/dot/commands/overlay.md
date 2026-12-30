@@ -91,7 +91,7 @@ Show or hide the media screen and a copy on it
 dot overlay toggle [flags]
 ```
 
-Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again. A copy on the media screen (dot overlay copy workspace) hides and shows with it, so with one on, a press only ever hides or shows.
+Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again. With a workspace copied (dot overlay copy workspace) a press only ever hides or shows.
 
 **Options**
 
@@ -474,7 +474,7 @@ Open what the focused window shows on the media screen, muted, or end it
 dot overlay copy <subcommand> [flags]
 ```
 
-Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube and Twitch play in mpv, without chat, a YouTube video from about where you were. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, gets a live picture instead, at the media screen's spot while you're elsewhere, as dot overlay copy workspace does for a whole workspace. A picture has no sound and no controls, and the Overlays panel (Ctrl + Alt + O) lists it under Media screen with an End button, with Show, Place, Size, Opacity, Padding and Border for it. One copy at a time.
+Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube and Twitch play in mpv, without chat, a YouTube video from about where you were. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, stays where it is: its workspace is copied as dot overlay copy workspace does, and only that window shows.
 
 **Options**
 
@@ -491,13 +491,13 @@ dot overlay copy workspace
 
 ### `dot overlay copy workspace`
 
-Copy the focused workspace, every window in its place, or end its copy
+Show the focused workspace on the media screen while you're elsewhere, or put it back
 
 ```text
 dot overlay copy workspace [flags]
 ```
 
-Super + Alt + Shift + O runs it.
+Super + Alt + Shift + O runs it. Nothing moves until you leave the workspace: it then sits on a hidden screen the shape of its monitor, so no window changes size, and the media screen shows it, with the usual view, take over, place, size, opacity, padding and border. Going back to it by any route brings it home, and leaving it shows it again. Nothing is muted or paused. The key again, or closing it, puts it back and closes none of its windows. It steps in turn with what else is on the media screen (dot overlay next). It comes back to a monitor if the shell restarts, a monitor is unplugged, the hidden screen goes or the computer is suspended.
 
 **Options**
 
