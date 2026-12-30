@@ -27,7 +27,7 @@
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "@fontsource-variable/mona-sans": "6.0.1",
     "@timmo001/docs-kit": "0.117.0",
-    "@timmo001/groundwork-tokens": "0.116.0",
+    "@timmo001/groundwork-tokens": "0.117.0",
     "blume": "2.3.2",
     "sharp": "0.35.6"
   },
