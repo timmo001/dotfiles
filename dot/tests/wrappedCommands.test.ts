@@ -297,6 +297,64 @@ describe("trusting mise config through the environment", () => {
   });
 });
 
+describe("a subcommand of ha or ha-bridge that can't be read", () => {
+  test.each([
+    "C=restart; ha core $C",
+    "ha core re$(true)start",
+    'C=restart; ha core "$C"',
+    "ha core re{start,}",
+    "ha core resta?t",
+    'C="core restart"; ha $C',
+    "ha $X restart",
+    'H="ha core"; $H $C',
+    "ha --no-progress core $C",
+    "ha --endpoint x core $C",
+    "ha --endpoint $X info",
+    'ha --endpoint "${=X}" core info',
+    'ha --endpoint "$@" core info',
+    "S=restart; ha-bridge homeassistant $S",
+    "ha-bridge hassio $S",
+    "ha-bridge update $S update.x",
+    "ha-bridge $G restart",
+    "ha-bridge agent call $T '{}'",
+    "ha-bridge --log-level debug homeassistant $S",
+    "bash -c 'ha core $1' _ restart",
+    "ssh root@box 'C=restart; ha core $C'",
+    "ssh root@box ha core '$C'",
+    "C=restart; /opt/bin/ha core $C",
+    "find . -exec ha core {} \\;",
+    "sudo -u root ha core $C",
+    "echo restart | xargs ha core",
+    "echo restart | xargs -I% ha core %",
+    "echo core restart | xargs ha",
+    "echo restart | sudo xargs ha core",
+    "echo restart | xargs ssh root@box ha core",
+    "echo restart | xargs ha-bridge homeassistant",
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "ha core info",
+    "ha apps info $SLUG",
+    'ha apps logs "$SLUG"',
+    "ha core logs --lines $N",
+    'ha --endpoint "$URL" core info',
+    "ha-bridge get sensor.$X",
+    'ha-bridge --socket "$SOCK" get light.x',
+    'ha-bridge light "$ACTION" light.x',
+    'ha-bridge homeassistant check-config --socket "$SOCK"',
+    'ha-bridge agent call get_state "$JSON"',
+    "echo x | xargs ha core info",
+    "find . -name '*.py' | xargs grep ha",
+    'sudo grep ha "$file"',
+    'ssh root@box grep ha "$log" /var/log/syslog',
+    "echo ha $X",
+  ])("leaves: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+});
+
 describe("without the parser", () => {
   const missing = loadParser(() => Promise.reject(new Error("missing")));
 
