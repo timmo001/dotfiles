@@ -159,6 +159,7 @@ import {
   screenSetup,
   screenStatus,
 } from "../commands/Screen.js";
+import { screenSensor } from "../commands/ScreenSensor.js";
 import { applyStationSystem } from "../lib/stationSystem.js";
 import { tunnelRun } from "../commands/Tunnel.js";
 import { privatePkgPublish } from "../commands/PrivatePkgPublish.js";
@@ -1446,6 +1447,29 @@ const screenCommand = describe(
         {
           description:
             "Gaming mode runs the Steam Deck client, whose betas are steamdeck_publicbeta and steamdeck_beta, and the desktop runs the normal client, whose beta is publicbeta. Both keep the choice in ~/.local/share/Steam/package/beta and reset a name they don't know to stable, so a beta chosen in one mode was lost in the other. This rewrites the file into the name the given mode's client understands: publicbeta becomes steamdeck_publicbeta for gaming mode, a Steam Deck beta becomes publicbeta for the desktop, and steamdeck_stable becomes the desktop's stable. steam-launcher.service runs the game form before gaming mode's Steam starts, and the desktop's Steam and Big Picture shortcuts run the desktop form.",
+        },
+      ),
+      describe(
+        Command.make(
+          "sensor",
+          {
+            id: text(
+              "id",
+              "Publish a throwaway sensor with this object id instead",
+            ),
+            remove: bool(
+              "remove",
+              "Take the sensor out of Home Assistant and exit",
+            ),
+          },
+          ({ id, remove }) =>
+            screenSensor({ id: Option.getOrUndefined(id), remove }),
+        ),
+        "Publish what's on screen to Home Assistant (used by dot-screen-sensor.service)",
+        ["dot screen sensor --remove"],
+        {
+          description:
+            "Keeps sensor.station_tv_screen (desktop, game_mode, laptop, other or off) current through ha-bridge and MQTT discovery, following systemd's D-Bus signals and the Moonlight state file. moonlight is laptop when the laptop is streaming and other for any other host. Because every switch restarts the login manager, the last value is held until the new one is up: off shows once the login manager has been down for 12 seconds, or at the login screen for 45. The sensor is unavailable while the service is stopped, and expires 3 minutes after Station stops sending. --remove clears its retained messages.",
         },
       ),
       describe(

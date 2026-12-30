@@ -17,6 +17,7 @@ search:
     - screen steam-beta
     - screen steam-beta game
     - screen steam-beta desktop
+    - screen sensor
     - screen status
 ---
 
@@ -288,6 +289,30 @@ dot screen steam-beta desktop [flags]
 
 ```bash
 dot screen steam-beta desktop
+```
+
+## `dot screen sensor`
+
+Publish what's on screen to Home Assistant (used by dot-screen-sensor.service)
+
+```text
+dot screen sensor [flags]
+```
+
+Keeps sensor.station_tv_screen (desktop, game_mode, laptop, other or off) current through ha-bridge and MQTT discovery, following systemd's D-Bus signals and the Moonlight state file. moonlight is laptop when the laptop is streaming and other for any other host. Because every switch restarts the login manager, the last value is held until the new one is up: off shows once the login manager has been down for 12 seconds, or at the login screen for 45. The sensor is unavailable while the service is stopped, and expires 3 minutes after Station stops sending. --remove clears its retained messages.
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--id` `<string>` | Publish a throwaway sensor with this object id instead |
+| `--remove` | Take the sensor out of Home Assistant and exit |
+| `--help` `-h` | Show help information |
+
+**Examples**
+
+```bash
+dot screen sensor --remove
 ```
 
 ## `dot screen status`

@@ -1,0 +1,15 @@
+[Unit]
+Description=Publish what's on Station's TV to Home Assistant
+# Stopping before ha-bridge and the bus lets it mark the sensor unavailable.
+After=ha-bridge.service dbus.service
+Wants=ha-bridge.service
+OnFailure=dot-service-failed@%n.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/dot screen sensor
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

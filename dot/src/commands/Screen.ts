@@ -14,7 +14,7 @@ import { HOME_DIR, STATE_DIR } from "../lib/paths.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 
 /** Plasma Login Manager, which logs in to the chosen session on the TV. */
-const LOGIN_MANAGER = "plasmalogin.service";
+export const LOGIN_MANAGER = "plasmalogin.service";
 
 /** CachyOS's helper that writes the login manager's autologin session. */
 const SET_SESSION = "/usr/lib/steamos/steam-set-session";
@@ -41,10 +41,10 @@ const MOONLIGHT_SESSION_FILE = join(
 );
 
 /** This user's runtime directory, cleared at logout and boot. */
-const RUNTIME_DIR = `/run/user/${process.getuid?.() ?? 1000}`;
+export const RUNTIME_DIR = `/run/user/${process.getuid?.() ?? 1000}`;
 
 /** The stream dot screen moonlight asked for, kept while it's on screen. */
-const MOONLIGHT_STATE = join(RUNTIME_DIR, "dot-screen-moonlight.json");
+export const MOONLIGHT_STATE = join(RUNTIME_DIR, "dot-screen-moonlight.json");
 
 /** gamescope's mode file for the Moonlight session. */
 const MOONLIGHT_MODES = join(RUNTIME_DIR, "dot-screen-moonlight-modes.cfg");
@@ -105,7 +105,7 @@ const say = (line: string) =>
   Effect.sync(() => process.stdout.write(`${line}\n`));
 
 /** The Moonlight stream on screen, if there is one. */
-const readMoonlightState = Effect.gen(function* () {
+export const readMoonlightState = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   return yield* fs
@@ -599,7 +599,7 @@ const readNextLogin = Effect.gen(function* () {
 }).pipe(Effect.withSpan("Screen.readNextLogin"));
 
 /** What's on screen now. */
-const onScreen = Effect.gen(function* () {
+export const onScreen = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   const active = (unit: string, user: boolean) =>
