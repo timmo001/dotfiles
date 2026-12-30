@@ -640,17 +640,9 @@ const rememberScreen = Effect.fn("Screen.rememberScreen")(function* (
       ? Option.getOrUndefined(yield* readMoonlightState)
       : undefined;
 
+  // Encoding keeps the stream's own fields, not the session's.
   const last: LastScreen = state
-    ? {
-        screen: current,
-        stream: {
-          host: state.host,
-          width: state.width,
-          height: state.height,
-          fps: state.fps,
-          ...(state.app === undefined ? {} : { app: state.app }),
-        },
-      }
+    ? { screen: current, stream: state }
     : { screen: current };
 
   yield* fs.makeDirectory(dirname(LAST_SCREEN), { recursive: true });
