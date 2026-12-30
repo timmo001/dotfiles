@@ -32,6 +32,7 @@ const call = (name: string, input: Record<string, string | boolean | string[]>) 
 };
 
 const variables = [
+  "PATH",
   "HOME",
   "GIT_CONFIG_GLOBAL",
   "GIT_AUTHOR_NAME",
@@ -367,6 +368,61 @@ test("what an agents' worktree holds still counts once it's moved among the agen
 
   expect(await change(`git worktree remove ${at}`)).toEqual({ losing: [at], moved: [] });
 });
+
+/** A `git` first on the path that does `instead` when asked `question`, and is git for everything else. */
+const gitThatFails = async (question: string, instead: string) => {
+  const bin = join(root, "bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(
+    join(bin, "git"),
+    `#!/bin/sh\ncase "$*" in *'${question}'*) ${instead} ;; esac\nPATH='${process.env.PATH}' exec git "$@"\n`,
+    { mode: 0o755 },
+  );
+  process.env.PATH = `${bin}:${process.env.PATH}`;
+};
+
+const judgeRemoval = async (line: string) =>
+  (
+    await judgeShell({
+      resources: [line],
+      line,
+      directory: repo,
+      incoming: "allow",
+      rules: [{ action: "shell", resource: "*", effect: "allow" }],
+      loses: removalLoses,
+      parser: loadParser(),
+    })
+  ).effect;
+
+for (const [how, instead] of [
+  ["fails", "exit 1"],
+  ["is too slow", "exec sleep 3"],
+] as const) {
+  // Each check waits git out, which is slow on purpose.
+  test(`a removal by short name asks when git's list of worktrees ${how}`, async () => {
+    await gitThatFails("worktree list", instead);
+
+    expect(await change("git worktree remove theirs")).toEqual({ ...nothing, unjudged: true });
+    expect(await change(`git worktree move theirs ${scratch}/x`)).toEqual({ ...nothing, unjudged: true });
+    expect(await judgeRemoval("git worktree remove theirs")).toBe("ask");
+  }, 20_000);
+
+  test(`a removal asks when git's answer about its commits ${how}`, async () => {
+    await gitThatFails("log -g", instead);
+
+    expect(await change(`git worktree remove ${theirs}`)).toEqual({ ...nothing, unjudged: true });
+    expect(await judgeRemoval(`git worktree remove ${theirs}`)).toBe("ask");
+  }, 20_000);
+}
+
+test("a move is still marked when git is slow", async () => {
+  await gitThatFails("worktree list", "sleep 2");
+
+  await markMovedAsTheirs(`git worktree move theirs ${scratch}/moved`, repo);
+  sh(`git worktree move '${theirs}' '${scratch}/moved'`);
+
+  expect(agentMade(join(scratch, "moved"))).toBe(false);
+}, 20_000);
 
 test("the tool marks what it adds where git puts it", async () => {
   await linkDown();

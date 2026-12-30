@@ -13,7 +13,11 @@ const MARK = "made-by-agent";
 /** Outweighs the folder a worktree is in. */
 const NOT_MADE = "not-made-by-agent";
 
+/** How long git gets for one command's questions before they count as unanswered. */
 const PATIENCE = 1500;
+
+/** Marking has no prompt to fall back on, so git gets far longer. */
+const MARKING_PATIENCE = 30_000;
 
 const folders = (): readonly string[] => [
   "/tmp/opencode",
@@ -331,10 +335,20 @@ const readSteps = (line: string, directory: string | undefined): readonly Step[]
   return steps;
 };
 
+/** git didn't say, in time or at all. */
+const UNKNOWN = Symbol("unknown");
+
 /** The worktree a word names, as git finds it: the only one ending that way, or else the path itself. */
-const named = async (until: number, cwd: string | undefined, raw: string): Promise<string | undefined> => {
+const named = async (
+  until: number,
+  cwd: string | undefined,
+  raw: string,
+): Promise<string | typeof UNKNOWN | undefined> => {
   const list = cwd === undefined ? undefined : await git(until, cwd, ["worktree", "list", "--porcelain"]);
   const value = raw.startsWith("~") ? placed(cwd, raw) : unquoted(raw);
+
+  // Only the list says which worktree a short name stands for.
+  if (cwd !== undefined && list === undefined && value?.startsWith("/") !== true) return UNKNOWN;
 
   const ending = (list ?? "")
     .split("\n")
@@ -361,22 +375,24 @@ const worktreeTop = (directory: string): string => {
 /** The name git has for a worktree, which it keeps when moved into a folder that's already there. */
 const recordedName = (folder: string) => basename(dirname(text(join(folder, "gitdir")) ?? ""));
 
-const hasLooseCommits = async (until: number, path: string): Promise<boolean> => {
+/** Whether removing the worktree would drop commits, or undefined when git didn't say. */
+const hasLooseCommits = async (until: number, path: string): Promise<boolean | undefined> => {
   const reflog = await git(until, path, ["log", "-g", "-n", "1000", "--format=%H", "HEAD", "--"]);
+
+  if (reflog === undefined) return undefined;
 
   const loose = await git(until, path, [
     "rev-list",
     "--max-count=1",
     "HEAD",
-    ...new Set((reflog ?? "").split("\n").filter((sha) => sha !== "")),
+    ...new Set(reflog.split("\n").filter((sha) => sha !== "")),
     "--not",
     "--branches",
     "--tags",
     "--remotes",
   ]);
 
-  // One that can't be checked counts as holding some.
-  return loose !== "";
+  return loose === undefined ? undefined : loose !== "";
 };
 
 export type WorktreeChange =
@@ -386,21 +402,24 @@ export type WorktreeChange =
       readonly losing: readonly string[];
       /** Git's folders for those it moves among the agents', which agents didn't make. */
       readonly moved: readonly string[];
+      /** Git didn't answer about something in it, so what it takes isn't known. */
+      readonly unjudged?: true;
     };
 
 /**
  * What a shell line's `git worktree` commands would take from whom. `directory` is where the line runs, and
- * `loses` says whether removing a worktree would lose something.
+ * `loses` says whether removing a worktree would lose something. `marking` looks only at what moves.
  */
 export const worktreeChange = async (
   line: string,
   directory: string | undefined,
   loses: (path: string) => Promise<boolean>,
+  marking = false,
 ): Promise<WorktreeChange> => {
-  const until = Date.now() + PATIENCE;
   const losing: string[] = [];
   const moved: string[] = [];
   let moving = false;
+  let unjudged = false;
 
   try {
     const steps = readSteps(line, directory);
@@ -408,6 +427,8 @@ export const worktreeChange = async (
     if (steps === undefined) return { refusal: UNREADABLE };
 
     for (const { cwd, sub, args } of steps) {
+      const until = Date.now() + (marking ? MARKING_PATIENCE : PATIENCE);
+
       // What's at a path once something has moved isn't what's there now.
       if (moving && /^(?:add|remove|move|repair)$/.test(sub)) return { refusal: UNREADABLE };
 
@@ -418,6 +439,8 @@ export const worktreeChange = async (
       const paths = args.filter((word, index) => index !== end && !options.includes(word));
 
       if (sub === "remove") {
+        if (marking) continue;
+
         if (options.some((word) => /^(?:-f+|--f(?:o(?:r(?:ce?)?)?)?)$/.test(unquoted(word)))) return { refusal: FORCED };
 
         const [path] = paths;
@@ -427,14 +450,22 @@ export const worktreeChange = async (
 
         const target = await named(until, cwd, path);
 
+        if (target === UNKNOWN) {
+          unjudged = true;
+          continue;
+        }
+
         if (target === undefined && placed(cwd, path) === undefined) return { refusal: UNREADABLE };
 
         // Git refuses anything that isn't a linked worktree, the main checkout included.
         if (target === undefined || gitFolder(target) === undefined) continue;
 
-        if (await hasLooseCommits(until, target)) return { refusal: LOOSE };
+        const loose = await hasLooseCommits(until, target);
 
-        if ((await theirRepositories(target)).length > 0 || (!agentMade(target) && (await loses(target))))
+        if (loose === true) return { refusal: LOOSE };
+
+        if (loose === undefined) unjudged = true;
+        else if ((await theirRepositories(target)).length > 0 || (!agentMade(target) && (await loses(target))))
           losing.push(target);
       } else if (sub === "move") {
         const [from, to] = paths;
@@ -443,6 +474,11 @@ export const worktreeChange = async (
 
         const source = await named(until, cwd, from);
         const destination = landed(cwd, to);
+
+        if (source === UNKNOWN) {
+          unjudged = true;
+          continue;
+        }
 
         if (source === undefined || destination === undefined) return { refusal: UNREADABLE };
 
@@ -481,14 +517,14 @@ export const worktreeChange = async (
     return { refusal: UNREADABLE };
   }
 
-  return { losing, moved };
+  return unjudged ? { losing, moved, unjudged } : { losing, moved };
 };
 
 /** Before a line moves worktrees, mark those agents didn't make, so their new folder doesn't speak for them. */
 export const markMovedAsTheirs = async (line: string, directory: string): Promise<void> => {
   if (!/\bworktree\s+(?:move|repair)\b/.test(line)) return;
 
-  const change = await worktreeChange(line, directory, async () => false);
+  const change = await worktreeChange(line, directory, async () => false, true);
 
   if ("refusal" in change) return;
 
