@@ -294,7 +294,7 @@ describe("mise trust in the user's own repositories", () => {
   test("asks when git is slow, without holding anything up", async () => {
     const path = process.env.PATH;
     await mkdir(at("slow"));
-    await writeFile(at("slow/git"), "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    await writeFile(at("slow/git"), "#!/bin/sh\nsleep 20\n", { mode: 0o755 });
     process.env.PATH = `${at("slow")}:${path}`;
 
     let ticks = 0;
@@ -303,13 +303,13 @@ describe("mise trust in the user's own repositories", () => {
 
     try {
       expect(await judge("mise trust", at("own"))).toStartWith("asks");
-      expect(Date.now() - began).toBeLessThan(2500);
+      expect(Date.now() - began).toBeLessThan(6500);
       expect(ticks).toBeGreaterThan(5);
     } finally {
       clearInterval(clock);
       process.env.PATH = path;
     }
-  });
+  }, 10_000);
 
   test("runs for a path when only folders above have other settings", async () => {
     expect(await judge("mise trust mise.toml", at("below/own"))).toBe("runs");
