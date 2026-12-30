@@ -4029,7 +4029,7 @@ const overlayCommand = describe(
         ["dot overlay play-pause"],
         {
           description:
-            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front goes through its browser's player when that's playing the page, and otherwise gets Space, as YouTube takes it, or K for Twitch's player, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. A Kestrel page always gets Space. The play button on the media screen's view runs it.",
+            "A player in front, such as mpv (with mpv-mpris), goes through playerctl. A web page in front goes through its browser's player when that's playing the page, and otherwise gets Space, as YouTube takes it, through a moment's focus that then goes back, since a browser's windows share one player that could be playing another tab. A Kestrel page always gets Space, and Twitch's player always gets K. The play button on the media screen's view runs it.",
         },
       ),
       describe(

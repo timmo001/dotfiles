@@ -170,16 +170,17 @@ Item {
         // Set by dot overlay copy: its own player, or "" for a copied page,
         // and whether that page's tab is muted
         mpris: record ? record.mpris : undefined,
-        muted: record ? record.muted : undefined
+        muted: record ? record.muted : undefined,
+        // Twitch's player, by its window class
+        twitch: !!toplevels[i].wayland && String(toplevels[i].wayland.appId).indexOf("chrome-player.twitch.tv__") === 0
       })
     }
     return found
   }
 
-  // Whether the volume buttons have something to control: a player, or a
-  // Kestrel page in front, which has volume keys
-  readonly property bool mediaPlayer: !root.copyFront && (root.mediaWindows.some(function(window) { return window.player }) ||
-    (root.frontWindow !== null && root.frontWindow.kestrel))
+  // Whether the volume buttons have something to control: the window in front
+  // is a player, or a Kestrel page, which has volume keys
+  readonly property bool mediaPlayer: root.frontWindow !== null && (root.frontWindow.player || root.frontWindow.kestrel)
 
   // The window filling the media screen, as dot overlay records it, else
   // the newest
@@ -203,10 +204,11 @@ Item {
   // artist is in the window's title, as mpv's and a Twitch or YouTube page's
   // are. A browser has one player for all its tabs, following whichever
   // played last, so this is null while it's playing another tab. It's always
-  // null for a Kestrel page, so its buttons go to the page through dot.
+  // null for a Kestrel page or Twitch's player, so their buttons go to the
+  // window through dot.
   readonly property var frontPlayer: {
     var window = root.frontWindow
-    if (!window || window.kestrel) return null
+    if (!window || window.kestrel || window.twitch) return null
     var title = String(window.title || "").toLowerCase()
     var players = Mpris.players ? Mpris.players.values : []
     // A copy has the original's title, so it names its own player

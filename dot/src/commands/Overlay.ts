@@ -197,6 +197,7 @@ const recordOpened = Effect.fn("Overlay.recordOpened")(function* (
   window: Client,
   by: string,
   target?: string,
+  aspect?: string,
 ) {
   // Twitch's player calls every channel "Twitch"
   const name = target === undefined ? undefined : twitchChannel(target);
@@ -211,7 +212,11 @@ const recordOpened = Effect.fn("Overlay.recordOpened")(function* (
 
   yield* writeOpened({
     ...(yield* readOpened),
-    [window.address]: target === undefined ? record : { ...record, target },
+    [window.address]: {
+      ...record,
+      ...(target !== undefined && { target }),
+      ...(aspect !== undefined && { aspect }),
+    },
   });
 });
 
@@ -1098,7 +1103,9 @@ export const overlayMove = Effect.gen(function* () {
   yield* dispatch(
     `hl.dsp.window.move({ workspace = "${WORKSPACE}", follow = false, window = "address:${window.address}" })`,
   );
-  yield* recordOpened(window, "you");
+  // One sent off and moved back is still recorded as what it was
+  const sent = (yield* readOpened)[window.address];
+  yield* recordOpened(window, "you", sent?.target, sent?.aspect);
   yield* fillScreen(window.address, "fullscreen");
   yield* reveal;
   yield* say(`Moved ${window.title} onto the media screen.`);
@@ -1601,25 +1608,30 @@ const frontPage = Effect.gen(function* () {
 /**
  * Play or pause what's in front on the media screen: a player through
  * playerctl, a web page through its browser's player when that's playing
- * the page, else with Space, as YouTube takes it, or K for Twitch's player.
- * A Kestrel page always gets Space.
+ * the page, else with Space, as YouTube takes it. A Kestrel page always gets
+ * Space, and Twitch's player always gets K.
  */
 export const overlayPlayPause = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
   const page = yield* frontPage;
 
-  // A copy's title matches the original's, so the browser's player would
-  // pause that instead
+  // Twitch's player only takes Space once you've clicked into it
+  const twitch =
+    Option.isSome(page) &&
+    page.value.window.class.startsWith(TWITCH_PLAYER_CLASS);
+
+  // A copy's title matches the original's, and a Twitch channel's matches
+  // your own tab of it, so the browser's player could pause that instead
   const pagePlaying =
-    Option.isSome(page) && !page.value.kestrel && page.value.muted === undefined
+    Option.isSome(page) &&
+    !twitch &&
+    !page.value.kestrel &&
+    page.value.muted === undefined
       ? yield* pagePlayer(page.value.window)
       : Option.none<string>();
 
   if (Option.isSome(page) && Option.isNone(pagePlaying)) {
-    // Twitch's player only takes Space once you've clicked into it
-    const key = page.value.window.class.startsWith(TWITCH_PLAYER_CLASS)
-      ? "k"
-      : "space";
+    const key = twitch ? "k" : "space";
 
     yield* pressKey(page.value.window, key);
     yield* say(
