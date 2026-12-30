@@ -38,6 +38,8 @@ export interface CopyPage {
   readonly title: string;
   readonly width: number;
   readonly height: number;
+  /** The address dot opened the copy at, when it marked it with one. */
+  readonly url?: string;
 }
 
 const BROWSER =

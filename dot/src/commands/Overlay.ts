@@ -1419,12 +1419,6 @@ export const overlayApp = Effect.fn("Overlay.app")(function* (
 });
 
 /**
- * The MPRIS player to control: the front window's, or else the newest other
- * player on the media screen. Players are matched to windows by the process
- * that owns them on the session bus, since mpv's player name doesn't carry
- * its pid.
- */
-/**
  * Every MPRIS player, by the process that owns it on the session bus, since
  * mpv's player name doesn't carry its pid.
  */
