@@ -9,8 +9,7 @@
 #   One that an unarchived OpenCode session works in stays, as does one with
 #   ignored files that can't be rebuilt, such as .env or a database, or in
 #   agent-scratch any that aren't packages, caches or builds.
-# - In ~/.cache/agent-scratch, node_modules and .venv, clones with everything
-#   pushed, and the .cache folders of made-up homes. The rest of that folder
+# - node_modules and .venv in ~/.cache/agent-scratch. The rest of that folder
 #   (drafts, screenshots, rollback records) is meant to last, so it stays.
 # - Android emulators, which each project's Android task makes again.
 #
@@ -227,52 +226,6 @@ prune_scratch() {
   echo "Scratch: $removed package folders"
 }
 
-# Whether everything in a clone of its own is on a remote elsewhere: nothing
-# uncommitted, stashed or only on a local branch or tag. One with submodules or
-# linked worktrees is kept, as is one cloned from a path on this machine.
-clone_pushed() {
-  local origin status unpushed
-  [[ ! -e $1/.git/modules && ! -e $1/.git/worktrees ]] || return 1
-  origin=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
-  [[ $origin =~ ^(https|ssh)://|^git@[^/]+: ]] || return 1
-  status=$(git -C "$1" --no-optional-locks status --porcelain) || return 1
-  [[ -z $status ]] || return 1
-  unpushed=$(git -C "$1" rev-list --max-count=1 --all HEAD --not --remotes=origin) || return 1
-  [[ -z $unpushed ]]
-}
-
-prune_clones() {
-  local dir removed=0 kept=0
-  local -a found
-  mapfile -d '' -t found < <(find "$SCRATCH" -type d \( ! \( -readable -executable \) -prune -o \( -name node_modules -o -name .venv -o -name .cache \) -prune -o -name .git -prune -printf '%h\0' \))
-  for dir in "${found[@]}"; do
-    # One inside a clone that has just gone.
-    [[ -d $dir/.git ]] || continue
-    if ! idle "$dir" "$idle_hours" || has_unreadable "$dir" || ! clone_pushed "$dir" || has_secrets_or_data "$dir" || has_drafts "$dir" || in_session "$dir" || used "$dir"; then
-      kept=$((kept + 1))
-      continue
-    fi
-    if $dry_run; then echo "Would remove clone $dir"; else remove "$dir" || continue; fi
-    removed=$((removed + 1))
-  done
-  echo "Clones: $removed pushed, $kept kept"
-}
-
-# The caches of the made-up homes tests run in, which each fill with a full set
-# of packages. They go by their own time, as the folder around them is often in
-# use for days. One with an agent's own work inside is kept.
-prune_caches() {
-  local dir removed=0
-  local -a found
-  mapfile -d '' -t found < <(find "$SCRATCH" -type d \( ! \( -readable -executable \) -prune -o \( -name node_modules -o -name .venv -o -name .git \) -prune -o -name .cache -prune -print0 \))
-  for dir in "${found[@]}"; do
-    if [[ -e $dir/agent-scratch || -e $dir/upkeep/worktrees ]] || ! idle "$dir" "$idle_hours" || has_unreadable "$dir" || used "$dir"; then continue; fi
-    if $dry_run; then echo "Would remove cache $dir"; else remove "$dir" || continue; fi
-    removed=$((removed + 1))
-  done
-  echo "Caches: $removed"
-}
-
 prune_emulators() {
   local dir name removed=0
   for dir in "$EMULATORS"/*.avd/; do
@@ -288,6 +241,4 @@ prune_emulators() {
 
 prune_worktrees
 prune_scratch
-prune_clones
-prune_caches
 prune_emulators
