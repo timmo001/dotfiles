@@ -1,0 +1,46 @@
+#!/bin/sh
+# Get the desktop ready for a stream to Station's TV, and put it back after.
+# Sunshine runs this around each app in ~/.config/sunshine/apps.json.
+#
+# on:  turn off the portrait monitor, since Sunshine otherwise streams that one
+#      (LizardByte/Sunshine#6134), and stop the desktop locking itself, since
+#      playing with a controller doesn't count as using it.
+# off: undo both, leaving Stay Awake on if it was on already.
+set -eu
+
+monitor=DP-1
+saved="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/stream-screens"
+
+case "${1:-}" in
+on)
+  # Starting again before the last stream was put back keeps what it saved.
+  if [ ! -d "$saved" ]; then
+    mkdir "$saved"
+    hyprctl -j monitors | jq -r --arg name "$monitor" '
+      .[] | select(.name == $name)
+      | "hl.monitor({ output = \"\(.name)\", mode = \"\(.width)x\(.height)@\(.refreshRate * 100 | round / 100)Hz\", position = \"\(.x)x\(.y)\", scale = \(.scale), transform = \(.transform), disabled = false })"
+    ' >"$saved/monitor"
+    omarchy-toggle-idle status | jq -r .enabled >"$saved/stay-awake"
+  fi
+
+  hyprctl eval "hl.monitor({ output = \"$monitor\", disabled = true })"
+  omarchy-toggle-idle stay-awake
+  ;;
+off)
+  [ -d "$saved" ] || exit 0
+
+  if [ -s "$saved/monitor" ]; then
+    hyprctl eval "$(cat "$saved/monitor")"
+  fi
+
+  if [ "$(cat "$saved/stay-awake")" != true ]; then
+    omarchy-toggle-idle allow-idle
+  fi
+
+  rm -r "$saved"
+  ;;
+*)
+  echo "Usage: stream-screens on|off" >&2
+  exit 2
+  ;;
+esac
