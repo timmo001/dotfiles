@@ -23,6 +23,7 @@ async function activeTabs(): Promise<readonly ActiveTab[]> {
       .filter((tab) => tab.active && tab.id !== undefined)
       .map((tab) => ({
         id: tab.id ?? 0,
+        url: tab.url || tab.pendingUrl || "",
         title: tab.title ?? "",
         width: window.width ?? 0,
         height: window.height ?? 0,

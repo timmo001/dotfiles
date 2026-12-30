@@ -79,6 +79,8 @@ const State = Schema.fromJsonString(
     copy: Schema.String,
     /** A web page, muted by its tab rather than a player's volume. */
     page: Schema.Boolean,
+    /** The copy's address when only its tab has it, to find the tab by. */
+    url: Schema.optionalKey(Schema.String),
     /** Whether you had the media screen hidden when you asked for the copy. */
     wasHidden: Schema.Boolean,
     /** Whether hiding it muted it, so coming back gives the sound back. */
@@ -357,7 +359,7 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
   // left empty and turned off in between
   yield* systemctl("stop", UNIT).pipe(Effect.ignore);
 
-  const launch = yield* launchFor(
+  const planned = yield* launchFor(
     source.target,
     [
       "--volume=0",
@@ -368,6 +370,21 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
     ],
     true,
   );
+
+  // Twitch's player calls every tab "Twitch", so the copy's is given an
+  // address no other tab has, to be muted by
+  let url: string | undefined;
+
+  if (
+    planned.kind === "webapp" &&
+    planned.url.startsWith("https://player.twitch.tv/")
+  ) {
+    const marked = new URL(planned.url);
+    marked.searchParams.set("dot-copy", String(Date.now()));
+    url = marked.href;
+  }
+
+  const launch = url === undefined ? planned : { kind: "webapp" as const, url };
 
   const view = yield* currentView;
   const marked = Option.isSome(yield* readAway);
@@ -413,10 +430,7 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
         // The shell would take the original's player for the copy's by title
         mpris: player,
         ...(page && { muted: true }),
-        ...(launch.kind === "webapp" &&
-          launch.url.startsWith("https://player.twitch.tv/") && {
-            playerMuted: true,
-          }),
+        ...(url !== undefined && { playerMuted: true }),
       },
     });
 
@@ -424,6 +438,7 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
     original: window.address,
     copy: landed.address,
     page,
+    ...(url !== undefined && { url }),
     wasHidden,
     sound: false,
   });
@@ -621,8 +636,9 @@ const hush = Effect.fn("OverlayWindowCopy.hush")(function* (
 
 /**
  * Ask the dot links extension to mute the copy's tab, or to let it go. It
- * finds the tab by title and size among unfocused windows, so nothing is asked
- * while the copy has focus, or the original could not be told from it.
+ * finds the tab by the copy's own address, or else by title and size among
+ * unfocused windows, so then nothing is asked while the copy has focus, or the
+ * original could not be told from it.
  */
 const mutePage = Effect.fn("OverlayWindowCopy.mutePage")(function* (
   state: State,
@@ -649,13 +665,21 @@ const mutePage = Effect.fn("OverlayWindowCopy.mutePage")(function* (
       client.size[1] === height,
   );
 
-  if (copy.focusHistoryID === 0 || alike) return;
+  if (state.url === undefined && (copy.focusHistoryID === 0 || alike)) return;
 
   writeFileAtomic(
     copyViewFile(),
     JSON.stringify({
       pid: process.pid,
-      pages: [{ address, title, width, height }],
+      pages: [
+        {
+          address,
+          title,
+          width,
+          height,
+          ...(state.url !== undefined && { url: state.url }),
+        },
+      ],
     }),
   );
 });

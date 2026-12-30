@@ -15,9 +15,10 @@ const { tabFor }: Extension = await import(
 
 interface Extension {
   readonly tabFor: (
-    page: { title: string; width: number; height: number },
+    page: { title: string; width: number; height: number; url?: string },
     tabs: readonly {
       id: number;
+      url: string;
       title: string;
       width: number;
       height: number;
@@ -80,9 +81,42 @@ const tab = gen.record({
 });
 
 propTest(
+  "a copy with an address of its own is muted whatever else looks like it",
+  property(gen.array(tab, { maxLength: 4 }), (others) => {
+    const open = [
+      ...others.map((each) => ({ ...each, height: 1, url: "https://a.test/" })),
+      {
+        title: "a",
+        width: 1,
+        height: 1,
+        focused: true,
+        url: "https://b.test/?c=1&dot-copy=7",
+      },
+    ].map((each, id) => ({ ...each, id }));
+
+    // The page has put its parameters in its own order
+    const page = {
+      title: "a",
+      width: 1,
+      height: 1,
+      url: "https://b.test/?dot-copy=7&c=1",
+    };
+
+    expect(tabFor(page, open)).toBe(others.length);
+    expect(tabFor(page, open.slice(0, -1))).toBeUndefined();
+  }),
+);
+
+propTest(
   "a tab is muted only when it is the one it could be, and not in front of you",
   property(gen.array(tab, { maxLength: 4 }), (tabs) => {
-    const open = tabs.map((each, id) => ({ ...each, id, height: 1 }));
+    const open = tabs.map((each, id) => ({
+      ...each,
+      id,
+      height: 1,
+      url: "https://a.test/",
+    }));
+
     const chosen = tabFor({ title: "a - Chromium", width: 1, height: 1 }, open);
 
     if (chosen === undefined) return;

@@ -57,6 +57,7 @@ const Page = Schema.Struct({
   title: Schema.String,
   width: Schema.Finite,
   height: Schema.Finite,
+  url: Schema.optionalKey(Schema.String),
 });
 
 const View = Schema.fromJsonString(
