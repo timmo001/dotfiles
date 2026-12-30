@@ -232,6 +232,16 @@ local function emptied()
   return away() and #hl.get_workspace_windows(selector()) == 0
 end
 
+-- Whether the hidden screen is tiled in a wl-mirror window (dot overlay view)
+local function mirrored()
+  for _, window in ipairs(hl.get_windows()) do
+    if window.class == "at.yrlf.wl_mirror" and window.title:find(OUTPUT, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
 local function settle()
   if not copy then
     return
@@ -260,6 +270,10 @@ local function settle()
     fit(on)
   end
   leave()
+  -- You're back on it, so its mirror would only show the spare screen
+  if not away() and mirrored() then
+    hl.exec_cmd("dot overlay view corner")
+  end
   frame()
   write()
   if emptied() then
