@@ -37,7 +37,6 @@ import {
   overlayBorder,
   overlayCamera,
   overlayClose,
-  overlayCopyWorkspace,
   overlayLabel,
   overlayMove,
   overlayMute,
@@ -61,6 +60,7 @@ import {
   overlayCopyStop,
   overlayWindowCopy,
   overlayWindowCopyFollow,
+  overlayWorkspaceCopy,
 } from "../commands/OverlayWindowCopy.js";
 import { agentsSync } from "../commands/AgentsSync.js";
 import { agentOxlint } from "../commands/AgentOxlint.js";
@@ -3891,14 +3891,12 @@ const overlayCommand = describe(
         Command.make("copy", {}, () => overlayWindowCopy).pipe(
           Command.withSubcommands([
             describe(
-              Command.make("workspace", {}, () =>
-                overlayCopyWorkspace(undefined),
-              ),
+              Command.make("workspace", {}, () => overlayWorkspaceCopy),
               "Show the focused workspace on the media screen while you're elsewhere, or put it back",
               ["dot overlay copy workspace"],
               {
                 description:
-                  "Super + Alt + Shift + O runs it. Nothing moves until you leave the workspace: it then sits on a hidden screen the shape of its monitor, so no window changes size, and the media screen shows it, with the usual view, take over, place, size, opacity, padding and border. Going back to it by any route brings it home, and leaving it shows it again. Nothing is muted or paused. The key again, or closing it, puts it back and closes none of its windows. It steps in turn with what else is on the media screen (dot overlay next). It comes back to a monitor if the shell restarts, a monitor is unplugged, the hidden screen goes or the computer is suspended.",
+                  "Super + Alt + Shift + O runs it. Nothing moves until you leave the workspace: it then sits on a hidden screen the shape of its monitor, so no window changes size, and the media screen shows it, with the usual view, take over, place, size, opacity, padding and border. Going back to it by any route brings it home, and leaving it shows it again. Nothing is muted or paused. The key again, or closing it, puts it back and closes none of its windows. One copy is on at a time: this ends a window's copy. It steps in turn with what else is on the media screen (dot overlay next). It comes back to a monitor if the shell restarts, a monitor is unplugged, the hidden screen goes or the computer is suspended.",
               },
             ),
             describe(
@@ -3918,7 +3916,7 @@ const overlayCommand = describe(
         ["dot overlay copy", "dot overlay copy workspace"],
         {
           description:
-            "Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube and Twitch play in mpv, without chat, a YouTube video from about where you were. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, stays where it is: its workspace is copied as dot overlay copy workspace does, and only that window shows.",
+            "Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube and Twitch play in mpv, without chat, a YouTube video from about where you were. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, stays where it is: its workspace is copied as dot overlay copy workspace does, and only that window shows. One copy is on at a time: a new one ends a copied workspace, putting it back.",
         },
       ),
       describe(

@@ -51,6 +51,7 @@ import {
   putWorkspaceBack,
   writeOpened,
 } from "./Overlay.js";
+import { readCopied } from "./OverlayWorkspace.js";
 import {
   clients,
   copyViewFile,
@@ -498,10 +499,14 @@ export const overlayWindowCopy = Effect.gen(function* () {
 
       if (Option.isNone(source)) {
         // Its workspace goes to the hidden screen, showing only it
+        yield* stopWindowCopy;
         yield* overlayCopyWorkspace(window.address);
 
         return undefined;
       }
+
+      // One copy at a time
+      if (Option.isSome(yield* readCopied)) yield* putWorkspaceBack;
 
       return {
         ...(yield* open(window, source.value, state)),
@@ -522,6 +527,18 @@ export const overlayCopyStop = Effect.gen(function* () {
   yield* stopWindowCopy;
   yield* putWorkspaceBack;
 }).pipe(Effect.withSpan("OverlayWindowCopy.stop"));
+
+/**
+ * `dot overlay copy workspace`: one copy at a time, so a window's ends first,
+ * as ending it may turn the media screen off.
+ */
+export const overlayWorkspaceCopy = Effect.gen(function* () {
+  yield* acquireFileLock(runtimeFile("dot-overlay-window-copy.lock"), {
+    wait: "15 seconds",
+  });
+  yield* stopWindowCopy;
+  yield* overlayCopyWorkspace(undefined);
+}).pipe(Effect.scoped, Effect.withSpan("OverlayWindowCopy.workspace"));
 
 /**
  * Whether the original shows while the copy is in front, which is when the
