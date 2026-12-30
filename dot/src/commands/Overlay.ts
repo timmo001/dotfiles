@@ -144,27 +144,6 @@ const copyAway = Effect.fn("Overlay.copyAway")(function* (id: number) {
   );
 });
 
-/**
- * Whether the copied workspace is what the media screen shows. While you're on
- * it, it isn't: the hidden screen it left shows the spare one.
- */
-const copyInFront = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const copied = yield* readCopied;
-
-  if (Option.isNone(copied)) return false;
-
-  if (!(yield* copyAway(copied.value.id))) return false;
-
-  const front = yield* fs
-    .readFileString(frontFile())
-    .pipe(Effect.orElseSucceed(() => ""));
-
-  return (
-    front.trim() === "workspace" || Option.isNone(yield* findOutput(MEDIA))
-  );
-}).pipe(Effect.withSpan("Overlay.copyInFront"));
-
 /** Who opened what, leaving out windows that are gone. */
 export const readOpened = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -241,6 +220,30 @@ const mediaWindows = Effect.gen(function* () {
       }),
   );
 }).pipe(Effect.withSpan("Overlay.mediaWindows"));
+
+/**
+ * Whether the copied workspace is what the media screen shows, as the shell
+ * has it: off your monitors, and either put in front or with no window on the
+ * media screen. While you're on it, it isn't: the hidden screen it left shows
+ * the spare one.
+ */
+const copyInFront = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const copied = yield* readCopied;
+
+  if (Option.isNone(copied)) return false;
+
+  if (!(yield* copyAway(copied.value.id))) return false;
+
+  const front = yield* fs
+    .readFileString(frontFile())
+    .pipe(Effect.orElseSucceed(() => ""));
+
+  return (
+    front.trim() === "workspace" ||
+    Option.getOrElse(yield* mediaWindows, () => []).length === 0
+  );
+}).pipe(Effect.withSpan("Overlay.copyInFront"));
 
 /**
  * Whether you're on the copied workspace with no window on the media screen, so
