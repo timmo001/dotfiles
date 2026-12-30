@@ -1,1 +1,9 @@
-../.local/share/applications/dot-hdr-on.desktop
+[Desktop Entry]
+Type=Application
+Name=HDR On
+Comment=Switch the main monitor to HDR
+Exec=dot hdr on
+Icon=dot-hdr-on
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=hdr;sdr;monitor;display;colour;
