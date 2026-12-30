@@ -48,6 +48,8 @@ const INTERNAL_FOLDERS = new Set<string>(INTERNAL_STOW_FOLDERS);
  *   directory, and Omarchy may manage additional plugins alongside them.
  * - `.config/pacman-hooks`: public and private pacman hooks share this
  *   directory.
+ * - `.config/sunshine`: Sunshine writes its state, credentials and logs
+ *   alongside the stowed settings.
  * - `.config/uwsm`: UWSM and Omarchy may add package or migration-owned files
  *   alongside the stowed user environment override.
  * - `.config/systemd/user`: omarchy ships units here and `systemctl --user
@@ -75,6 +77,7 @@ const NO_FOLDING_TARGET_PREFIXES = [
   ".config/nvim",
   ".config/omarchy/plugins",
   ".config/pacman-hooks",
+  ".config/sunshine",
   ".config/uwsm",
   ".config/systemd/user",
   ".local/bin",
