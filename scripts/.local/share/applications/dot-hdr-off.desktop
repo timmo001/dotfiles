@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HDR Off
+Comment=Switch the main monitor back to SDR
+Exec=dot hdr off
+Icon=dot-hdr-off
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=hdr;sdr;monitor;display;colour;
