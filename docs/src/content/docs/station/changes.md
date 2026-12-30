@@ -167,17 +167,20 @@ None.
 
 ## Added files
 
-88 files only on this branch.
+91 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
 - [`.github/workflows/distro-diff.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.github/workflows/distro-diff.yml)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/instructions/server.md)
+- [`agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/build-output.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/build-output.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
+- [`agents/.config/opencode/plugins/tests/agent-worktrees.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/agent-worktrees.test.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/mise-which.test.ts)
 - [`agents/.config/opencode/plugins/tests/own-trust.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/own-trust.test.ts)
