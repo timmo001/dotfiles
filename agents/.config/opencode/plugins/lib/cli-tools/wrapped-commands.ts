@@ -87,6 +87,9 @@ interface Command {
   /** The command as the rules read it. */
   readonly text: string;
   readonly unquoted: string;
+  /** The program's name and the words after it. */
+  readonly program: string;
+  readonly args: readonly Arg[];
   /** Whether it is one of the request's resources as written, so the rules already had their say. */
   readonly seen: boolean;
   /** Whether it is inside a command an allow rule names. */
@@ -147,6 +150,13 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
 
   // `$=name` and the like expand in zsh, though they read as text.
   return { raw, value, plain: plain && !/^\$[=~^]/.test(raw) };
+};
+
+/** A command's words without a parser: any with quotes or expansions can't be read. */
+const roughly = (text: string) => {
+  const [program = "", ...words] = text.split(/\s+/);
+
+  return { program, args: words.map((word) => ({ raw: word, value: word, plain: /^[\w./@:+,=~-]+$/.test(word) })) };
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -343,7 +353,9 @@ const read = async (
       const text = [name === head.value ? head.raw : name, ...words.slice(1).map((word) => word.raw)].join(" ");
       const unquoted = [name, ...words.slice(1).map((word) => word.value)].join(" ");
 
-      found.commands.push({ text, unquoted, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth) });
+      const args = words.slice(1);
+
+      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth) });
     }
 
     const name = tail ?? programName(head.value);
@@ -506,6 +518,8 @@ const read = async (
           found.commands.push({
             text: [found_, ...rest.map((item) => item.raw)].join(" "),
             unquoted: [found_, ...rest.map((item) => item.value)].join(" "),
+            program: found_,
+            args: rest,
             seen: false,
             covered: allowed,
             wraps: wraps(found_, own, depth),
@@ -606,7 +620,7 @@ const TRUST_RULE = /\bmise\b.*\btrust\b/;
 const listing = (rules: readonly PermissionRule[], command: Command, ownsTrust: boolean) => {
   const written = [command.text, command.unquoted];
 
-  const hits = [...written, ...written.flatMap(trustForm)].map((text) => {
+  const hits = [...written, ...trustForm(command.program, command.args)].map((text) => {
     const rule = rules.findLast(
       (rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(text, rule.resource),
     );
@@ -677,7 +691,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   };
 
   if (parse === undefined) {
-    found.commands.push(...resources.map((text) => ({ text, unquoted: text, seen: true, covered: false })));
+    found.commands.push(...resources.map((text) => ({ ...roughly(text), text, unquoted: text, seen: true, covered: false })));
     found.unreadable = resources.some((resource) => MAY_WRAP.test(resource));
   } else {
     const seen = new Set(resources.map((resource) => resource.trim()));
@@ -708,7 +722,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const trust =
     parse === undefined || request.line === undefined || request.directory === undefined
       ? undefined
-      : ownTrust(request.line, request.directory);
+      : await ownTrust(request.line, request.directory);
 
   // Only a line that runs it once: the same words further on could run somewhere else.
   const owned = found.commands.filter((command) => command.text === trust).length === 1 ? trust : undefined;
