@@ -332,7 +332,7 @@ test("another repository inside an agents' worktree counts as something to lose"
   }
 
   otherWorktree(join(outer, "held", "inner"));
-  await expect(call("worktree_remove", { path: outer })).rejects.toThrow('["held/inner/"]');
+  expect(await call("worktree_remove", { path: outer }).then(String, (error: Error) => error.message)).toContain('["held/inner/"]');
 });
 
 test("repositories in build output and agents' own don't make a removal ask", async () => {
