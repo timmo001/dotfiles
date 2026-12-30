@@ -7,6 +7,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { git, home, place, REDIRECT, WORD } from "./own-trust";
 
 const MARK = "made-by-agent";
+
+/** Outweighs the folder a worktree is in. */
+const NOT_MADE = "not-made-by-agent";
+
 const PATIENCE = 1500;
 
 const folders = (): readonly string[] => [
@@ -71,7 +75,11 @@ export const agentMade = (path: string): boolean => {
       .map((name) => recordedAt(join(dirname(folder), name)))
       .filter((other) => other?.startsWith(`${at}/`));
 
-    return inside.every((other) => other !== undefined && agentMade(other)) && (inAgentFolder(at) || marked(folder));
+    return (
+      !existsSync(join(folder, NOT_MADE)) &&
+      inside.every((other) => other !== undefined && agentMade(other)) &&
+      (inAgentFolder(at) || marked(folder))
+    );
   } catch {
     return false;
   }
@@ -162,7 +170,7 @@ export const changesWorktrees = (
 const TOOL = "the worktree_remove tool (`tools.git.worktree_remove` through execute)";
 const FORCED = `A forced \`git worktree remove\` copies nothing first. Use ${TOOL}, which does.`;
 const LOOSE = `This worktree has commits that no branch, tag or remote holds, and git would drop them. Use ${TOOL}, which keeps them for 30 days.`;
-const UNREADABLE = `Which worktree this changes can't be read. Run it on its own as \`git -C <repository> worktree remove <path>\`, with the path written out and no \`..\`, or use ${TOOL}.`;
+const UNREADABLE = `Which worktree this changes can't be read. Run it on its own as \`git -C <repository> worktree remove <path>\` (or \`move\`, \`repair\`), with each path written out and no \`..\` in a removal, or remove it with ${TOOL}.`;
 
 const STEP = new RegExp(`^((?:${WORD})(?:[ \\t]+(?:${WORD}))*)(?:${REDIRECT.source})*$`);
 
@@ -244,13 +252,25 @@ const hasLooseCommits = async (until: number, path: string): Promise<boolean> =>
 
 export type WorktreeChange =
   | { readonly refusal: string }
-  /** The worktrees it removes or moves that agents didn't make; undefined for one that can't be found. */
-  | { readonly others: readonly (string | undefined)[] };
+  | {
+      /** The worktrees it removes that agents didn't make and that hold something removing them would lose. */
+      readonly losing: readonly string[];
+      /** Git's folders for those it moves among the agents', which agents didn't make. */
+      readonly moved: readonly string[];
+    };
 
-/** What a shell line's `git worktree` commands would take from whom. `directory` is where the line runs. */
-export const worktreeChange = async (line: string, directory: string | undefined): Promise<WorktreeChange> => {
+/**
+ * What a shell line's `git worktree` commands would take from whom. `directory` is where the line runs, and
+ * `loses` says whether removing a worktree would lose something.
+ */
+export const worktreeChange = async (
+  line: string,
+  directory: string | undefined,
+  loses: (path: string) => Promise<boolean>,
+): Promise<WorktreeChange> => {
   const until = Date.now() + PATIENCE;
-  const others: (string | undefined)[] = [];
+  const losing: string[] = [];
+  const moved: string[] = [];
 
   try {
     const steps = readSteps(line, directory);
@@ -272,32 +292,40 @@ export const worktreeChange = async (line: string, directory: string | undefined
 
         const target = await named(until, cwd, path);
 
-        if (target !== undefined && gitFolder(target) !== undefined && (await hasLooseCommits(until, target)))
-          return { refusal: LOOSE };
+        if (target === undefined && placed(cwd, path) === undefined) return { refusal: UNREADABLE };
 
-        if (target === undefined || !agentMade(target)) others.push(target);
+        // Git refuses anything that isn't a linked worktree, the main checkout included.
+        if (target === undefined || gitFolder(target) === undefined) continue;
+
+        if (await hasLooseCommits(until, target)) return { refusal: LOOSE };
+
+        if (!agentMade(target) && (await loses(target))) losing.push(target);
       } else if (sub === "move") {
         const [from, to] = paths;
-        const source = from === undefined ? undefined : await named(until, cwd, from);
-        const destination = to === undefined ? undefined : placed(cwd, to);
 
-        // Moving one into an agents' folder would make it pass for theirs.
-        if ((destination === undefined || inAgentFolder(destination)) && (source === undefined || !agentMade(source)))
-          others.push(source);
+        if (from === undefined || to === undefined) continue;
+
+        const source = await named(until, cwd, from);
+        const destination = placed(cwd, to) ?? (cwd === undefined ? undefined : resolve(real(cwd), unquoted(to)));
+
+        if (destination === undefined) return { refusal: UNREADABLE };
+
+        const folder = source === undefined ? undefined : gitFolder(source);
+
+        // Being moved among the agents' worktrees doesn't make it one of theirs.
+        if (source !== undefined && folder !== undefined && inAgentFolder(destination) && !agentMade(source))
+          moved.push(folder);
       } else if (sub === "repair") {
         // Likewise for one moved by hand, which git only follows once repaired.
         for (const path of paths.length > 0 ? paths.map((word) => placed(cwd, word)) : [cwd]) {
-          if (path === undefined) {
-            others.push(undefined);
-            continue;
-          }
+          if (path === undefined) return { refusal: UNREADABLE };
 
           const folder = pointedAt(real(path));
           const before = folder === undefined ? undefined : recordedAt(folder);
 
           if (folder === undefined || before === undefined || before === real(path)) continue;
 
-          if (inAgentFolder(path) && !inAgentFolder(before) && !marked(folder)) others.push(before);
+          if (inAgentFolder(path) && !inAgentFolder(before) && !marked(folder)) moved.push(folder);
         }
       } else if (!["add", "list", "lock", "unlock", "prune"].includes(sub)) return { refusal: UNREADABLE };
     }
@@ -305,5 +333,16 @@ export const worktreeChange = async (line: string, directory: string | undefined
     return { refusal: UNREADABLE };
   }
 
-  return { others };
+  return { losing, moved };
+};
+
+/** Before a line moves worktrees, mark those agents didn't make, so their new folder doesn't speak for them. */
+export const markMovedAsTheirs = async (line: string, directory: string): Promise<void> => {
+  if (!/\bworktree\s+(?:move|repair)\b/.test(line)) return;
+
+  const change = await worktreeChange(line, directory, async () => false);
+
+  if ("refusal" in change) return;
+
+  for (const folder of change.moved) writeFileSync(join(folder, NOT_MADE), "");
 };

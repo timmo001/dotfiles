@@ -530,6 +530,24 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
     }),
   );
 
+/**
+ * Whether a plain `git worktree remove` of the worktree at `dir` would take something no copy could hold. Git
+ * itself refuses one with changes.
+ */
+export const removalLoses = (dir: string) =>
+  Effect.runPromise(
+    git(dir, ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"]).pipe(
+      Effect.flatMap((status) =>
+        status !== ""
+          ? Effect.succeed(false)
+          : saveWork(dir, {}, false).pipe(Effect.map((copy) => copy.lost.length > 0)),
+      ),
+      // One that can't be looked at might.
+      Effect.orElseSucceed(() => true),
+      Effect.provide(NodeServices.layer),
+    ),
+  );
+
 /** A name as a permission resource shows it, with control characters escaped and no wildcards. */
 export const clean = (name: string) => (/\p{Cc}/u.test(name) ? JSON.stringify(name) : name).replaceAll(/[*?]/g, "_");
 

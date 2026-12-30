@@ -782,6 +782,8 @@ export interface ShellRequest {
   readonly rules: readonly PermissionRule[] | undefined;
   /** The message for a request that would ask but has a proper route, which turns the ask into a deny. */
   readonly steer?: Steer;
+  /** Whether removing the worktree at a path would lose something; without it, any removal might. */
+  readonly loses?: (path: string) => Promise<boolean>;
   readonly parser: Promise<Parse | undefined>;
 }
 
@@ -855,24 +857,30 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       ? undefined
       : await ownTrust(request.line, request.directory);
 
-  // Over ssh the worktree is another machine's, so there's nothing here to read.
-  let othersWorktree = false;
+  // What a removal would lose matters only here, so a line over ssh, whose worktrees are another machine's, is
+  // left to the rules.
+  const remote =
+    request.line !== undefined &&
+    /^\s*ssh\s/.test(request.line) &&
+    !/[;&|\n`]|\$\(/.test(request.line.replace(/'[^']*'|"[^"$`\\]*"/g, ""));
+
+  let losesWork = false;
   let worktreeRefusal: string | undefined;
 
-  if (found.commands.some(({ program, args }) => changesWorktrees(program, args))) {
-    if (found.commands.some(({ program }) => program === "ssh")) othersWorktree = true;
-    else {
-      const change = await worktreeChange(request.line ?? resources.join("\n"), request.directory);
+  if (!remote && found.commands.some(({ program, args }) => changesWorktrees(program, args))) {
+    const change = await worktreeChange(
+      request.line ?? resources.join("\n"),
+      request.directory,
+      request.loses ?? (async () => true),
+    );
 
-      if ("refusal" in change) worktreeRefusal = change.refusal;
-      else
-        othersWorktree = change.others.some(
-          // Judged as the tool's own request for a worktree agents didn't make, so the two agree.
-          (path) =>
-            path === undefined ||
-            evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
-        );
-    }
+    if ("refusal" in change) worktreeRefusal = change.refusal;
+    else
+      losesWork = change.losing.some(
+        // Judged as the tool's own request for losing it, so the two agree.
+        (path) =>
+          evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
+      );
   }
 
   // Only a line that runs it once: the same words further on could run somewhere else.
@@ -994,7 +1002,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
-    othersWorktree ? "ask" : "allow",
+    losesWork ? "ask" : "allow",
     found.unreadable || prompts.length < unread.length || asks.some((command) => command.listed !== "ask")
       ? "ask"
       : "allow",

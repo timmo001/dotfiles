@@ -4,8 +4,10 @@ import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { agentMade, markAgentMade, newWorktrees, worktreeChange } from "../lib/cli-tools/agent-worktrees";
+import { agentMade, markAgentMade, markMovedAsTheirs, newWorktrees, worktreeChange } from "../lib/cli-tools/agent-worktrees";
 import { gitNamespace } from "../lib/cli-tools/git";
+import { removalLoses } from "../lib/cli-tools/git-saved";
+import { judgeShell, loadParser } from "../lib/cli-tools/wrapped-commands";
 
 let root: string;
 let repo: string;
@@ -102,17 +104,31 @@ test("a folder or a mark makes a worktree an agent's, and nothing that only look
   expect(agentMade(join(root, "outer"))).toBe(false);
 });
 
-const change = (line: string) => worktreeChange(line, repo);
+const change = (line: string) => worktreeChange(line, repo, removalLoses);
+const nothing = { losing: [], moved: [] };
 
-test("a shell line is read for which worktrees it takes", async () => {
+test("a shell line is read for which removals lose something", async () => {
   const inside = add(join(scratch, "inside"));
+  await writeFile(join(repo, ".git", "info", "exclude"), "*.db\n");
+  await writeFile(join(inside, "a.db"), "data");
 
-  expect(await change(`git worktree remove '${inside}'`)).toEqual({ others: [] });
-  expect(await change(`cd ${scratch} && git -C ${repo} worktree remove ${inside}/ 2>&1`)).toEqual({ others: [] });
-  expect(await change("git worktree remove inside")).toEqual({ others: [] });
-  expect(await change(`git worktree remove ${theirs}`)).toEqual({ others: [theirs] });
-  expect(await change(`git worktree remove ${inside}; git worktree remove -- ${theirs}`)).toEqual({ others: [theirs] });
-  expect(await change("git worktree remove /nowhere")).toEqual({ others: [undefined] });
+  // Nothing of an agent's counts, and nothing that git keeps or refuses.
+  for (const line of [
+    `git worktree remove '${inside}'`,
+    `cd ${scratch} && git -C ${repo} worktree remove ${inside}/ 2>&1`,
+    "git worktree remove inside",
+    `git worktree remove ${theirs}`,
+    `git worktree remove ${repo}`,
+    "git worktree remove /nowhere",
+  ])
+    expect(await change(line)).toEqual(nothing);
+
+  await writeFile(join(theirs, "file.txt"), "changed\n");
+  expect(await change(`git worktree remove ${theirs}`)).toEqual(nothing);
+  sh("git checkout --quiet file.txt", theirs);
+
+  await writeFile(join(theirs, "a.db"), "data");
+  expect(await change(`git worktree remove ${inside}; git worktree remove -- ${theirs}`)).toEqual({ losing: [theirs], moved: [] });
 
   for (const line of [
     `git worktree remove --force ${inside}`,
@@ -125,12 +141,43 @@ test("a shell line is read for which worktrees it takes", async () => {
     `GIT_DIR=x git worktree remove ${inside}`,
   ])
     expect(await change(line)).toHaveProperty("refusal");
+});
 
-  expect(await change(`git worktree move ${theirs} ${scratch}/moved`)).toEqual({ others: [theirs] });
-  expect(await change(`git worktree move ${theirs} ${root}/elsewhere`)).toEqual({ others: [] });
+test("a worktree moved among the agents' stays judged as before", async () => {
+  const other = add(join(root, "other"));
 
-  sh(`mv '${theirs}' '${scratch}/by-hand'`);
-  expect(await change(`git worktree repair ${scratch}/by-hand`)).toEqual({ others: [theirs] });
+  await markMovedAsTheirs(`git worktree move ${theirs} ${scratch}/moved`, repo);
+  sh(`git worktree move '${theirs}' '${scratch}/moved'`);
+  expect(agentMade(join(scratch, "moved"))).toBe(false);
+
+  sh(`mv '${other}' '${scratch}/by-hand'`);
+  await markMovedAsTheirs(`git worktree repair ${scratch}/by-hand`, repo);
+  sh(`git worktree repair '${scratch}/by-hand'`);
+  expect(agentMade(join(scratch, "by-hand"))).toBe(false);
+});
+
+test("a shell removal only asks when something would be lost", async () => {
+  await writeFile(join(repo, ".git", "info", "exclude"), "*.db\n");
+
+  const judge = async (line: string) =>
+    (
+      await judgeShell({
+        resources: [line],
+        line,
+        directory: repo,
+        incoming: "allow",
+        rules: [{ action: "shell", resource: "*", effect: "allow" }],
+        loses: removalLoses,
+        parser: loadParser(),
+      })
+    ).effect;
+
+  expect(await judge(`git worktree remove ${theirs}`)).toBe("allow");
+  expect(await judge(`ssh host git worktree remove -f ${theirs}`)).toBe("allow");
+  expect(await judge(`ssh host true && git worktree remove -f ${theirs}`)).toBe("deny");
+
+  await writeFile(join(theirs, "a.db"), "data");
+  expect(await judge(`git worktree remove ${theirs}`)).toBe("ask");
 });
 
 test("commits only the worktree names are kept by the tool and refused in the shell", async () => {
@@ -150,12 +197,21 @@ test("commits only the worktree names are kept by the tool and refused in the sh
   expect(sh(`git cat-file -t ${passed}`)).toBe("commit");
 });
 
-test("the tool asks for a worktree agents didn't make, and marks the ones it adds", async () => {
-  const asked = await call("worktree_remove", { path: theirs });
+test("the tool asks only when a worktree agents didn't make would lose something", async () => {
+  const clean = await call("worktree_remove", { path: theirs });
+
+  expect(clean.permission).toBeUndefined();
+  expect(clean.resource).toBe(`other ${theirs}`);
+
+  await writeFile(join(repo, ".git", "info", "exclude"), "*.db\n");
+  await writeFile(join(theirs, "a.db"), "data");
+  const asked = await call("worktree_remove", { path: theirs, lose: ["a.db"] });
 
   expect(asked.permission).toEqual({ namespace: "git", tool: "discard", alwaysAsk: true });
-  expect(asked.resource).toBe(`worktree_remove other ${theirs}`);
+  expect(asked.resource).toBe(`worktree_remove other ${theirs} would lose a.db`);
+});
 
+test("the tool marks the worktrees it adds", async () => {
   const made = join(root, "made");
   const adding = await call("worktree_add", { path: made, detach: true });
   await Effect.runPromise(adding.run);
