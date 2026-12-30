@@ -4,7 +4,8 @@
  * compound command. The line is parsed by sh-syntax (mvdan/sh).
  */
 import { posix } from "node:path";
-import type { File as Script, Node, Stmt, Word } from "sh-syntax";
+import type { File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
+import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, xargsPlaceholders } from "./ha-subcommand";
 import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import {
@@ -97,6 +98,8 @@ interface Command extends Call {
   readonly covered: boolean;
   /** Whether it is an `env` or `timeout` that runs something, which is judged on its own. */
   readonly wraps?: boolean;
+  /** For a `grep`, what the rules that ask read in place of it. */
+  readonly blanked?: string;
 }
 
 /** A directory `env -C` moves to before it runs the command. */
@@ -108,6 +111,9 @@ interface Directory {
 interface Found {
   readonly commands: Command[];
   readonly directories: Directory[];
+  /** The line's own `grep`s as written, each with its text blanked out, and its other commands as written. */
+  readonly greps: Map<string, string>;
+  readonly others: Set<string>;
   unreadable: boolean;
   denied?: string;
   scripts: number;
@@ -219,13 +225,15 @@ const wraps = (name: string, words: readonly Arg[], depth: number): boolean =>
   name === "env" ? readEnv(words).runs : name === "timeout" && depth > 0 && words.length > 2;
 
 /** What one walk of the whole tree finds, however deep it is nested. */
-const survey = (tree: Script) => {
+const survey = (tree: Script, source: (node: { start: number; end: number }) => string) => {
   /** Every literal other than the name in a `$name`. */
   const literals: string[] = [];
   /** The values assignments give the trust variable, however they are made. */
   const trustValues: Word[] = [];
   /** Every statement that runs a command or assigns. */
   const statements: Stmt[] = [];
+  /** Every statement, of any kind, that redirects into a file. */
+  const writes: Stmt[] = [];
 
   JSON.stringify(tree, (key, node: Node | null) => {
     if (node?.type === "Lit" && key !== "param") literals.push(node.value);
@@ -234,10 +242,12 @@ const survey = (tree: Script) => {
 
     if (node?.type === "Stmt" && node.cmd?.type === "CallExpr") statements.push(node);
 
+    if (node?.type === "Stmt" && node.redirs.some((redirect: Redirect) => writesFile(source(redirect)))) writes.push(node);
+
     return node;
   });
 
-  return { literals, trustValues, statements };
+  return { literals, trustValues, statements, writes };
 };
 
 /** The statements that run one after another, so also the parts of `a && b` lists. */
@@ -269,7 +279,7 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
-  const { literals, trustValues, statements } = survey(tree);
+  const { literals, trustValues, statements, writes } = survey(tree, source);
 
   // Worked out once however many commands use a variable.
   let rewrites: boolean | undefined;
@@ -612,6 +622,8 @@ const read = async (
     const allowed = covered || namedAllow(rules, written) || namedAllow(rules, whole);
     const asWritten = stmt.start === first.start;
 
+    const from = found.commands.length;
+
     await run(
       command,
       stmt,
@@ -619,6 +631,22 @@ const read = async (
       (text) => depth === 0 && program === head && text === [head.raw, ...words.slice(1).map((word) => word.raw)].join(" ") &&
         (resources.has(written) || (asWritten && resources.has(whole))),
     );
+
+    // The statement's own command comes first. Only the line's own `grep` counts, not one a wrapper or shell
+    // runs, and not one whose output goes to a file.
+    const own = found.commands[from];
+
+    if (own === undefined || depth > 0) continue;
+
+    if (own.program === "grep" && !writes.some((outer) => outer.start <= stmt.start && stmt.end <= outer.end)) {
+      const blanked = withoutText(own.args);
+
+      found.commands[from] = { ...own, blanked };
+      found.greps.set(written, blanked);
+      found.greps.set(whole, blanked);
+    } else {
+      found.others.add(written).add(whole);
+    }
   }
 };
 
@@ -701,7 +729,8 @@ export interface ShellVerdict {
 
 /**
  * The effect of a shell request, judging each command it runs. It never turns `ask` into `allow`, except for the
- * ask the rules give `env ...` itself, which is only there because `env` hides the command. Anything that can't
+ * ask the rules give `env ...` itself, which is only there because `env` hides the command, and for one a
+ * `grep` got only for the text it looks for. Anything that can't
  * be read asks.
  */
 export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> => {
@@ -718,6 +747,8 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const found: Found = {
     commands: [],
     directories: [],
+    greps: new Map(),
+    others: new Set(),
     unreadable: false,
     scripts: 0,
     deadline: Date.now() + TIME_LIMIT,
@@ -760,13 +791,37 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   // Only a line that runs it once: the same words further on could run somewhere else.
   const owned = found.commands.filter((command) => command.text === trust).length === 1 ? trust : undefined;
 
+  // A shell with no script of its own may run what a `grep` prints, so then its text counts. So does it
+  // without the line, which alone shows where the output goes.
+  const runsInput = found.commands.some(
+    ({ program, args }) =>
+      program === "source" ||
+      program === "." ||
+      (program === "ssh" && args.filter((arg) => !arg.value.startsWith("-")).length === 1) ||
+      (SHELLS.has(program) && !args.some((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg.value))),
+  );
+
+  const textOnly = request.line !== undefined && !runsInput;
+
+  // What a `grep` is judged by: every rule, less the asks only its text matches. One that names `grep` stays.
+  const heeded = (blanked: string | undefined) =>
+    blanked === undefined || !textOnly
+      ? rules
+      : rules.filter(
+          (rule) => rule.effect !== "ask" || rule.resource.startsWith("grep") || wildcardMatch(blanked, rule.resource),
+        );
+
   const commands = found.commands.map((command) => {
     const ownsTrust = command.text === owned;
-    const listed = listing(rules, command, ownsTrust);
+    const applying = heeded(command.blanked);
+    const listed = listing(applying, command, ownsTrust);
 
     return {
       ...command,
-      shell: ownsTrust && asksForForm(command.text, TRUST_RULE) ? ("allow" as const) : judge(command.text),
+      shell:
+        ownsTrust && asksForForm(command.text, TRUST_RULE)
+          ? ("allow" as const)
+          : evaluateRules(applying, "shell", command.text),
       listed: listed.effect,
       listedAs: listed.as,
     };
@@ -802,6 +857,18 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const spaced = (command: string) => command.replace(/\s+/g, " ");
   const prompted = new Set(listed.map(spaced));
 
+  // Core's ask for a line's `grep` that only its text brought on.
+  const onlyText = (resource: string) => {
+    const text = resource.trim();
+    const bare = text.replace(ASSIGNMENTS, "").replace(TRAILING_REDIRECTS, "");
+    const known = [text, bare].find((form) => found.greps.has(form));
+    const blanked = known === undefined || found.others.has(known) ? undefined : found.greps.get(known);
+
+    return (
+      blanked !== undefined && judge(resource) === "ask" && evaluateRules(heeded(blanked), "shell", resource) === "allow"
+    );
+  };
+
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
@@ -810,7 +877,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === spaced(owned) &&
       asksForForm(resource, TRUST_RULE);
 
-    return asksForForm(resource, /^env\b/) || prompted.has(spaced(bare)) || owns;
+    return asksForForm(resource, /^env\b/) || prompted.has(spaced(bare)) || owns || onlyText(resource);
   };
 
   const settled =
