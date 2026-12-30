@@ -1,12 +1,10 @@
 /**
  * Mutes the tabs dot names, which is a page `dot overlay copy` opened, until
- * you unmute it. Chromium
- * records which extension muted a tab, so only tabs muted here are ever
- * unmuted, a tab you muted stays muted, and nothing needs storing: whatever
- * ends this, the next start gives the sound back.
+ * you unmute it. Chromium records which extension muted a tab, so only tabs
+ * muted here are ever unmuted, a tab you muted stays muted, and nothing needs
+ * storing: whatever ends this, the next start gives the sound back.
  */
 import { type ActiveTab, type CopiedPage, tabFor } from "./copiedTab";
-import { type CopiedWindows, followVideo, watchCopiedVideos } from "./copyVideo";
 import { HOST_NAME } from "./dot";
 
 let port: chrome.runtime.Port | undefined;
@@ -62,24 +60,19 @@ function listen(): void {
   if (port) return;
 
   port = chrome.runtime.connectNative(HOST_NAME);
-  port.onMessage.addListener(
-    (message: CopiedWindows & { pages?: readonly CopiedPage[] }) => {
-      apply(message.pages ?? []);
-      followVideo(port, message);
-    },
-  );
+  port.onMessage.addListener((message: { pages?: readonly CopiedPage[] }) => {
+    apply(message.pages ?? []);
+  });
   port.onDisconnect.addListener(() => {
     // Read, so Chromium doesn't report a machine without dot as an error
     console.debug(chrome.runtime.lastError?.message);
     port = undefined;
     apply([]);
-    followVideo(undefined, {});
   });
   port.postMessage({ type: "listen" });
 }
 
 export function muteCopiedTabs(): void {
-  watchCopiedVideos(activeTabs);
   apply([]);
   listen();
   chrome.runtime.onStartup.addListener(listen);
