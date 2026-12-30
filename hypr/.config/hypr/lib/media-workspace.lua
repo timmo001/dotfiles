@@ -367,6 +367,16 @@ function M.start(window)
   later(settle)
 end
 
+-- Whether Hyprland will take the shape in the state file
+local function shapes(found)
+  local width, height = found.mode:match("^(%d+)x(%d+)@%d+%.?%d*$")
+  return width ~= nil
+    and tonumber(width) > 0
+    and tonumber(height) > 0
+    and found.scale >= 0.25
+    and found.transform <= 7
+end
+
 local function load()
   local file = io.open(FILE, "r")
   if not file then
@@ -394,8 +404,13 @@ local function load()
     return
   end
   copy = found
-  -- A reload forgets the screen's shape, which would resize every window
-  shape()
+  -- A reload forgets the screen's shape, which would resize every window. A
+  -- value Hyprland won't take leaves its config error up, so ask your monitor.
+  if shapes(copy) then
+    shape()
+  elseif real_monitor() then
+    fit(real_monitor())
+  end
   watch()
   later(settle)
 end
