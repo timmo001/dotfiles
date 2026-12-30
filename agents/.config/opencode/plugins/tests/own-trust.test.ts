@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluateRules, type PermissionRule, strictest } from "../lib/cli-tools/permission-policy";
+import { trustResource } from "../lib/cli-tools/own-trust";
 import { judgeShell, loadParser } from "../lib/cli-tools/wrapped-commands";
 
 const listedForms = ["mise trust *", "mise -C * trust *", "mise --cd * trust *", "mise -y trust *", "mise --yes trust *"];
@@ -18,7 +19,7 @@ const rules: PermissionRule[] = [
 ];
 
 const parser = loadParser();
-const home = process.env.HOME;
+const saved = { HOME: process.env.HOME, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL };
 let root = "";
 
 const git = (directory: string, ...args: string[]) => {
@@ -43,11 +44,14 @@ const repository = async (name: string, remotes: Record<string, string>) => {
 const mine = "https://github.com/me/project.git";
 const theirs = "git@github.com:them/project.git";
 
+const owners = "[dot]\n\towner = Me\n\tfork = me/listed\n";
+
 beforeAll(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "own-trust-")));
   process.env.HOME = at("home");
+  process.env.GIT_CONFIG_GLOBAL = at("home/.gitconfig");
   await mkdir(at("home"));
-  await writeFile(at("home/.gitconfig"), "[dot]\n\towner = Me\n");
+  await writeFile(at("home/.gitconfig"), owners);
 
   await repository("own", { origin: mine });
   git(at("own"), "add", "mise.toml");
@@ -76,10 +80,42 @@ beforeAll(async () => {
   await mkdir(at("below"));
   await writeFile(at("below/mise.toml"), "");
   await repository("below/own", { origin: mine });
+
+  await repository("listed", { origin: "git@github.com:Me/Listed.git" });
+  await repository("mirrored", { origin: mine, mirror: "https://gitlab.com/them/project.git" });
+  await repository("rewritten", { origin: theirs });
+  git(at("rewritten"), "config", "url.https://github.com/me/.insteadOf", "git@github.com:them/");
+  await repository("their repo", { origin: theirs });
+
+  // As `gh pr checkout` leaves a branch: the author's address, or the pull request's ref.
+  for (const [name, from, merge] of [
+    ["pulled", theirs, "refs/heads/fix"],
+    ["pulled-ref", "origin", "refs/pull/7/head"],
+    ["own-branch", "origin", "refs/heads/fix"],
+  ] as const) {
+    await repository(name, { origin: mine });
+    git(at(name), "checkout", "--quiet", "-b", "fix");
+    git(at(name), "config", "branch.fix.remote", from);
+    git(at(name), "config", "branch.fix.merge", merge);
+  }
+
+  await mkdir(at("theirs/tasks"));
+  await repository("task-folder", { origin: mine });
+  await symlink(at("theirs/tasks"), at("task-folder/mise-tasks"));
+  await repository("config-tasks", { origin: mine });
+  await mkdir(at("config-tasks/.mise"));
+  await symlink(at("theirs/tasks"), at("config-tasks/.mise/tasks"));
+  await repository("task-link", { origin: mine });
+  await mkdir(at("task-link/mise-tasks/group"), { recursive: true });
+  await symlink(at("theirs/mise.toml"), at("task-link/mise-tasks/group/build"));
 });
 
 afterAll(async () => {
-  process.env.HOME = home;
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+
   await rm(root, { recursive: true, force: true });
 });
 
@@ -112,12 +148,13 @@ describe("mise trust in the user's own repositories", () => {
     "mise trust 2>&1",
     "mise trust -q >/dev/null 2>&1",
     "mise trust -q && mise ls",
+    "mise -qy trust",
   ])("runs: %s", async (line) => {
     expect(await judge(line, at("own"))).toBe("runs");
   });
 
-  test("runs in a worktree of one", async () => {
-    expect(await judge("mise trust", at("worktree"))).toBe("runs");
+  test.each([["worktree"], ["own-branch"]])("runs in %s", async (folder) => {
+    expect(await judge("mise trust", at(folder))).toBe("runs");
   });
 
   test("runs for a path or --cd written out, from anywhere", async () => {
@@ -127,6 +164,8 @@ describe("mise trust in the user's own repositories", () => {
       `mise -C ${at("own")} trust`,
       `mise --cd ${at("worktree")} trust -q`,
       `mise --cd=${at("own")} trust`,
+      `mise -qC ${at("own")} trust`,
+      `mise -C${at("own")} trust`,
     ])
       expect(await judge(line, at("theirs"))).toBe("runs");
   });
@@ -174,9 +213,76 @@ describe("mise trust in the user's own repositories", () => {
     ["a link to someone else's", "own-link-to-theirs"],
     ["a link held by someone else's", "theirs/link-to-own"],
     ["settings above that aren't in a repository", "below/own"],
+    ["a listed fork", "listed"],
+    ["a remote outside GitHub beside an own origin", "mirrored"],
+    ["a repository that rewrites its own addresses", "rewritten"],
+    ["a pull request checked out from the author's address", "pulled"],
+    ["a pull request checked out by its ref", "pulled-ref"],
+    ["a task folder linked into someone else's", "task-folder"],
+    ["a settings folder's tasks linked into someone else's", "config-tasks"],
+    ["a task linked into someone else's", "task-link"],
   ])("asks in %s", async (_, folder) => {
     expect(await judge("mise trust", at(folder))).toStartWith("asks");
     expect(await judge(`mise trust ${folder.startsWith("below") ? at("below") : at(folder)}`, at("own"))).toStartWith("asks");
+  });
+
+  test.each([
+    (other: string) => `mise -qC ${other} trust`,
+    (other: string) => `mise -yC ${other} trust`,
+    (other: string) => `mise -C${other} trust`,
+    (other: string) => `mise -q --cd "${other}" trust`,
+    (other: string) => `mise -q -E "a b" -C "${other}" trust`,
+    (other: string) => `mise --unheard-of -C "${other}" trust`,
+    (other: string) => `mise -C "$PWD/x" -q trust "${other}"`,
+    (other: string) => `mise trust && cd "${other}" && mise -qC . trust`,
+  ])("asks however the options before trust are written: %#", async (line) => {
+    expect(await judge(line(at("theirs")), at("own"))).toStartWith("asks");
+  });
+
+  test("asks for a quoted folder with a space in it", async () => {
+    expect(await judge(`mise -q --cd "${at("their repo")}" trust`, at("own"))).toStartWith("asks");
+  });
+
+  test.each(["mise -q ls", "mise -C \"$PWD\" ls", "mise -q run trust-me", "mise -qC trust ls"])(
+    "leaves a command that isn't a trust: %s",
+    async (line) => {
+      expect(await judge(line, at("theirs"))).toBe("runs");
+    },
+  );
+
+  test("gives the Code Mode tool the shell's answer", async () => {
+    for (const folder of ["own", "worktree", "own-branch", "listed", "fork", "pulled", "theirs", "plain", "below/own"]) {
+      const shell = await judge("mise trust", at(folder));
+
+      expect([folder, await trustResource(at(folder))]).toEqual([
+        folder,
+        `${shell === "runs" ? "own" : "other"} ${at(folder)}`,
+      ]);
+    }
+
+    expect(await trustResource(at("theirs"), at("own/mise.toml"))).toBe(`own ${at("own/mise.toml")}`);
+    expect(await trustResource(at("own"), "../theirs")).toBe(`other ${at("theirs")}`);
+    expect(await trustResource(at("own"), "--all")).toBe(`other ${at("own/--all")}`);
+  });
+
+  test("asks when git is slow, without holding anything up", async () => {
+    const path = process.env.PATH;
+    await mkdir(at("slow"));
+    await writeFile(at("slow/git"), "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    process.env.PATH = `${at("slow")}:${path}`;
+
+    let ticks = 0;
+    const clock = setInterval(() => (ticks += 1), 100);
+    const began = Date.now();
+
+    try {
+      expect(await judge("mise trust", at("own"))).toStartWith("asks");
+      expect(Date.now() - began).toBeLessThan(2500);
+      expect(ticks).toBeGreaterThan(5);
+    } finally {
+      clearInterval(clock);
+      process.env.PATH = path;
+    }
   });
 
   test("runs for a path when only folders above have other settings", async () => {
@@ -195,8 +301,9 @@ describe("mise trust in the user's own repositories", () => {
   });
 
   test("asks with no owners set", async () => {
-    await writeFile(at("home/.gitconfig"), "");
+    await writeFile(at("home/.gitconfig"), "[dot]\n\towner =\n");
     expect(await judge("mise trust", at("own"))).toStartWith("asks");
-    await writeFile(at("home/.gitconfig"), "[dot]\n\towner = me\n");
+    expect(await judge("mise trust", at("elsewhere"))).toStartWith("asks");
+    await writeFile(at("home/.gitconfig"), owners);
   });
 });
