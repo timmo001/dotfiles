@@ -34,8 +34,8 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@alchemy.run/github": "2.0.0-beta.88",
-    "@effect/platform-bun": "4.2.2",
-    "@effect/platform-node": "4.2.2",
+    "@effect/platform-bun": "4.2.3",
+    "@effect/platform-node": "4.2.3",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.2",
     "wrangler": "4.177.0"
