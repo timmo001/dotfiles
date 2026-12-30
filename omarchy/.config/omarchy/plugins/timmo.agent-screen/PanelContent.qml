@@ -254,7 +254,7 @@ Item {
     else if (key === "media:next") run(key, ["overlay", "next"])
     else if (key === "media:show") run(key, ["overlay", "view", mediaShowing ? "hidden" : "corner"])
     else if (key === "media:label") run(key, ["overlay", "label", labelShown("media") ? "off" : "on"])
-    else if (key === "media:take") root.takeRequested("OVERLAY")
+    else if (key === "media:take") root.takeRequested(service.mediaName)
     else if (key === "media:off") run(key, ["overlay", "close"])
     else if (key.indexOf("agent:screen:") === 0) root.takeRequested(entry.screen)
     else if (key === "agent:label") run(key, ["agent", "screen", "label", labelShown("agent") ? "off" : "on"])
