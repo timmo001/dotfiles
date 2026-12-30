@@ -27,6 +27,13 @@ const call = async (name: string, input: Record<string, string | boolean | strin
 };
 
 /** Run a call and the command its result gives, after git has collected all the garbage it can. */
+/** The message `promise` rejects with. Bun types `.rejects` here as nothing to await. */
+const refusal = (promise: Promise<unknown>) =>
+  promise.then(
+    () => "",
+    (error: Error) => error.message,
+  );
+
 const discardAndRecover = async (name: string, input: Record<string, string | boolean | string[]>) => {
   const prepared = await call(name, input);
 
@@ -179,8 +186,8 @@ test("ignored files that aren't build output, and large files, ask", async () =>
 
   const input = { path: tree, force: true };
 
-  await expect(call("worktree_remove", input)).rejects.toThrow('["app.db","config/.env","big"]');
-  await expect(call("worktree_remove", { ...input, lose: ["app.db", "config/.env"] })).rejects.toThrow("Nothing was removed");
+  expect(await refusal(call("worktree_remove", input))).toContain('["app.db","config/.env","big"]');
+  expect(await refusal(call("worktree_remove", { ...input, lose: ["app.db", "config/.env"] }))).toContain("Nothing was removed");
 
   const lose = ["app.db", "config/.env", "big"];
   const prepared = await call("worktree_remove", { ...input, lose });
@@ -190,8 +197,8 @@ test("ignored files that aren't build output, and large files, ask", async () =>
   expect((await stat(join(tree, "app.db"))).isFile()).toBe(true);
 
   await writeFile(join(tree, "new.db"), "since");
-  await expect(call("worktree_remove", { ...input, lose })).rejects.toThrow("new.db");
-  await expect(Effect.runPromise(prepared.run)).rejects.toThrow("changed after it was checked");
+  expect(await refusal(call("worktree_remove", { ...input, lose }))).toContain("new.db");
+  expect(await refusal(Effect.runPromise(prepared.run))).toContain("changed after it was checked");
 });
 
 test("work changed after the copy is left alone", async () => {
@@ -245,7 +252,7 @@ test("removing without force copies an unreferenced commit, stops at ignored fil
   sh("git init --quiet build/nested", tree);
   await writeFile(join(repo, ".git", "info", "exclude"), "build/\n");
 
-  await expect(call("worktree_remove", { path: tree })).rejects.toThrow('["build/.env","build/nested/"]');
+  expect(await refusal(call("worktree_remove", { path: tree }))).toContain('["build/.env","build/nested/"]');
 
   const asked = await call("worktree_remove", { path: tree, lose: ["build/.env", "build/nested/"] });
 
@@ -254,7 +261,7 @@ test("removing without force copies an unreferenced commit, stops at ignored fil
   expect(asked.resource).toBe(`worktree_remove other ${tree} would lose build/.env, build/nested/`);
   await rm(join(tree, "build"), { recursive: true });
   await writeFile(join(tree, "file.txt"), "changed\n");
-  await expect(call("worktree_remove", { path: tree })).rejects.toThrow("modified");
+  expect(await refusal(call("worktree_remove", { path: tree }))).toContain("modified");
   sh("git checkout --quiet file.txt", tree);
 
   const recover = await discardAndRecover("worktree_remove", { path: tree });
