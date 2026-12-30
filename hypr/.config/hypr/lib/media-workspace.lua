@@ -388,9 +388,6 @@ end
 
 -- The shell has gone, or is restarting
 hl.on("layer.closed", function(layer)
-  if layer and layer.namespace == "timmo-agent-screen-takeover" then
-    taken = false
-  end
   if copy and layer and layer.namespace == SHELL_LAYER then
     later(function()
       if #hl.get_layers({ namespace = SHELL_LAYER }) == 0 then

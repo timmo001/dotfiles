@@ -1084,6 +1084,9 @@ export const agentScreenGive = Effect.gen(function* () {
 
   const { desk, cursor, window, mode } = saved.value;
 
+  if (desk === COPY)
+    yield* executor.run("hyprctl", ["eval", "media_workspace.take(false)"]);
+
   yield* executor
     .run("omarchy-shell", [
       SHELL_TARGET,
@@ -1232,8 +1235,14 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
   }
 
   // So focusing it there doesn't bring a copied workspace back to you
-  if (target.name === COPY)
-    yield* executor.run("hyprctl", ["eval", "media_workspace.take(true)"]);
+  if (
+    target.name === COPY ||
+    (Option.isSome(current) && current.value.desk === COPY)
+  )
+    yield* executor.run("hyprctl", [
+      "eval",
+      `media_workspace.take(${target.name === COPY})`,
+    ]);
 
   yield* enterScreen(target, windows, host);
   yield* say(
