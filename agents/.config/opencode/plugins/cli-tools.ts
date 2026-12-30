@@ -14,7 +14,8 @@ import { hyprctlNamespace } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
 import { denialMessage } from "./lib/cli-tools/denial-message";
-import { markAgentMade, newWorktrees } from "./lib/cli-tools/agent-worktrees";
+import { markAgentMade, markMovedAsTheirs, newWorktrees } from "./lib/cli-tools/agent-worktrees";
+import { removalLoses } from "./lib/cli-tools/git-saved";
 import { judgeShell, LISTED_ACTION, loadParser, type ShellVerdict } from "./lib/cli-tools/wrapped-commands";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { omarchyNamespace } from "./lib/cli-tools/omarchy";
@@ -371,7 +372,9 @@ export default Plugin.define({
           const adds = !line.includes("worktree")
             ? []
             : yield* context.session.get({ sessionID: event.sessionID }).pipe(
-                Effect.map((session) => newWorktrees(line, resolve(session.location.directory, workdir))),
+                Effect.map((session) => resolve(session.location.directory, workdir)),
+                Effect.tap((directory) => Effect.promise(() => markMovedAsTheirs(line, directory))),
+                Effect.map((directory) => newWorktrees(line, directory)),
                 Effect.orElseSucceed((): readonly string[] => []),
               );
 
@@ -410,6 +413,7 @@ export default Plugin.define({
               incoming,
               rules,
               steer: (commands, rules) => shellSteer(event.action, commands, { rules, catalogue }),
+              loses: removalLoses,
               parser,
             }),
           ).pipe(
