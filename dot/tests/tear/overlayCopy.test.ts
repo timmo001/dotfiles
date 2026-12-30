@@ -11,8 +11,8 @@ import {
   copiedClients,
   type CopyMonitor,
   type CopyTarget,
+  pageAddress,
   planCopy,
-  streamsToMute,
 } from "../../src/lib/overlayCopy.js";
 
 // The extension's own matching, loaded by path as it sits outside this package
@@ -55,7 +55,6 @@ const scene = gen.record({
   }),
   workspaceTarget: gen.bool(),
   id: gen.int({ min: 1, max: 4 }),
-  playing: gen.array(gen.int({ min: 10, max: 14 }), { maxLength: 4 }),
 });
 
 interface Scene {
@@ -145,33 +144,50 @@ propTest(
   }),
 );
 
+const tabs = gen.array(
+  gen.record({
+    title: gen.oneOf(
+      gen.constant("a"),
+      gen.constant("a - b"),
+      gen.constant("c"),
+    ),
+    url: gen.oneOf(
+      gen.constant("https://one.test/"),
+      gen.constant("https://two.test/"),
+      gen.constant("chrome://newtab/"),
+    ),
+    active: gen.bool(),
+  }),
+  { maxLength: 4 },
+);
+
 propTest(
-  "only a process whose every window is copied is silenced, never a browser",
-  property(scene, (value) => {
-    const { clients, target } = build(value);
-    const copied = copiedClients(target, clients);
+  "a window's address comes from the tab naming it, and never a guess",
+  property(tabs, (open) => {
+    const address = pageAddress(
+      { class: "chromium", title: "a - b - Chromium" },
+      open,
+    );
 
-    const streams = value.playing.map((pid, index) => ({
-      id: index,
-      serial: index,
-      pids: [pid, 1],
-      muted: index === 0,
-      volumes: [1],
-    }));
+    if (address === undefined) return;
 
-    for (const stream of streamsToMute(copied, clients, streams)) {
-      const owned = clients.filter((each) => each.pid === stream.pids[0]);
+    // "a - b" is the fuller title, so "a" only counts without one
+    const named = open.filter(
+      (each) => each.title !== "c" && !each.url.startsWith("chrome:"),
+    );
 
-      expect(stream.muted).toBe(false);
-      expect(owned.length).toBeGreaterThan(0);
+    const title = named.some((each) => each.title === "a - b") ? "a - b" : "a";
+    const could = named.filter((each) => each.title === title);
 
-      for (const window of owned) {
-        expect(copied.some((each) => each.address === window.address)).toBe(
-          true,
-        );
-        expect(window.class).not.toBe("chromium");
-      }
-    }
+    const pages = new Set<string>(could.map((each) => each.url));
+
+    const front = new Set<string>(
+      could.filter((each) => each.active).map((each) => each.url),
+    );
+
+    expect(pages.has(address)).toBe(true);
+
+    if (pages.size > 1) expect([...front]).toEqual([address]);
   }),
 );
 

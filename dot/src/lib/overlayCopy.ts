@@ -1,6 +1,6 @@
 /**
- * What `dot overlay copy` shows and mutes, worked out from what Hyprland and
- * PipeWire report. Nothing here touches the machine.
+ * What `dot overlay copy` opens or shows, worked out from what Hyprland and
+ * the browser report. Nothing here touches the machine.
  */
 import { isHiddenOutput } from "../commands/AgentScreen.js";
 
@@ -72,7 +72,7 @@ export interface CopyLayout {
   readonly pinned: string;
 }
 
-/** A browser window whose tab the dot links extension mutes and crops to. */
+/** A browser window the dot links extension mutes or crops to. */
 export interface CopyPage {
   readonly address: string;
   readonly title: string;
@@ -113,7 +113,7 @@ export interface CopyPlan {
 const BROWSER =
   /^(chromium|google-chrome|brave|microsoft-edge|chrome-|msedge-)/i;
 
-/** Whether a window belongs to a Chromium browser, muted tab by tab. */
+/** Whether a window belongs to a Chromium browser. */
 export const isBrowser = (windowClass: string) => BROWSER.test(windowClass);
 
 const logicalSize = (monitor: CopyMonitor) => {
@@ -248,14 +248,14 @@ export const planCopy = (
 
   const workspaceKey = ({ id, name }: CopyWorkspace) => id ?? name;
 
-  const visible = real.some(
-    (monitor) =>
-      [monitor.activeWorkspace, monitor.specialWorkspace]
-        .map(workspaceKey)
-        .includes(workspaceKey(first.workspace)) ||
-      // A pinned window shows on every workspace of its monitor
-      (target.kind === "window" && first.pinned && monitor === source),
-  );
+  const visible =
+    target.kind === "window"
+      ? isShown(first, monitors)
+      : real.some((monitor) =>
+          [monitor.activeWorkspace, monitor.specialWorkspace]
+            .map(workspaceKey)
+            .includes(workspaceKey(first.workspace)),
+        );
 
   const whole = logicalSize(source);
 
@@ -328,43 +328,110 @@ export const copiedPages = (
     isBrowser(kind) ? [{ address, title, width, height }] : [],
   );
 
-/** A stream playing sound, as PipeWire reports it. */
-export interface CopyStream {
-  readonly id: number;
-  readonly serial: number;
-  /** The playing process, then its parents. */
-  readonly pids: readonly number[];
-  readonly muted: boolean;
-  readonly volumes: readonly number[];
+/** A tab, as the Relaunch As App extension records it. */
+export interface BrowserTab {
+  readonly title: string;
+  readonly url: string;
+  readonly active: boolean;
+}
+
+/** What browsers add after a tab's title to name its window. */
+const BROWSER_NAMES = ["Chromium", "Google Chrome", "Brave", "Microsoft Edge"];
+
+/**
+ * The address of the page a browser window shows, from the tab whose title
+ * names it, or nothing when no tab does or two different pages could be it.
+ * Web apps are named by their title alone.
+ */
+export const pageAddress = (
+  window: Pick<CopyClient, "class" | "title">,
+  tabs: readonly BrowserTab[],
+): string | undefined => {
+  const names = tabs.filter(
+    ({ title, url }) =>
+      title !== "" &&
+      /^(https?|file):/i.test(url) &&
+      (window.title === title ||
+        (window.title.startsWith(`${title} - `) &&
+          BROWSER_NAMES.some((name) => window.title.endsWith(` - ${name}`)))),
+  );
+
+  // The fullest title, as one tab's can be the start of another's
+  const longest = Math.max(0, ...names.map(({ title }) => title.length));
+  let found = names.filter(({ title }) => title.length === longest);
+
+  // A web app's class names the site it was opened on
+  const site = found.filter(
+    ({ url }) =>
+      URL.canParse(url) &&
+      window.class.startsWith(`chrome-${new URL(url).hostname}__`),
+  );
+
+  if (site.length > 0) found = site;
+
+  const only = (list: readonly BrowserTab[]) =>
+    new Set(list.map(({ url }) => url)).size === 1 ? list[0]?.url : undefined;
+
+  return only(found) ?? only(found.filter(({ active }) => active));
+};
+
+/** What mpv is given for a page, and where in it to start, in seconds. */
+export interface PlayerAddress {
+  readonly target: string;
+  readonly start?: number;
 }
 
 /**
- * The streams to silence for the copied windows. A stream belongs to the
- * nearest of its processes that has a window, and is left alone when that
- * process also has a window that isn't copied, as one process can own several
- * terminals. Browsers are muted by tab, and what you muted stays yours.
+ * What to give mpv for a page's address, and where to start: a YouTube video
+ * without the playlist it was opened in, from `position` seconds when known.
+ * Any other address is opened as it is.
  */
-export const streamsToMute = (
-  copied: readonly CopyClient[],
-  clients: readonly CopyClient[],
-  streams: readonly CopyStream[],
-): readonly CopyStream[] => {
-  const addresses = new Set(copied.map((client) => client.address));
+export const playerAddress = (
+  address: string,
+  position: number | undefined,
+): PlayerAddress => {
+  if (!URL.canParse(address)) return { target: address };
 
-  return streams.filter((stream) => {
-    if (stream.muted) return false;
+  const url = new URL(address);
+  const host = url.hostname.replace(/^(www|m|music)\./, "");
 
-    const owner = stream.pids.find((pid) =>
-      clients.some((client) => client.pid === pid),
-    );
+  const video =
+    (host === "youtube.com" &&
+      ((url.pathname === "/watch" && url.searchParams.has("v")) ||
+        url.pathname.startsWith("/shorts/"))) ||
+    (host === "youtu.be" && url.pathname.length > 1);
 
-    const owned = clients.filter((client) => client.pid === owner);
+  if (!video) return { target: address };
 
-    return (
-      owned.length > 0 &&
-      owned.every(
-        (client) => addresses.has(client.address) && !isBrowser(client.class),
-      )
-    );
-  });
+  // mpv would play the whole playlist from its first video
+  for (const name of ["list", "index", "start_radio"])
+    url.searchParams.delete(name);
+
+  if (position === undefined) return { target: url.href };
+
+  // The address's own time would take over from the one given mpv
+  url.searchParams.delete("t");
+
+  return { target: url.href, start: position };
+};
+
+/**
+ * Whether a monitor of yours shows a window's workspace, or the window itself
+ * pinned there.
+ */
+export const isShown = (
+  window: CopyClient,
+  monitors: readonly CopyMonitor[],
+): boolean => {
+  const key = ({ id, name }: CopyWorkspace) => id ?? name;
+
+  return monitors.some(
+    (monitor) =>
+      !isHiddenOutput(monitor.name) &&
+      ([monitor.activeWorkspace, monitor.specialWorkspace]
+        .map(key)
+        .includes(key(window.workspace)) ||
+        // A pinned window shows on every workspace of its monitor
+        (window.pinned && monitor.id === window.monitor)),
+  );
 };

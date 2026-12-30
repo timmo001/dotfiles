@@ -156,7 +156,11 @@ Item {
         title: String(toplevels[i].title || "") || (record ? record.title : address),
         by: record ? record.by : "you",
         player: record ? record.player === true : false,
-        kestrel: record ? record.kestrel === true : false
+        kestrel: record ? record.kestrel === true : false,
+        // Set by dot overlay copy: its own player, or "" for a copied page,
+        // and whether that page's tab is muted
+        mpris: record ? record.mpris : undefined,
+        muted: record ? record.muted : undefined
       })
     }
     return found
@@ -194,6 +198,11 @@ Item {
     if (!window || window.kestrel) return null
     var title = String(window.title || "").toLowerCase()
     var players = Mpris.players ? Mpris.players.values : []
+    // A copy has the original's title, so it names its own player
+    if (window.mpris !== undefined) {
+      for (var j = 0; j < players.length; j++) if (window.mpris !== "" && players[j].dbusName === "org.mpris.MediaPlayer2." + window.mpris) return players[j]
+      return null
+    }
     for (var i = 0; i < players.length; i++) {
       var track = String(players[i].trackTitle || "").toLowerCase()
       var artist = String(players[i].trackArtist || "").toLowerCase()
@@ -217,7 +226,8 @@ Item {
   readonly property var copy: {
     var view
     try { view = JSON.parse(copyFile.text() || "null") } catch (e) { return null }
-    if (!view || !view.target) return null
+    // A copy opened as a window is just a window on the media screen
+    if (!view || !view.target || view.target.kind === "opened") return null
     if (view.target.kind === "workspace")
       return { workspace: true, name: "Workspace " + view.target.id, shown: view.shown === true, hidden: view.hidden === true }
     var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []

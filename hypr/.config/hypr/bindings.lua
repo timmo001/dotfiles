@@ -223,8 +223,8 @@ o.bind("SUPER + O", "Media screen: move window on or off", "dot overlay move")
 o.bind("SUPER + ALT + O", "Media screen: show or hide", "dot overlay toggle")
 o.bind("SUPER + ALT + V", "Media screen: corner, tile or full screen", "dot overlay view")
 o.bind("CTRL + ALT + O", "Overlays panel", "omarchy-shell timmo.agent-screen toggle")
--- A muted live copy of a window or workspace there while you're elsewhere;
--- in place of Omarchy's Obsidian key, which opens from the app menu
+-- Open a window's page or file there muted, or copy a workspace while you're
+-- elsewhere; in place of Omarchy's Obsidian key, which opens from the app menu
 hl.unbind("SUPER + SHIFT + O")
 o.bind("SUPER + SHIFT + O", "Media screen: copy window", "dot overlay copy")
 o.bind("SUPER + ALT + SHIFT + O", "Media screen: copy workspace", "dot overlay copy workspace")

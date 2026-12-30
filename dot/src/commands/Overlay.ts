@@ -77,6 +77,10 @@ const OpenedSchema = Schema.Record(
     player: Schema.optionalKey(Schema.Boolean),
     // Whether it's a Kestrel page, whose buttons never use the browser's player
     kestrel: Schema.optionalKey(Schema.Boolean),
+    // A window copy's own player, or `""` for a copied page, which has none
+    mpris: Schema.optionalKey(Schema.String),
+    // Whether a copied page's tab is muted
+    muted: Schema.optionalKey(Schema.Boolean),
     // The media screen's shape while it's in front, as W:H
     aspect: Schema.optionalKey(Schema.String),
   }),
@@ -98,10 +102,10 @@ const decodeShellState = Schema.decodeEffect(Schema.fromJsonString(ShellState));
  */
 const SHELL_ENV = { OMARCHY_SHELL_IPC_TIMEOUT: "10s" };
 
-const isOverlayView = (value: string): value is OverlayView =>
+export const isOverlayView = (value: string): value is OverlayView =>
   OVERLAY_VIEWS.some((view) => view === value);
 
-const openedFile = () =>
+export const openedFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay.json");
 
 /** The address of the window filling the media screen, for the shell. */
@@ -109,7 +113,7 @@ const frontFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-front");
 
 /** Who opened what, leaving out windows that are gone. */
-const readOpened = Effect.gen(function* () {
+export const readOpened = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   const stored = yield* fs.readFileString(openedFile()).pipe(
@@ -124,7 +128,7 @@ const readOpened = Effect.gen(function* () {
   );
 }).pipe(Effect.withSpan("Overlay.readOpened"));
 
-const writeOpened = Effect.fn("Overlay.writeOpened")(function* (
+export const writeOpened = Effect.fn("Overlay.writeOpened")(function* (
   opened: Opened,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -195,7 +199,7 @@ const mediaWindow = Effect.fn("Overlay.mediaWindow")(function* (
 });
 
 /** The media screen's view, as the shell has it. */
-const currentView = Effect.gen(function* () {
+export const currentView = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   const view = yield* executor
@@ -215,12 +219,18 @@ const stopMirror = Effect.gen(function* () {
   yield* executor.exitCode("systemctl", ["--user", "stop", MIRROR_UNIT]);
 }).pipe(Effect.withSpan("Overlay.stopMirror"));
 
-/** Show the media screen one way, starting or stopping its mirror window. */
-const applyView = Effect.fn("Overlay.applyView")(function* (view: OverlayView) {
-  const executor = yield* CommandExecutor;
+/**
+ * The view to go back to while a window copy has the media screen hidden.
+ * Asking for any view removes it, so your own choice stays.
+ */
+export const awayFile = () =>
+  join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-away");
 
-  // A copy is on the media screen too, so it hides and shows with it
-  yield* setCopyHidden(view === "hidden");
+/** Show the media screen one way, starting or stopping its mirror window. */
+export const showView = Effect.fn("Overlay.showView")(function* (
+  view: OverlayView,
+) {
+  const executor = yield* CommandExecutor;
 
   if (view !== "tile") yield* stopMirror;
 
@@ -247,6 +257,16 @@ const applyView = Effect.fn("Overlay.applyView")(function* (view: OverlayView) {
       "wl-mirror",
       MEDIA,
     ]);
+});
+
+/** Show the media screen as you've asked. */
+const applyView = Effect.fn("Overlay.applyView")(function* (view: OverlayView) {
+  const fs = yield* FileSystem.FileSystem;
+
+  // A copy is on the media screen too, so it hides and shows with it
+  yield* setCopyHidden(view === "hidden");
+  yield* fs.remove(awayFile(), { force: true }).pipe(Effect.ignore);
+  yield* showView(view);
 });
 
 /** Show the media screen if it's hidden, leaving any other view alone. */
@@ -988,6 +1008,7 @@ interface Landing {
   readonly by: string;
   readonly target: string;
   readonly maximised: boolean;
+  readonly reveal?: boolean;
 }
 
 /** Who an open counts as: an agent's session, or you. */
@@ -1015,10 +1036,11 @@ const isKestrelPage = (window: Client, target: string | undefined) => {
     : window.class.startsWith(webappClassPrefix(kestrel));
 };
 
-const mpvCommand = (target: string) => [
+const mpvCommand = (target: string, options: readonly string[]) => [
   "mpv",
   "--force-window=immediate",
   "--keep-open=yes",
+  ...options,
   "--",
   target,
 ];
@@ -1026,10 +1048,10 @@ const mpvCommand = (target: string) => [
 /**
  * Launch something onto the media screen without it taking focus or
  * showing on your monitor, wait for its window, fill the screen with it,
- * record who opened it, show the media screen if it was hidden, and print
- * the window's address.
+ * record who opened it, show the media screen if it was hidden, unless told
+ * not to, and print the window's address.
  */
-const land = Effect.fn("Overlay.land")(function* (
+export const land = Effect.fn("Overlay.land")(function* (
   launch: Launch,
   landing: Landing,
 ) {
@@ -1102,12 +1124,19 @@ const land = Effect.fn("Overlay.land")(function* (
     window.address,
     landing.maximised ? "maximized" : "fullscreen",
   );
-  yield* reveal;
+
+  if (landing.reveal !== false) yield* reveal;
+
   yield* say(window.address);
+
+  return window;
 });
 
 /** Whether to play something in mpv or open it as a web app. */
-const launchFor = Effect.fn("Overlay.launchFor")(function* (target: string) {
+export const launchFor = Effect.fn("Overlay.launchFor")(function* (
+  target: string,
+  playerOptions: readonly string[] = [],
+) {
   const fs = yield* FileSystem.FileSystem;
 
   let path = resolve(target);
@@ -1124,7 +1153,10 @@ const launchFor = Effect.fn("Overlay.launchFor")(function* (target: string) {
       );
 
       return player
-        ? { kind: "command" as const, command: mpvCommand(url.href) }
+        ? {
+            kind: "command" as const,
+            command: mpvCommand(url.href, playerOptions),
+          }
         : { kind: "webapp" as const, url: url.href };
     }
 
@@ -1139,7 +1171,7 @@ const launchFor = Effect.fn("Overlay.launchFor")(function* (target: string) {
     );
 
   return MEDIA_EXTENSIONS.has(extname(path).slice(1).toLowerCase())
-    ? { kind: "command" as const, command: mpvCommand(path) }
+    ? { kind: "command" as const, command: mpvCommand(path, playerOptions) }
     : { kind: "webapp" as const, url: pathToFileURL(path).href };
 });
 
@@ -1219,7 +1251,7 @@ export const overlayApp = Effect.fn("Overlay.app")(function* (
  * Every MPRIS player, by the process that owns it on the session bus, since
  * mpv's player name doesn't carry its pid.
  */
-const playerOwners = Effect.gen(function* () {
+export const playerOwners = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
 
   const players = (yield* executor
@@ -1259,7 +1291,9 @@ const playerOwners = Effect.gen(function* () {
  * last heard from, so it only counts when its artist or title is in the
  * window's title, as a Twitch channel or a YouTube video's is.
  */
-const pagePlayer = Effect.fn("Overlay.pagePlayer")(function* (page: Client) {
+export const pagePlayer = Effect.fn("Overlay.pagePlayer")(function* (
+  page: Pick<Client, "pid" | "title">,
+) {
   const executor = yield* CommandExecutor;
   const player = (yield* playerOwners).get(page.pid);
 
@@ -1385,6 +1419,8 @@ const frontPage = Effect.gen(function* () {
     : Option.some({
         window: front,
         kestrel: isKestrelPage(front, record?.target),
+        // Set on a copied page alone
+        muted: record?.muted,
       });
 }).pipe(Effect.withSpan("Overlay.frontPage"));
 
@@ -1398,8 +1434,10 @@ export const overlayPlayPause = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
   const page = yield* frontPage;
 
+  // A copy's title matches the original's, so the browser's player would
+  // pause that instead
   const pagePlaying =
-    Option.isSome(page) && !page.value.kestrel
+    Option.isSome(page) && !page.value.kestrel && page.value.muted === undefined
       ? yield* pagePlayer(page.value.window)
       : Option.none<string>();
 
@@ -1468,14 +1506,80 @@ const decodeMuted = Schema.decodeEffect(Schema.fromJsonString(MutedSchema));
 const mutedFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-muted.json");
 
+const readVolumes = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  return yield* fs.readFileString(mutedFile()).pipe(
+    Effect.flatMap(decodeMuted),
+    Effect.orElseSucceed((): Record<string, number> => ({})),
+  );
+});
+
+/** Drop the volume kept for a player's name, which an earlier player had. */
+export const forgetVolume = Effect.fn("Overlay.forgetVolume")(function* (
+  player: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { [player]: _, ...rest } = yield* readVolumes;
+
+  yield* fs.writeFileString(mutedFile(), JSON.stringify(rest));
+});
+
 /**
- * Mute what's in front on the media screen, or unmute it. A web page gets
- * M, as Twitch and YouTube take it, and a Kestrel page U, its sound key (M
- * is its Move mode). The players have no mute of their own, so muting one
- * sets the volume to 0 and keeps the old one to go back to.
+ * Mute a player, or unmute it, and say how loud it is now. The players have
+ * no mute of their own, so muting one sets the volume to 0 and keeps the old
+ * one to go back to.
+ */
+export const setPlayerMuted = Effect.fn("Overlay.setPlayerMuted")(function* (
+  player: string,
+  mute: boolean,
+) {
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+  const { [player]: previous, ...rest } = yield* readVolumes;
+
+  const volume = Number(
+    yield* executor.run("playerctl", ["--player", player, "volume"]),
+  );
+
+  // Muted some other way, with nothing kept: back to full
+  const restored = mute ? 0 : previous && previous > 0 ? previous : 1;
+
+  yield* executor.run("playerctl", [
+    "--player",
+    player,
+    "volume",
+    String(restored),
+  ]);
+  yield* fs.writeFileString(
+    mutedFile(),
+    JSON.stringify(mute ? { ...rest, [player]: volume } : rest),
+  );
+
+  return restored;
+});
+
+/**
+ * Mute what's in front on the media screen, or unmute it. A copied page has
+ * its tab muted. Any other web page gets M, as Twitch and YouTube take it,
+ * and a Kestrel page U, its sound key (M is its Move mode).
  */
 export const overlayMute = Effect.gen(function* () {
   const page = yield* frontPage;
+
+  if (Option.isSome(page) && page.value.muted !== undefined) {
+    const opened = yield* readOpened;
+    const { address } = page.value.window;
+    const record = opened[address];
+    const muted = !page.value.muted;
+
+    if (record)
+      yield* writeOpened({ ...opened, [address]: { ...record, muted } });
+
+    yield* say(muted ? "Muted." : "Unmuted.");
+
+    return;
+  }
 
   if (Option.isSome(page)) {
     const key = page.value.kestrel ? "u" : "m";
@@ -1487,42 +1591,19 @@ export const overlayMute = Effect.gen(function* () {
   }
 
   const executor = yield* CommandExecutor;
-  const fs = yield* FileSystem.FileSystem;
   const player = yield* frontPlayer;
-
-  const muted = yield* fs.readFileString(mutedFile()).pipe(
-    Effect.flatMap(decodeMuted),
-    Effect.orElseSucceed((): Record<string, number> => ({})),
-  );
 
   const volume = Number(
     yield* executor.run("playerctl", ["--player", player, "volume"]),
   );
 
-  const { [player]: previous, ...rest } = muted;
+  const restored = yield* setPlayerMuted(player, volume > 0);
 
-  if (volume > 0) {
-    yield* executor.run("playerctl", ["--player", player, "volume", "0"]);
-    yield* fs.writeFileString(
-      mutedFile(),
-      JSON.stringify({ ...rest, [player]: volume }),
-    );
-    yield* say("Muted.");
-
-    return;
-  }
-
-  // Muted some other way, with nothing kept: back to full
-  const restored = previous && previous > 0 ? previous : 1;
-
-  yield* executor.run("playerctl", [
-    "--player",
-    player,
-    "volume",
-    String(restored),
-  ]);
-  yield* fs.writeFileString(mutedFile(), JSON.stringify(rest));
-  yield* say(`Unmuted, volume ${Math.round(restored * 100)}%.`);
+  yield* say(
+    restored === 0
+      ? "Muted."
+      : `Unmuted, volume ${Math.round(restored * 100)}%.`,
+  );
 }).pipe(Effect.withSpan("Overlay.mute"));
 
 /** Bring the next or previous window on the media screen to the front. */

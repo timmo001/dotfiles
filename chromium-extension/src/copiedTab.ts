@@ -1,4 +1,4 @@
-/** A browser window `dot overlay copy` shows, to mute while it does. */
+/** A browser window `dot overlay copy` names, to mute or crop to. */
 export interface CopiedPage {
   readonly title: string;
   readonly width: number;

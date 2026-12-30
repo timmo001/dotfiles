@@ -316,8 +316,10 @@ Item {
     readonly property var mpris: root.service ? root.service.frontPlayer : null
     readonly property bool playlist: player.mpris !== null && (player.mpris.canGoNext || player.mpris.canGoPrevious)
     readonly property bool isPlaying: player.mpris !== null && player.mpris.isPlaying
-    // Muting a player sets its volume to 0; a web page's mute can't be seen
-    readonly property bool muted: player.mpris !== null && player.mpris.volumeSupported && player.mpris.volume === 0
+    // Muting a player sets its volume to 0; a web page's mute can't be seen,
+    // apart from a copied page's
+    readonly property var front: root.service ? root.service.frontWindow : null
+    readonly property bool muted: player.front !== null && player.front.muted !== undefined ? player.front.muted : player.mpris !== null && player.mpris.volumeSupported && player.mpris.volume === 0
 
     visible: player.shown && player.busy
     width: playerRow.implicitWidth + Style.space(8)

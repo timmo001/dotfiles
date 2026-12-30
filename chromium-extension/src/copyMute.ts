@@ -1,5 +1,6 @@
 /**
- * Mutes the tabs `dot overlay copy` shows, while it shows them. Chromium
+ * Mutes the tabs dot names, which is a page `dot overlay copy` opened, until
+ * you unmute it. Chromium
  * records which extension muted a tab, so only tabs muted here are ever
  * unmuted, a tab you muted stays muted, and nothing needs storing: whatever
  * ends this, the next start gives the sound back.

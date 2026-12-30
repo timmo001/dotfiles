@@ -91,7 +91,7 @@ Show or hide the media screen and a copy on it
 dot overlay toggle [flags]
 ```
 
-Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again. A copy on the media screen (dot overlay copy) hides and shows with it, so with one on, a press only ever hides or shows: hidden, it stays on and the original stays muted while you're away from it.
+Super + Alt + O runs it. When the media screen is off it turns it on, empty; when nothing is on it, it turns it off; otherwise it hides it or shows it in its corner again. A copy on the media screen (dot overlay copy workspace) hides and shows with it, so with one on, a press only ever hides or shows.
 
 **Options**
 
@@ -468,13 +468,13 @@ dot overlay status
 
 ## `dot overlay copy`
 
-Show a muted live copy of the focused window while you're elsewhere, or end it
+Open what the focused window shows on the media screen, muted, or end it
 
 ```text
 dot overlay copy <subcommand> [flags]
 ```
 
-Super + Shift + O runs it. The window stays where it is; a copy of it goes on the media screen, showing at its place, size and look while no monitor shows its workspace, with its sound muted: a browser window's tab through the dot links extension, another program's own PipeWire streams. Again on the same window, or with the pointer on the copy, ends it; on another window it switches to that one. One copy at a time, drawn by its own Quickshell in the dot-overlay-copy user unit. While one is on, shown, waiting or hidden, the Overlays bar icon shows, and its panel (Ctrl + Alt + O) lists the copy under Media screen with an End button, with Show, Place, Size, Opacity, Padding and Border for it. Super + Alt + O hides and shows it (dot overlay toggle). Tile, full screen and aspect are only for windows on the media screen. On a site Site Defluffer runs on, with a video playing in the window's front tab, the copy shows the video alone: dot links asks Site Defluffer, loaded from its tracked checkout, where it is.
+Super + Shift + O runs it. A browser window's page, or a local mpv's file, is opened again on the media screen as dot overlay open would, so everything on the media screen works on it. It starts muted, and the mute button turns its sound on. YouTube and Twitch play in mpv, without chat, a YouTube video from about where you were. The window you copied is left as it was. While its workspace shows on a monitor, and the copy is the window in front, the media screen hides and the copy plays on muted; leaving brings it back, unless you've hidden it yourself. Again on the same window, or closing the copy any way, ends it; on another window it switches to that one. If the window closes, the copy stays on the media screen. The address comes from the tabs the Relaunch As App extension records. A window with nothing to open again, such as a terminal, gets a live picture instead, at the media screen's spot while you're elsewhere, as dot overlay copy workspace does for a whole workspace. A picture has no sound and no controls, and the Overlays panel (Ctrl + Alt + O) lists it under Media screen with an End button, with Show, Place, Size, Opacity, Padding and Border for it. One copy at a time.
 
 **Options**
 
@@ -513,7 +513,7 @@ dot overlay copy workspace
 
 ### `dot overlay copy stop`
 
-End the copy and give the sound back
+End whichever copy is on
 
 ```text
 dot overlay copy stop [flags]
