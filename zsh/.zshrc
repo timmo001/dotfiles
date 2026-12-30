@@ -929,8 +929,10 @@ copilot() {
   _dot_with_mcp_bearers copilot "$@"
 }
 
+# Claude Code doesn't use GitHub's MCP server, so it gets no bearer, not even one
+# inherited from an editor's terminal.
 claude() {
-  _dot_with_mcp_bearers claude "$@"
+  env -u DOT_GH_MCP_BEARER claude "$@"
 }
 
 # ------------------------------
