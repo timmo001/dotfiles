@@ -7,7 +7,8 @@
 #   and nothing is uncommitted. Their branches stay. Those
 #   Upkeep makes for its runs have an end date, and it removes them itself.
 #   One that an unarchived OpenCode session works in stays, as does one with
-#   ignored files that can't be rebuilt, such as .env or a database.
+#   ignored files that can't be rebuilt, such as .env or a database, or in
+#   agent-scratch any that aren't packages, caches or builds.
 # - node_modules and .venv in ~/.cache/agent-scratch. The rest of that folder
 #   (drafts, screenshots, rollback records) is meant to last, so it stays.
 # - Android emulators, which each project's Android task makes again.
@@ -29,6 +30,8 @@ WORKTREES=(
 UPKEEP_RUNS="$HOME/.cache/upkeep/worktrees"
 EMULATORS="$HOME/.android/avd"
 SESSIONS="$HOME/.local/share/opencode/opencode.db"
+# Ignored paths an install or a build makes again.
+REBUILDABLE='(^|/)(node_modules|\.venv|__pycache__|\.(mypy|ruff|pytest)_cache|\.mise|\.astro|\.blume|\.blume-verify|\.wrangler|dist|[^/]+\.egg-info)/|(^|/)mise\.lock$'
 
 dry_run=false
 idle_hours=24
@@ -125,6 +128,16 @@ has_secrets_or_data() {
   [[ -n $files ]]
 }
 
+# Whether a worktree in the scratch folder has ignored files other than packages,
+# caches and builds. Agents leave logs, screenshots and drafts there, and Git
+# would delete an ignored one without asking. A listing that fails counts too.
+has_drafts() {
+  local files
+  [[ $1 == "$SCRATCH"/* ]] || return 1
+  files=$(git -C "$1" ls-files --others --ignored --exclude-standard --directory) || return 0
+  [[ -n $files ]] && grep -qvE "$REBUILDABLE" <<<"$files"
+}
+
 # Whether an unarchived OpenCode session works in a folder or anything under it.
 # A database that can't be read counts as one that does.
 in_session() {
@@ -175,7 +188,7 @@ prune_worktrees() {
     git_dir=$(git -C "$dir" rev-parse --absolute-git-dir) || continue
     changed=$(stat -c %Y "$git_dir/logs/HEAD" 2>/dev/null || echo "$now")
     # Git won't remove a worktree with submodules checked out, so it's kept whole.
-    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || has_secrets_or_data "$dir" || in_session "$dir" || used "$dir"; then
+    if [[ -e $git_dir/locked || -e $git_dir/modules || $((now - changed)) -lt $((idle_hours * 3600)) ]] || ! idle "$dir" "$idle_hours" || ! landed "$dir" || has_secrets_or_data "$dir" || has_drafts "$dir" || in_session "$dir" || used "$dir"; then
       kept=$((kept + 1))
       continue
     fi
