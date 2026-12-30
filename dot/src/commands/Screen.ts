@@ -61,6 +61,8 @@ const MoonlightStream = Schema.Struct({
   width: Schema.Int,
   height: Schema.Int,
   fps: Schema.Int,
+  /** The host's Sunshine app; absent in state saved before --app, meaning Desktop. */
+  app: Schema.optionalKey(Schema.String),
 });
 
 /** A Moonlight stream to show. */
@@ -646,6 +648,7 @@ const rememberScreen = Effect.fn("Screen.rememberScreen")(function* (
           width: state.width,
           height: state.height,
           fps: state.fps,
+          ...(state.app === undefined ? {} : { app: state.app }),
         },
       }
     : { screen: current };
@@ -789,7 +792,15 @@ export const screenMoonlightSession = Effect.gen(function* () {
     });
   }
 
-  const { host, width, height, fps, headless, nextLogin } = state.value;
+  const {
+    host,
+    app = "Desktop",
+    width,
+    height,
+    fps,
+    headless,
+    nextLogin,
+  } = state.value;
 
   // Set it now, so a crash can't log back in to this session over and over.
   yield* setSession(nextLogin);
@@ -813,7 +824,7 @@ export const screenMoonlightSession = Effect.gen(function* () {
       "moonlight",
       "stream",
       host,
-      "Desktop",
+      app,
       "--resolution",
       `${width}x${height}`,
       "--fps",

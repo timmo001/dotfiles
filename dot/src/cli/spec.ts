@@ -1376,6 +1376,10 @@ const screenCommand = describe(
             width: integer("width", "Stream width", 2560),
             height: integer("height", "Stream height", 1440),
             fps: integer("fps", "Stream frame rate, and the TV's", 60),
+            app: Flag.String("app").pipe(
+              Flag.withDefault("Desktop"),
+              Flag.withDescription("The host's Sunshine app to stream"),
+            ),
           },
           (stream) => screenMoonlight(stream),
         ),

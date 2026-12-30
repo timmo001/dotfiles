@@ -124,6 +124,7 @@ Logs in to the Moonlight session, which runs Moonlight in gamescope instead of P
 | `--width` `<integer>` | Stream width |
 | `--height` `<integer>` | Stream height |
 | `--fps` `<integer>` | Stream frame rate, and the TV's |
+| `--app` `<string>` | The host's Sunshine app to stream |
 | `--help` `-h` | Show help information |
 
 **Arguments**
