@@ -137,6 +137,14 @@ const writeFront = Effect.fn("Overlay.writeFront")(function* (front: string) {
   yield* fs.writeFileString(frontFile(), front).pipe(Effect.ignore);
 });
 
+const readFront = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  return (yield* fs
+    .readFileString(frontFile())
+    .pipe(Effect.orElseSucceed(() => ""))).trim();
+}).pipe(Effect.withSpan("Overlay.readFront"));
+
 /** Whether the copied workspace is on its hidden screen, off your monitors. */
 const copyAway = Effect.fn("Overlay.copyAway")(function* (id: number) {
   return (yield* monitors).some(
@@ -228,19 +236,14 @@ const mediaWindows = Effect.gen(function* () {
  * the spare one.
  */
 const copyInFront = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const copied = yield* readCopied;
 
   if (Option.isNone(copied)) return false;
 
   if (!(yield* copyAway(copied.value.id))) return false;
 
-  const front = yield* fs
-    .readFileString(frontFile())
-    .pipe(Effect.orElseSucceed(() => ""));
-
   return (
-    front.trim() === "workspace" ||
+    (yield* readFront) === "workspace" ||
     Option.getOrElse(yield* mediaWindows, () => []).length === 0
   );
 }).pipe(Effect.withSpan("Overlay.copyInFront"));
@@ -660,6 +663,7 @@ const fitAspect = Effect.gen(function* () {
 const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
   address: string,
   mode: "fullscreen" | "maximized",
+  front: string = address,
 ) {
   const executor = yield* CommandExecutor;
 
@@ -687,14 +691,13 @@ const fillScreen = Effect.fn("Overlay.fillScreen")(function* (
 
   // The shell can't tell which window fills the media screen, since the app
   // isn't told it's full screen, so its controls read it from here
-  const fs = yield* FileSystem.FileSystem;
-
-  yield* fs.writeFileString(frontFile(), address).pipe(Effect.ignore);
+  yield* writeFront(front);
 });
 
 /**
  * Fill the media screen with the newest window on it, never the one closing,
- * even if it's still on its way out.
+ * even if it's still on its way out. A copied workspace in front stays there,
+ * with that window filled behind it.
  */
 export const fillNewest = Effect.fn("Overlay.fillNewest")(function* (
   closing: string,
@@ -703,7 +706,17 @@ export const fillNewest = Effect.fn("Overlay.fillNewest")(function* (
     .filter((window) => window.address !== closing)
     .at(-1);
 
-  if (newest) yield* fillScreen(newest.address, "fullscreen");
+  if (!newest) return;
+
+  // Also while you're on that workspace, so it's in front once you leave
+  const held =
+    Option.isSome(yield* readCopied) && (yield* readFront) === "workspace";
+
+  yield* fillScreen(
+    newest.address,
+    "fullscreen",
+    held ? "workspace" : newest.address,
+  );
 });
 
 /** Turn the media screen on, empty, and show it in its corner. */
@@ -1071,9 +1084,7 @@ const moveOff = Effect.fn("Overlay.moveOff")(function* (window: Client) {
     `hl.dsp.window.move({ workspace = "${workspaceSelector(host.activeWorkspace)}", follow = false, window = "address:${window.address}" })`,
   );
 
-  const newest = Option.getOrElse(yield* mediaWindows, () => []).at(-1);
-
-  if (newest) yield* fillScreen(newest.address, "fullscreen");
+  yield* fillNewest(window.address);
 
   if (Option.isSome(taken)) yield* agentScreenGive;
 
