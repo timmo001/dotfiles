@@ -225,6 +225,10 @@ test("only the worktrees a line is about to make are picked out", () => {
   expect(newWorktrees(`git worktree add ${root}/new -b new && ls`, repo)).toEqual([join(root, "new")]);
   expect(newWorktrees("cd .. && git -C repo worktree add --detach ../up 2>&1 | tail", repo)).toEqual([join(root, "up")]);
   expect(newWorktrees(`git worktree add ${theirs}`, repo)).toEqual([]);
+
+  // Past the values options take, and past `--`.
+  for (const before of ["-fb new", "-qB new", "--reas why --lock", "-f --", "'--end-of-options'"])
+    expect(newWorktrees(`git worktree add ${before} ${root}/new main`, repo)).toEqual([join(root, "new")]);
 });
 
 /** `<root>/link` leads to `<root>/deep/er`, so `link/..` is `<root>/deep` and not `<root>`. */
@@ -268,6 +272,40 @@ test("a line that moves a worktree does nothing else to worktrees after it", asy
     `git worktree add ${root}/next && git worktree move ${root}/next ${scratch}`,
   ])
     expect(await change(line)).toHaveProperty("refusal");
+});
+
+test("a path after `--` is a path, even one spelt like an option before it", async () => {
+  const pad = add(join(scratch, "pad"));
+  await writeFile(join(repo, ".git", "info", "exclude"), "*.db\n");
+  await writeFile(join(theirs, "a.db"), "data");
+
+  const line = `git -C ${pad} worktree move -f -- ${theirs} -f`;
+  await markMovedAsTheirs(line, repo);
+  sh(line);
+
+  expect(agentMade(join(pad, "-f"))).toBe(false);
+  expect(await change(`git worktree remove ${pad}/-f`)).toEqual({ losing: [join(pad, "-f")], moved: [] });
+});
+
+test("a move whose paths can't be worked out is refused", async () => {
+  for (const line of [
+    `git worktree move ${theirs}`,
+    `git worktree move -f -- ${theirs}`,
+    `git worktree move ${theirs} ~nobody/here`,
+    `git worktree move ~nobody/theirs ${scratch}`,
+  ])
+    expect(await change(line)).toHaveProperty("refusal");
+});
+
+test("a repair is refused where only git can tell where the worktree was", async () => {
+  sh(`mv '${theirs}' '${scratch}/by-hand'`);
+  await writeFile(join(scratch, "by-hand", ".git"), `gitdir: ${root}/gone/.git/worktrees/theirs\n`);
+  const line = `git worktree repair ${scratch}/by-hand`;
+
+  expect(await change(line)).toHaveProperty("refusal");
+
+  sh(line);
+  expect(sh("git worktree list")).toContain(`${scratch}/by-hand `);
 });
 
 test("a repair from below a worktree's top is for the whole worktree", async () => {
@@ -399,12 +437,12 @@ for (const [how, instead] of [
   ["is too slow", "exec sleep 3"],
 ] as const) {
   // Each check waits git out, which is slow on purpose.
-  test(`a removal by short name asks when git's list of worktrees ${how}`, async () => {
+  test(`a removal or move by short name is refused when git's list of worktrees ${how}`, async () => {
     await gitThatFails("worktree list", instead);
 
-    expect(await change("git worktree remove theirs")).toEqual({ ...nothing, unjudged: true });
-    expect(await change(`git worktree move theirs ${scratch}/x`)).toEqual({ ...nothing, unjudged: true });
-    expect(await judgeRemoval("git worktree remove theirs")).toBe("ask");
+    expect(await change("git worktree remove theirs")).toHaveProperty("refusal");
+    expect(await change(`git worktree move theirs ${scratch}/x`)).toHaveProperty("refusal");
+    expect(await judgeRemoval("git worktree remove theirs")).toBe("deny");
   }, 20_000);
 
   test(`a removal asks when git's answer about its commits ${how}`, async () => {

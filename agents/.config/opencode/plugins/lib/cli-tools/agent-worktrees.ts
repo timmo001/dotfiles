@@ -205,6 +205,12 @@ export const markAgentMade = (path: string): void => {
 
 const unquoted = (word: string) => (/^['"]/.test(word) ? word.slice(1, -1) : word);
 
+/** A lone `-` is a path. */
+const isOption = (word: string) => /^-./.test(unquoted(word));
+
+/** After this, git takes every word as a path, however it's spelt. */
+const endsOptions = (word: string) => /^--(?:end-of-options)?$/.test(unquoted(word));
+
 /** Where a plain word points from `from`, or undefined for one that can't be told. */
 const placed = (from: string | undefined, raw: string): string | undefined => {
   const value = unquoted(raw);
@@ -254,11 +260,17 @@ export const newWorktrees = (line: string, directory: string): readonly string[]
 
     if (at === undefined || words[index] !== "worktree" || words[index + 1] !== "add") continue;
 
+    let ended = false;
+
     for (index += 2; index < words.length; index += 1) {
       const word = words[index] ?? "";
 
-      if (word === "-b" || word === "-B" || word === "--reason") index += 1;
-      else if (!word.startsWith("-")) {
+      if (!ended && isOption(word)) {
+        ended = endsOptions(word);
+
+        // `-b`, `-B` and `--reason`, bundled or shortened as git takes them, have the next word as their value.
+        if (/^(?:-[dfq]*[bB]|--rea(?:s(?:on?)?)?)$/.test(unquoted(word))) index += 1;
+      } else {
         const target = landed(at, word);
 
         if (target !== undefined && gitFolder(target) === undefined) targets.push(target);
@@ -348,7 +360,7 @@ const named = async (
   const value = raw.startsWith("~") ? placed(cwd, raw) : unquoted(raw);
 
   // Only the list says which worktree a short name stands for.
-  if (cwd !== undefined && list === undefined && value?.startsWith("/") !== true) return UNKNOWN;
+  if (value === undefined || (cwd !== undefined && list === undefined && !value.startsWith("/"))) return UNKNOWN;
 
   const ending = (list ?? "")
     .split("\n")
@@ -434,9 +446,11 @@ export const worktreeChange = async (
 
       moving ||= sub === "move" || sub === "repair";
 
-      const end = args.indexOf("--");
-      const options = (end === -1 ? args : args.slice(0, end)).filter((word) => unquoted(word).startsWith("-"));
-      const paths = args.filter((word, index) => index !== end && !options.includes(word));
+      // None of `remove`, `move` and `repair`'s options takes a value.
+      const end = args.findIndex(endsOptions);
+      const before = end === -1 ? args : args.slice(0, end);
+      const options = before.filter(isOption);
+      const paths = [...before.filter((word) => !isOption(word)), ...(end === -1 ? [] : args.slice(end + 1))];
 
       if (sub === "remove") {
         if (marking) continue;
@@ -450,12 +464,8 @@ export const worktreeChange = async (
 
         const target = await named(until, cwd, path);
 
-        if (target === UNKNOWN) {
-          unjudged = true;
-          continue;
-        }
-
-        if (target === undefined && placed(cwd, path) === undefined) return { refusal: UNREADABLE };
+        if (target === UNKNOWN || (target === undefined && placed(cwd, path) === undefined))
+          return { refusal: UNREADABLE };
 
         // Git refuses anything that isn't a linked worktree, the main checkout included.
         if (target === undefined || gitFolder(target) === undefined) continue;
@@ -470,17 +480,12 @@ export const worktreeChange = async (
       } else if (sub === "move") {
         const [from, to] = paths;
 
-        if (from === undefined || to === undefined) continue;
+        if (from === undefined || to === undefined) return { refusal: UNREADABLE };
 
         const source = await named(until, cwd, from);
         const destination = landed(cwd, to);
 
-        if (source === UNKNOWN) {
-          unjudged = true;
-          continue;
-        }
-
-        if (source === undefined || destination === undefined) return { refusal: UNREADABLE };
+        if (source === UNKNOWN || source === undefined || destination === undefined) return { refusal: UNREADABLE };
 
         const folder = gitFolder(source);
 
@@ -504,11 +509,16 @@ export const worktreeChange = async (
           if (path === undefined) return { refusal: UNREADABLE };
 
           const folder = pointedAt(path);
-          const before = folder === undefined ? undefined : recordedAt(folder);
 
-          if (folder === undefined || before === undefined || before === path) continue;
+          // With no pointer there's nothing to follow, as in a main checkout.
+          if (folder === undefined || !inAgentFolder(path)) continue;
 
-          if (inAgentFolder(path) && !inAgentFolder(before) && (!marked(folder) || (await theirRepositories(path, true)).length > 0))
+          const from = recordedAt(folder);
+
+          // git can still repair a pointer that leads nowhere, from a place that can't be told here.
+          if (from === undefined) return { refusal: UNREADABLE };
+
+          if (from !== path && !inAgentFolder(from) && (!marked(folder) || (await theirRepositories(path, true)).length > 0))
             moved.push(folder);
         }
       } else if (!["add", "list", "lock", "unlock", "prune"].includes(sub)) return { refusal: UNREADABLE };
