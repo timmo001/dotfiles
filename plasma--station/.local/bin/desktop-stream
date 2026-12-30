@@ -11,7 +11,7 @@ steam)
   audio=--no-audio-on-host
   ;;
 screen)
-  app=Desktop
+  app="Main monitor"
   audio=--audio-on-host
   ;;
 *)
