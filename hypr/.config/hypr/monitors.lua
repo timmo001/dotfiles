@@ -91,10 +91,11 @@ local function is_agent_workspace(workspace)
 end
 
 -- An agent's window over the user's screen can't be undone, while a popup held
--- on AGENT can be taken over with Super + Ctrl + S, so a popup is only the
--- user's when what they just did says so. Browser popups ask to be activated as
--- they open and browse's windows don't. A page an agent drives opens popups
--- too, so these marks tell the two apart, each lasting a moment.
+-- on AGENT can be taken over with Super + Ctrl + S, so while agents have windows
+-- a popup is only the user's when what they just did says so. Browser popups ask
+-- to be activated as they open and browse's windows don't. A page an agent
+-- drives opens popups too, so these marks tell the two apart, each lasting a
+-- moment.
 local function moment(ms)
   local current
   return {
@@ -163,9 +164,9 @@ local function clicked_window()
   end
 end
 
-local function has_agent_window()
+local function has_agent_window(except)
   for _, window in ipairs(hl.get_windows()) do
-    if window.class == "chromium" and is_agent_workspace(window.workspace) then
+    if window.class == "chromium" and window.address ~= except and is_agent_workspace(window.workspace) then
       return true
     end
   end
@@ -215,9 +216,19 @@ hl.on("window.open", function(window)
   end
 
   -- A page the user is on opens its popups (such as a PayPal checkout) blank
-  -- too, and the rule above would hide them on AGENT. When the user has just
-  -- clicked in the focused Chromium window, send it back there and focus it.
-  local opener = popup and clicked_window()
+  -- too, and the rule above would hide them on AGENT. With no other window on
+  -- an agent workspace there's no agent page to have opened one, so it goes
+  -- back to the Chromium window that has focus. With one, only when the user has
+  -- just clicked there.
+  local opener
+  if popup then
+    local focused = hl.get_active_window()
+    if not has_agent_window(window.address) and is_user_chromium(focused) then
+      opener = focused
+    else
+      opener = clicked_window()
+    end
+  end
   if opener and opener.address ~= window.address then
     local name = opener.workspace.name
     local numbered = name == tostring(opener.workspace.id) or name:match("^special:")
