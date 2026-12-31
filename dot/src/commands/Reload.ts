@@ -84,9 +84,10 @@ const upnext = Effect.fn("Reload.upnext")(function* (open: boolean) {
             return yield* log.info("upnext isn't running, left it stopped");
           }
 
+          // try-restart, in case it's stopped just after the check.
           yield* executor.exitCode("systemctl", [
             "--user",
-            "restart",
+            "try-restart",
             "upnext.service",
           ]);
           yield* log.warn(
