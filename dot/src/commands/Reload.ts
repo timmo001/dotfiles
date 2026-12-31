@@ -71,15 +71,28 @@ const upnext = Effect.fn("Reload.upnext")(function* (open: boolean) {
     Effect.provide(UpnextClient.layer(socketPath)),
     Effect.matchEffect({
       onFailure: (error) =>
-        executor
-          .exitCode("systemctl", ["--user", "restart", "upnext.service"])
-          .pipe(
-            Effect.andThen(
-              log.warn(
-                `upnext recheck failed (${error.message}), restarted it`,
-              ),
-            ),
-          ),
+        Effect.gen(function* () {
+          const active = yield* executor.exitCode("systemctl", [
+            "--user",
+            "is-active",
+            "--quiet",
+            "upnext.service",
+          ]);
+
+          // Stopped on purpose, or masked: a restart would start it again.
+          if (active !== 0) {
+            return yield* log.info("upnext isn't running, left it stopped");
+          }
+
+          yield* executor.exitCode("systemctl", [
+            "--user",
+            "restart",
+            "upnext.service",
+          ]);
+          yield* log.warn(
+            `upnext recheck failed (${error.message}), restarted it`,
+          );
+        }),
       onSuccess: () => log.success("Rechecked upnext"),
     }),
   );
