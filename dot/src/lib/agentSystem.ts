@@ -1,7 +1,8 @@
 /**
- * @file Root-owned settings for machines that run agents: scratch on disk
- * rather than in memory, and room for file watchers. Station installs the
- * same files through its own system setup.
+ * @file Root-owned settings for machines that run agents and stream games:
+ * scratch on disk rather than in memory, room for file watchers, Sunshine's
+ * ports kept free, and the virtual gamepad module loaded at boot. Station
+ * installs the same files through its own system setup.
  */
 
 import { Effect, FileSystem } from "effect";
@@ -50,7 +51,7 @@ type FileChecks = Pick<
   readonly content: string;
 };
 
-/** What every machine that runs agents gets. */
+/** What each of these machines gets. */
 export const AGENT_FILES: readonly AgentFile[] = [
   {
     source: "tmp-opencode.mount",
@@ -70,6 +71,20 @@ export const AGENT_FILES: readonly AgentFile[] = [
     label: "the higher file watcher limit",
     after: "sysctl -q -p /etc/sysctl.d/95-dot-inotify.conf",
     sysctl: true,
+  },
+  {
+    source: "sunshine-ports.conf",
+    target: "/etc/sysctl.d/95-dot-sunshine-ports.conf",
+    label: "the ports kept free for Sunshine",
+    after: "sysctl -q -p /etc/sysctl.d/95-dot-sunshine-ports.conf",
+  },
+  {
+    source: "uinput.conf",
+    target: "/etc/modules-load.d/95-dot-uinput.conf",
+    label: "the virtual gamepad module, loaded at boot",
+    // It can't load now if a kernel update removed the running kernel's
+    // modules. The next boot loads it either way.
+    after: "modprobe -q uinput || true",
   },
 ];
 
