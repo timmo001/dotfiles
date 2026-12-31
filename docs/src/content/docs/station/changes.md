@@ -65,7 +65,7 @@ None.
 
 ## Changed files
 
-96 files in both branches with different contents.
+97 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -136,6 +136,7 @@ None.
 | `dot/src/doctor/checks/stow.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-08d72f1c2abf4107aa90b26cce0243d25041b690534af436d3a96120791db629), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/doctor/checks/stow.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/stow.ts) |
 | `dot/src/doctor/checks/systemd.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-6a6572b1b6eacc74cce64eec065bec04383529fc0b37af44f555f2cc4437965f), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/doctor/checks/systemd.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/systemd.ts) |
 | `dot/src/doctor/runner.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-7c50f8fd4c55131b6dc6076557da25f94a01e8ae602ade4ebe6419e7eea663a0), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/doctor/runner.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/runner.ts) |
+| `dot/src/lib/agentSystem.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-5211756b6ffa5448b84b6d60568f07a25de9b233b450f1e7248beb5d51653515), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/agentSystem.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/agentSystem.ts) |
 | `dot/src/lib/externalSkills.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-e5e2642358129323d42bc8e99d2ec3748865f9236449b87d63d72e286b0cb2f4), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/externalSkills.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/externalSkills.ts) |
 | `dot/src/lib/firewallSetup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-025aa00d5c978d36561681e300080c9b6f325845a19809a3cf54e55370b2d790), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/firewallSetup.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/firewallSetup.ts) |
 | `dot/src/lib/git.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-ab9155ee5ef178fd2f93aca9d1cf3ef5567a70007b989d76ed6782e3b29e2714), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/git.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/git.ts) |
@@ -168,11 +169,13 @@ None.
 
 ## Added files
 
-92 files only on this branch.
+94 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
 - [`.github/workflows/distro-diff.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.github/workflows/distro-diff.yml)
+- [`agent-system/sunshine-ports.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agent-system/sunshine-ports.conf)
+- [`agent-system/uinput.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agent-system/uinput.conf)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/instructions/server.md)
 - [`agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/build-output.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/build-output.ts)
