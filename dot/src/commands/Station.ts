@@ -255,9 +255,10 @@ const sunshineTimeLeft = Effect.gen(function* () {
   const startedAt = Number(timestamp.trim().replace("@", "")) || 0;
   const age = (yield* Clock.currentTimeMillis) - startedAt * 1000;
 
-  return Duration.millis(
-    Math.max(0, Duration.toMillis(SUNSHINE_READY_WITHIN) - age),
-  );
+  const within = Duration.toMillis(SUNSHINE_READY_WITHIN);
+
+  // Never longer than that, as a clock set back makes the run's age negative.
+  return Duration.millis(Math.min(within, Math.max(0, within - age)));
 });
 
 /**
