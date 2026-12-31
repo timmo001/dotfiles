@@ -8,7 +8,7 @@
         "@effect/platform-node": "4.2.3",
         "@opencode/client": "2.7.0",
         "@timmo001/effect-gh": "1.0.2",
-        "@timmo001/effect-ha-bridge": "1.12.0",
+        "@timmo001/effect-ha-bridge": "1.13.0",
         "@timmo001/effect-upnext": "2.3.0",
         "effect": "4.2.3",
         "fuse.js": "7.5.0",
@@ -84,9 +84,9 @@
 
     "@timmo001/effect-gh": ["@timmo001/effect-gh@1.0.2", "", { "dependencies": { "graphql": "17.1.0" }, "peerDependencies": { "effect": "^4.1.0" } }, "sha512-m9dpf3QA1X24/BNQeiySDoEEcTfOad0TmyJTOF7uR0mZkPgfRY282PlTJbODAJvDy19s8w84zV6ZJqrDXxVByw=="],
 
-    "@timmo001/effect-ha": ["@timmo001/effect-ha@1.12.0", "", { "peerDependencies": { "effect": "^4.1.2" } }, "sha512-678+N+M2cojE2w+6Yh4poHEEcZQdRDDv/lXSt5BdRaImtq78PsAwZRlQaf4z3U68UT1aIeXyhVyaMBHIDvr/cw=="],
+    "@timmo001/effect-ha": ["@timmo001/effect-ha@1.13.0", "", { "peerDependencies": { "effect": "^4.1.2" } }, "sha512-6mUhxvzYUqRSup1YtwG8G6Anqio2S2USxyuW+xtB91FaCMvnEgfW/EMROoCevkZFHv10PEQFUOYos7U9vJtYWQ=="],
 
-    "@timmo001/effect-ha-bridge": ["@timmo001/effect-ha-bridge@1.12.0", "", { "dependencies": { "@effect/platform-node-shared": "4.2.1", "@timmo001/effect-ha": "1.12.0" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-ZGkeSMU7HPin6wm0GivdVxIUUS7kn74TQIqQnCIPrnw+ifAGCwjGms7z+uqgPmCDsNIoqjKK9CNcCqjEgTmFJQ=="],
+    "@timmo001/effect-ha-bridge": ["@timmo001/effect-ha-bridge@1.13.0", "", { "dependencies": { "@effect/platform-node-shared": "4.2.3", "@timmo001/effect-ha": "1.13.0" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-pPmoG1cSwPke06Eq+CL7EW26EucRgtxxUPQsx49dsnjhJ5zxxlOY51Nt3t0Kf+p+LeWGjXN1Gr4TQBRUazPruw=="],
 
     "@timmo001/effect-upnext": ["@timmo001/effect-upnext@2.3.0", "", { "dependencies": { "@effect/platform-node-shared": "4.1.2", "@timmo001/effect-upnext-shared": "2.3.0" }, "peerDependencies": { "effect": "^4.1.2" } }, "sha512-AUiCtvTynVwqN51aOi09IWerB9/TUQFyI6pZ9w3YzxX2F0fC7snkol0nFg7H739WTwieyUxfHBEQZwZWkrMeIg=="],
 
