@@ -21,6 +21,14 @@ const deskWorkspace = (desk: number) => `name:agent-${desk}`;
 const isAgentOutput = (name: string) =>
   name === HOLD || /^AGENT-\d+$/.test(name);
 
+/** Whether a window is on a desk's output and its workspace. */
+const isOnDesk = (
+  window: { monitor: number; workspace: { name: string } },
+  output: { id: number; name: string },
+) =>
+  window.monitor === output.id &&
+  window.workspace.name === output.name.toLowerCase();
+
 /**
  * The headless output behind the media screen (dot overlay), which holds
  * what the user or an agent puts on it. Its mode and workspace come from
@@ -174,7 +182,11 @@ export const findOutput = Effect.fn("AgentScreen.findOutput")(function* (
   );
 });
 
-/** Who holds which desk, leaving out desks and windows that are gone. */
+/**
+ * Who holds which desk, leaving out desks that are gone and windows that are no
+ * longer on their desk: one may have moved, or Hyprland may have given its
+ * address to another window.
+ */
 const readDesks = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
@@ -183,17 +195,23 @@ const readDesks = Effect.gen(function* () {
     Effect.orElseSucceed((): Desks => ({})),
   );
 
-  const outputs = new Set((yield* agentOutputs).map((output) => output.name));
-  const open = new Set((yield* clients).map((client) => client.address));
+  const outputs = yield* agentOutputs;
+  const windows = yield* clients;
 
   const desks: Record<string, Desks[string]> = {};
 
-  for (const [output, desk] of Object.entries(stored)) {
-    if (!outputs.has(output)) continue;
+  for (const [name, desk] of Object.entries(stored)) {
+    const output = outputs.find((candidate) => candidate.name === name);
 
-    desks[output] = {
+    if (!output) continue;
+
+    desks[name] = {
       session: desk.session,
-      windows: desk.windows.filter((address) => open.has(address)),
+      windows: desk.windows.filter((address) =>
+        windows.some(
+          (window) => window.address === address && isOnDesk(window, output),
+        ),
+      ),
     };
   }
 
@@ -364,7 +382,7 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
   const held = Object.entries(desks).find(([, desk]) => desk.session === label);
 
   if (!waiting) {
-    if (held) {
+    if (held && held[1].windows.length > 0) {
       yield* say(
         `${label} already has ${held[0]}, and no new window is waiting.`,
       );
@@ -387,19 +405,28 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
     }
 
     return yield* fail(
-      `No new browse window is waiting on ${HOLD}. Open the session's first tab, then claim.`,
+      `No browse window of ${label}'s is on an agent screen. Don't work in one on the user's screen: open a new tab in a new window, then claim.`,
     );
   }
 
-  const free = Array.from({ length: MAX_DESKS }, (_, index) => index + 1).find(
-    (desk) => !desks[deskOutput(desk)],
-  );
+  const numbers = Array.from({ length: MAX_DESKS }, (_, index) => index + 1);
+  const windows = yield* clients;
+  const outputs = yield* agentOutputs;
 
-  const desk = held ? Number(held[0].slice(HOLD.length + 1)) : free;
+  // Sessions that ended leave their desks held, so an empty one can be taken
+  const empty = (desk: number) => {
+    const output = outputs.find(({ name }) => name === deskOutput(desk));
+
+    return !windows.some((window) => window.monitor === output?.id);
+  };
+
+  const desk = held
+    ? Number(held[0].slice(HOLD.length + 1))
+    : (numbers.find((desk) => !desks[deskOutput(desk)]) ?? numbers.find(empty));
 
   if (desk === undefined)
     return yield* fail(
-      `All ${MAX_DESKS} desks are taken. Release one with dot agent screen release.`,
+      `All ${MAX_DESKS} desks have windows on them. Close one's tabs, then claim again.`,
     );
 
   yield* addOutput(deskOutput(desk));
@@ -407,11 +434,24 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
     `hl.dsp.window.move({ workspace = "${deskWorkspace(desk)}", follow = false, window = "address:${waiting.address}" })`,
   );
 
+  const output = yield* findOutput(deskOutput(desk));
+
+  const moved = (yield* clients).find(
+    (window) => window.address === waiting.address,
+  );
+
+  if (Option.isNone(output) || !moved || !isOnDesk(moved, output.value))
+    return yield* fail(
+      `${waiting.title} isn't on ${deskOutput(desk)} after moving it there. Don't work in it unless dot agent screen status lists it.`,
+    );
+
+  const kept = held ? (desks[deskOutput(desk)]?.windows ?? []) : [];
+
   desks = {
     ...desks,
     [deskOutput(desk)]: {
       session: label,
-      windows: [...(desks[deskOutput(desk)]?.windows ?? []), waiting.address],
+      windows: [...kept, waiting.address],
     },
   };
 

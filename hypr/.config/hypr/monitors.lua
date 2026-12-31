@@ -76,11 +76,131 @@ hl.window_rule({
   no_initial_focus = true,
 })
 
+-- A popup opened at an address of its own misses that rule. This one holds it,
+-- and is only on for the moment such a popup opens.
+local agent_popups = hl.window_rule({
+  name = "agent-browser-popups",
+  match = { class = "^(chromium)$" },
+  workspace = "name:agent silent",
+  no_initial_focus = true,
+})
+agent_popups:set_enabled(false)
+
 local function is_agent_workspace(workspace)
   return workspace ~= nil and (workspace.name == "agent" or workspace.name:match("^agent%-%d+$") ~= nil)
 end
 
+-- An agent's window over the user's screen can't be undone, while a popup held
+-- on AGENT can be taken over with Super + Ctrl + S, so a popup is only the
+-- user's when what they just did says so. Browser popups ask to be activated as
+-- they open and browse's windows don't. A page an agent drives opens popups
+-- too, so these marks tell the two apart, each lasting a moment.
+local function moment(ms)
+  local current
+  return {
+    set = function(value)
+      local mine = { value }
+      current = mine
+      hl.timer(function()
+        if current == mine then
+          current = nil
+        end
+      end, { timeout = ms, type = "oneshot" })
+    end,
+    get = function()
+      return current and current[1]
+    end,
+    clear = function()
+      current = nil
+    end,
+  }
+end
+
+-- The Chromium window on one of their own workspaces that the user clicked in
+local user_clicked = moment(1500)
+-- A key or click of theirs that could have opened a window. Agents drive pages
+-- without either
+local user_input = moment(1500)
+-- An agent's window asking to be activated, as each browse click makes it
+local agent_activated = moment(500)
+local popups = {}
+
+-- Enter, keypad Enter and both Super keys, by XKB keycode: what launches a
+-- browser from elsewhere. Other typing only counts inside their own Chromium
+local launch_keys = { [36] = true, [104] = true, [133] = true, [134] = true }
+
+local function is_user_chromium(window)
+  return window ~= nil and window.class == "chromium" and not is_agent_workspace(window.workspace)
+end
+
+hl.on("input.keyboard.key", function(keycode)
+  if launch_keys[keycode] or is_user_chromium(hl.get_active_window()) then
+    user_input.set(true)
+  end
+end)
+
+hl.bind("mouse:272", function()
+  user_input.set(true)
+  user_clicked.clear()
+
+  local window, cursor = hl.get_active_window(), hl.get_cursor_pos()
+  if
+    cursor
+    and is_user_chromium(window)
+    and cursor.x >= window.at.x
+    and cursor.y >= window.at.y
+    and cursor.x < window.at.x + window.size.x
+    and cursor.y < window.at.y + window.size.y
+  then
+    user_clicked.set(window.address)
+  end
+end, { non_consuming = true })
+
+local function clicked_window()
+  local focused = hl.get_active_window()
+  if is_user_chromium(focused) and focused.address == user_clicked.get() then
+    return focused
+  end
+end
+
+local function has_agent_window()
+  for _, window in ipairs(hl.get_windows()) do
+    if window.class == "chromium" and is_agent_workspace(window.workspace) then
+      return true
+    end
+  end
+  return false
+end
+
+hl.on("window.urgent", function(window)
+  if window.class ~= "chromium" then
+    return
+  end
+
+  if window.mapped then
+    if is_agent_workspace(window.workspace) then
+      agent_activated.set(true)
+      user_clicked.clear()
+    end
+    return
+  end
+
+  popups[window.address] = true
+
+  -- With no agent windows there's no agent page to have opened it
+  if has_agent_window() and not clicked_window() and (agent_activated.get() or not user_input.get()) then
+    agent_popups:set_enabled(true)
+    hl.timer(function()
+      agent_popups:set_enabled(false)
+    end, { timeout = 1000, type = "oneshot" })
+  end
+end)
+
 hl.on("window.open", function(window)
+  agent_popups:set_enabled(false)
+  local popup = popups[window.address]
+  popups[window.address] = nil
+
   -- With OVERLAY off, a window sent to its workspace would open on a real
   -- monitor; turn it on, which brings the workspace onto it
   if window.workspace and window.workspace.name == "overlay" then
@@ -95,17 +215,10 @@ hl.on("window.open", function(window)
   end
 
   -- A page the user is on opens its popups (such as a PayPal checkout) blank
-  -- too, and the rule above would hide them on AGENT. The rule keeps focus
-  -- where it was, so when that's a Chromium window on one of the user's own
-  -- workspaces, the user opened it: send it back there and focus it.
-  local opener = hl.get_active_window()
-  if
-    opener
-    and opener.address ~= window.address
-    and opener.class == "chromium"
-    and opener.workspace
-    and not is_agent_workspace(opener.workspace)
-  then
+  -- too, and the rule above would hide them on AGENT. When the user has just
+  -- clicked in the focused Chromium window, send it back there and focus it.
+  local opener = popup and clicked_window()
+  if opener and opener.address ~= window.address then
     local name = opener.workspace.name
     local numbered = name == tostring(opener.workspace.id) or name:match("^special:")
     hl.dispatch(hl.dsp.window.move({
