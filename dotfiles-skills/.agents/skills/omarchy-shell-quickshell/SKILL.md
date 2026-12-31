@@ -1,6 +1,6 @@
 ---
 name: omarchy-shell-quickshell
-description: "Customise, test and reload the Omarchy shell (Quickshell) and its plugins, in dotfiles or a plugin repository. Use for bar widgets, plugin QML, shell.json or its generator, omarchy plugin or restart shell commands, a shell change not showing up, or before pushing a shell plugin change."
+description: "Design, customise, test, review and reload the Omarchy shell (Quickshell) and its plugins, in dotfiles or a plugin repository. Use for panels, bar widgets, plugin QML, shell.json or its generator, omarchy plugin or restart shell commands, a shell change not showing up, or before pushing a shell plugin change."
 metadata:
   author: timmo001
 ---
@@ -19,7 +19,7 @@ Read the owning sources before relying on remembered plugin or backend behaviour
 - `docs/omarchy-shell.md` in the `omarchy` reference (the package does not install `docs/`) and `$OMARCHY_PATH/shell/README.md` for the shell and plugin contracts.
 - `$OMARCHY_PATH/default/agents/skills/omarchy/shell.md` and `$OMARCHY_PATH/default/agents/skills/omarchy-make-plugin/SKILL.md` for current end-user operations and plugin authoring (Omarchy 4.5 has `omarchy/plugins.md` instead).
 - `$OMARCHY_PATH/shell/services/PluginRegistry.qml` for manifest validation and discovery behaviour.
-- `$OMARCHY_PATH/shell/plugins/` for maintained manifest and QML patterns. Use built-ins as locations to inspect, not templates to copy verbatim.
+- `$OMARCHY_PATH/shell/plugins/` for how built-ins handle manifests, loading, IPC and lifecycle. Inspect them rather than copying them; how a panel looks and works comes from Groundwork (Panel and widget design).
 - `$OMARCHY_PATH/bin/omarchy-launch-shell`, `$OMARCHY_PATH/bin/omarchy-restart-shell`, and `$OMARCHY_PATH/bin/omarchy-shell` for lifecycle and IPC behaviour.
 - The `quickshell` reference source for `WlrLayershell`, `IpcHandler`, reload semantics, and CLI behaviour.
 
@@ -31,9 +31,19 @@ Repo paths below are relative to the dotfiles checkout at `~/.config/dotfiles`.
 - Managed plugins (`"managed": true` in `omarchy-plugins.json`) are edited only in their actual source repository: the repository an entry's `repository` names (in its `path` folder when set), the publishing repo's `omarchy-plugin/` folder for a published submodule, otherwise the plugin repository itself. Find the local checkout with `dot repo search`, and ask before cloning if there is none. Never edit, commit in, or push from a submodule checkout, and never copy plugin files between the source repo, a submodule, and the live directory by hand. Changes reach the bar only through the flow below.
 - `~/.config/omarchy/shell.json` is **generated, not hand-edited**. It is rendered by `dot` from `dot/src/lib/omarchyShellConfig.ts` (`mergeOmarchyShellConfig`), starting from Omarchy's default and inserting personal modules. Edit the generator, rebuild `dot`, then `dot stow` regenerates the file. The live file is mode `0600` and tracked by neither dotfiles repo.
 
+## Panel and widget design
+
+The user's panels and bar widgets follow Groundwork, both the plugins in dotfiles and those in their own repositories. Before changing or reviewing how one looks or works:
+
+1. Load `groundwork-interfaces`, and read Groundwork's Omarchy panels page fresh: `/platforms/desktop/panels` through the `docs-groundwork` MCP server, or `docs/src/content/docs/platforms/desktop/panels.md` in a Groundwork checkout. It has the interface rules as they apply in QML, such as keyboard reach, Left and Right on settings, corners and grouping.
+2. Pick each control in this order: a Groundwork QML component, then the Omarchy control that page names for the need, with the properties it gives (`ToggleSwitch` with `rounded: true`, for example), then one of your own that follows the same page.
+3. Components are synced copies, listed in the repository's `sync.json` (in dotfiles, `omarchy/.config/omarchy/components/`). Add a missing one with Groundwork's sync command, from its `/workflow/sync` page. Don't edit a copy: set its properties or wrap it, and raise anything it can't do as a Groundwork change (`groundwork-changes`).
+
+When it's finished, check the panel against that page: look at it drawn, and go through every control with the keyboard as well as the pointer. `qmllint` only checks syntax.
+
 ## Plugin workflow
 
-- Confirm the current manifest contract in `PluginRegistry.qml` and inspect the nearest built-in under `$OMARCHY_PATH/shell/plugins/` before creating or changing a plugin.
+- Confirm the current manifest contract in `PluginRegistry.qml` and inspect how the nearest built-in under `$OMARCHY_PATH/shell/plugins/` is wired up before creating or changing a plugin.
 - Keep third-party ids namespaced outside the reserved `omarchy.*` namespace.
 - Reach the palette through `import qs.Commons as Commons` and `Commons.Color`, including `Connections.target`. Since Qt 6.12, QtQuick's own `Color` type shadows a bare `Color` reference, which breaks the plugin. Keep the plain `qs.Commons` import for `Style`, `Util` and `Border`.
 - Use Omarchy's `omarchy plugin` and `omarchy bar` commands (or the matching `omarchy` Code Mode tools) when they cover the operation. They own validation, enabled state, placement, and persisted layout.
@@ -104,6 +114,7 @@ After every final QML edit, lint the touched files with the Qt 6 `qmllint`. In d
 
 ## Verify
 
+- After a change to how a panel or widget looks or works, do the check in Panel and widget design. Groundwork's `mise run look:panel` draws a panel's content offscreen, when that's kept apart from its bar button and popup.
 - Use the current `omarchy plugin` command help to confirm registration, enabled state, and validation behaviour. Validation rejects symlinks inside plugin directories, which is expected for stowed plugins.
 - Inspect the reference's `docs/omarchy-shell.md` and `$OMARCHY_PATH/shell/shell.qml` for available shell IPC diagnostics before invoking them.
 - Use compositor layer inspection and a targeted screenshot when visual geometry matters; confirm that the bar remains a layer-shell surface after any full restart.
