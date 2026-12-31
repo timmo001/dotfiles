@@ -6,7 +6,7 @@
       "name": "opencode-plugins",
       "dependencies": {
         "@timmo001/effect-gh": "1.0.2",
-        "sh-syntax": "0.8.7",
+        "sh-syntax": "0.8.8",
       },
       "devDependencies": {
         "@effect/platform-node": "4.1.0",
@@ -582,7 +582,7 @@
 
     "seroval-plugins": ["seroval-plugins@1.9.4", "", { "peerDependencies": { "seroval": "^1.8.0" } }, "sha512-+jArv9SjFOmQ8zs+43Hq4RJy4II6vp3y9/dgLOn6Ko2LxJZE5VBlDCL+CF/uQd+TOkckqLy+eXaIMuVRA6i3eA=="],
 
-    "sh-syntax": ["sh-syntax@0.8.7", "", {}, "sha512-zaJUdXFCbDFgtREm3KiqvX3dBlngGY0tumPzHvC5RqX67UuaBLIIZqb16MCbYLGyk5rPYrM+5FlghF+w6WdVUw=="],
+    "sh-syntax": ["sh-syntax@0.8.8", "", {}, "sha512-TfEE57ShRjwJO4BH/HYgrWJ+N1il+Hoe9y1eZdyKxrPAYI4CsDF0nJF1C+JgeMOOvkSxegmZ/WwoJD6pz8yGig=="],
 
     "shebang-command": ["shebang-command@2.0.0", "", { "dependencies": { "shebang-regex": "^3.0.0" } }, "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA=="],
 

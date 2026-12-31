@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@timmo001/effect-gh": "1.0.2",
-    "sh-syntax": "0.8.7"
+    "sh-syntax": "0.8.8"
   },
   "overrides": {
     "@effect/platform-node-shared": "4.1.0",
