@@ -972,7 +972,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   };
 
   const scratch =
-    parse === undefined || request.line === undefined || found.unreadable
+    incoming !== "ask" || parse === undefined || !request.line?.includes("<<") || found.unreadable
       ? undefined
       : await scratchWrites(parse, request.line).catch(() => undefined);
 
