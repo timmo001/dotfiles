@@ -6,6 +6,7 @@
 import { basename, join } from "node:path";
 import { BridgeClient, resolveSocketPath } from "@timmo001/effect-ha-bridge";
 import {
+  Cause,
   Clock,
   Deferred,
   Effect,
@@ -13,6 +14,7 @@ import {
   Option,
   Queue,
   Schedule,
+  Schema,
   Stream,
 } from "effect";
 import { observe, SCREEN_VALUES } from "../lib/screenSensor.js";
@@ -46,6 +48,23 @@ const PUBLISH_TIMEOUT = "10 seconds";
 
 const log = (line: string) =>
   Effect.sync(() => process.stdout.write(`${line}\n`));
+
+class BridgeStoppedError extends Schema.TaggedError<BridgeStoppedError>()(
+  "BridgeStoppedError",
+  { message: Schema.String },
+) {}
+
+/**
+ * ha-bridge interrupts the calls it's running as it stops, and that arrives as
+ * the call's own exit, so fail as for any other lost bridge. Interrupting this
+ * fiber ourselves skips the handler, so stopping still stops.
+ */
+const failIfBridgeStopped = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+  call.pipe(
+    Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
+      Effect.fail(new BridgeStoppedError({ message: "ha-bridge stopped" })),
+    ),
+  );
 
 const readScreen = Effect.gen(function* () {
   const screen = yield* onScreen;
@@ -124,7 +143,7 @@ export const screenSensor = Effect.fn("Screen.sensor")(function* ({
           action: "mqtt.publish",
           data: { topic, payload, retain: true, qos: 1 },
         })
-        .pipe(Effect.timeout(PUBLISH_TIMEOUT));
+        .pipe(Effect.timeout(PUBLISH_TIMEOUT), failIfBridgeStopped);
 
     if (remove) {
       for (const topic of [discoveryTopic, stateTopic, availabilityTopic])
@@ -242,6 +261,7 @@ export const screenSensor = Effect.fn("Screen.sensor")(function* ({
               )
             : Effect.void,
         ),
+        failIfBridgeStopped,
         Effect.ignore,
         Effect.repeat(Schedule.spaced(RETRY)),
       );
