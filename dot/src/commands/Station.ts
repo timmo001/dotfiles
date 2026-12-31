@@ -55,6 +55,9 @@ const SUNSHINE_UNIT = "app-dev.lizardbyte.app.Sunshine.service";
 /** What Sunshine logs when it starts before Hyprland's Wayland socket; it keeps running but can't stream until it restarts. */
 const SUNSHINE_UNUSABLE = "Platform failed to initialize";
 
+/** Sunshine's log of its current run, begun afresh by each start; the journal can rotate a long run's start away. */
+const SUNSHINE_LOG = join(CONFIG_DIR, "sunshine", "sunshine.log");
+
 /** Sunshine's HTTP port, open once it's ready for Moonlight. */
 const SUNSHINE_PORT = 47989;
 
@@ -224,13 +227,48 @@ const sunshineListening = Effect.callback<boolean>((resume) => {
   return Effect.sync(() => socket.destroy());
 });
 
+/** Whether Sunshine accepts connections within `within`. */
+const sunshineReady = (within: Duration.Duration) =>
+  sunshineListening.pipe(
+    Effect.repeat({
+      until: (listening) => listening,
+      schedule: Schedule.spaced(Duration.millis(500)),
+    }),
+    Effect.timeoutOption(within),
+    Effect.map(Option.isSome),
+  );
+
+/** How much of SUNSHINE_READY_WITHIN Sunshine's current run has left. */
+const sunshineTimeLeft = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  const timestamp = yield* executor.run("systemctl", [
+    "--user",
+    "show",
+    "--timestamp=unix",
+    "--property=ExecMainStartTimestamp",
+    "--value",
+    SUNSHINE_UNIT,
+  ]);
+
+  // "@<seconds>"; an empty or unreadable one counts as an old run.
+  const startedAt = Number(timestamp.trim().replace("@", "")) || 0;
+  const age = (yield* Clock.currentTimeMillis) - startedAt * 1000;
+
+  return Duration.millis(
+    Math.max(0, Duration.toMillis(SUNSHINE_READY_WITHIN) - age),
+  );
+});
+
 /**
- * Start Sunshine, or restart it when its current run can't capture the desktop,
- * such as when it started before Hyprland's Wayland socket at login, then wait
- * until it accepts connections.
+ * Start Sunshine, or restart it once when its current run can't capture the
+ * desktop (it started before Hyprland's Wayland socket at login) or still isn't
+ * listening SUNSHINE_READY_WITHIN into the run (it can hang on the portal's
+ * screen-share request), then wait until it accepts connections.
  */
 const ensureSunshine = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
 
   const running =
     (yield* executor.exitCode("systemctl", [
@@ -240,41 +278,24 @@ const ensureSunshine = Effect.gen(function* () {
       SUNSHINE_UNIT,
     ])) === 0;
 
-  const startedAt = (yield* executor.run("systemctl", [
-    "--user",
-    "show",
-    "--timestamp=unix",
-    "--property=ExecMainStartTimestamp",
-    "--value",
-    SUNSHINE_UNIT,
-  ])).trim();
-
-  // journalctl exits 1 when --grep matches nothing since this run started.
-  const unusable =
-    running &&
-    startedAt !== "" &&
-    (yield* executor.exitCode("journalctl", [
-      "--user",
-      "--quiet",
-      `--unit=${SUNSHINE_UNIT}`,
-      `--since=${startedAt}`,
-      `--grep=${SUNSHINE_UNUSABLE}`,
-    ])) === 0;
-
-  if (unusable)
-    yield* executor.run("systemctl", ["--user", "restart", SUNSHINE_UNIT]);
-  else if (!running)
+  if (!running)
     yield* executor.run("systemctl", ["--user", "start", SUNSHINE_UNIT]);
+  else {
+    // It can listen while it can't capture, so the port alone doesn't show that.
+    const unusable = yield* fs.readFileString(SUNSHINE_LOG).pipe(
+      Effect.map((log) => log.includes(SUNSHINE_UNUSABLE)),
+      Effect.orElseSucceed(() => false),
+    );
 
-  const ready = yield* sunshineListening.pipe(
-    Effect.repeat({
-      until: (listening) => listening,
-      schedule: Schedule.spaced(Duration.millis(500)),
-    }),
-    Effect.timeoutOption(SUNSHINE_READY_WITHIN),
-  );
+    if (
+      unusable ||
+      (!(yield* sunshineListening) &&
+        !(yield* sunshineReady(yield* sunshineTimeLeft)))
+    )
+      yield* executor.run("systemctl", ["--user", "restart", SUNSHINE_UNIT]);
+  }
 
-  if (Option.isNone(ready))
+  if (!(yield* sunshineReady(SUNSHINE_READY_WITHIN)))
     return yield* new StationError({
       message: `Sunshine didn't open port ${SUNSHINE_PORT} within ${Duration.toSeconds(SUNSHINE_READY_WITHIN)} seconds.`,
     });
