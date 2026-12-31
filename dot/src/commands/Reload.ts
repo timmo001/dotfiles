@@ -1,6 +1,7 @@
 import { resolveSocketPath, UpnextClient } from "@timmo001/effect-upnext";
 import { Effect, FileSystem, Option } from "effect";
 import { reloadAgents } from "../lib/agentRuntime.js";
+import { query } from "../lib/boundedQuery.js";
 import { acquireFileLock } from "../lib/fileLock.js";
 import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
 import {
@@ -54,24 +55,24 @@ const keyboard = Effect.gen(function* () {
   yield* log.success("Re-armed keyboard backlight");
 }).pipe(Effect.withSpan("Reload.keyboard"));
 
+/** Seconds Up Next may take to say whether its auto-open switch is on. */
+const UPNEXT_SWITCH_TIMEOUT = 5;
+
 // Up Next's auto-open switch, or undefined when it can't be read. Read through
 // the CLI, as the published client doesn't have it yet.
 const upnextAutoOpen = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
-
-  return yield* executor.run("upnext", ["auto-open"]).pipe(
-    Effect.map((output) => output.trim() === "on"),
-    Effect.catch((error) =>
-      Effect.succeed(
-        // An older Up Next has no switch, so it's always on.
-        `${error.stdout}${error.stderr}`.includes(
-          'Unknown subcommand "auto-open"',
-        )
-          ? true
-          : undefined,
-      ),
-    ),
+  const { code, stdout, stderr } = yield* query(
+    "upnext",
+    ["auto-open"],
+    UPNEXT_SWITCH_TIMEOUT,
   );
+
+  if (code === 0) return stdout.trim() === "on";
+
+  // An older Up Next has no switch, so it's always on.
+  return `${stdout}${stderr}`.includes('Unknown subcommand "auto-open"')
+    ? true
+    : undefined;
 }).pipe(Effect.withSpan("Reload.upnextAutoOpen"));
 
 const upnext = Effect.fn("Reload.upnext")(function* (autoOpen: boolean) {
