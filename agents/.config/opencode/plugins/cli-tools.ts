@@ -396,20 +396,26 @@ export default Plugin.define({
           const call = event.source === undefined ? undefined : calls.get(event.source.id);
           const incoming = event.effect;
 
-          // A `~` in the workdir is left unread, as is a session that can't be.
-          const directory =
-            call === undefined || call.workdir.startsWith("~")
+          const location =
+            call === undefined
               ? undefined
               : yield* context.session.get({ sessionID: event.sessionID }).pipe(
-                  Effect.map((session) => resolve(session.location.directory, call.workdir)),
+                  Effect.map((session) => session.location.directory),
                   Effect.orElseSucceed(() => undefined),
                 );
+
+          // A `~` in the workdir is left unread.
+          const directory =
+            call === undefined || location === undefined || call.workdir.startsWith("~")
+              ? undefined
+              : resolve(location, call.workdir);
 
           const verdict: ShellVerdict = yield* Effect.tryPromise(() =>
             judgeShell({
               resources: event.resources,
               line: call?.line,
               directory,
+              location,
               incoming,
               rules,
               steer: (commands, rules) => shellSteer(event.action, commands, { rules, catalogue }),

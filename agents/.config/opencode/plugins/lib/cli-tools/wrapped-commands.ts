@@ -9,6 +9,7 @@ import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, worktreeChange } from "./agent-worktrees";
 import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
+import { scratchWrites } from "./scratch-writes";
 import {
   type PermissionEffect,
   type PermissionRule,
@@ -776,6 +777,8 @@ export interface ShellRequest {
   readonly line?: string;
   /** Where the line runs, when known. */
   readonly directory?: string;
+  /** The session's own directory, which the write tool's rules take paths against, when known. */
+  readonly location?: string;
   /** The effect the rules and saved approvals gave the request as written. */
   readonly incoming: PermissionEffect;
   /** The agent's and session's rules, or undefined when they couldn't be read. */
@@ -797,9 +800,9 @@ export interface ShellVerdict {
 
 /**
  * The effect of a shell request, judging each command it runs. It never turns `ask` into `allow`, except for the
- * ask the rules give `env ...` itself, which is only there because `env` hides the command, and for one a
- * `grep` got only for the text it looks for. Anything that can't
- * be read asks.
+ * ask the rules give `env ...` itself, which is only there because `env` hides the command, for one a
+ * `grep` got only for the text it looks for, and for one a scratch file's here-document got only for what it
+ * says. Anything that can't be read asks.
  */
 export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> => {
   const { resources, incoming, steer } = request;
@@ -968,6 +971,40 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     );
   };
 
+  const scratch =
+    parse === undefined || request.line === undefined || found.unreadable
+      ? undefined
+      : await scratchWrites(parse, request.line).catch(() => undefined);
+
+  // What the write tool asks of the rules for a file, so a here-document goes no further than it would.
+  const writable = (file: string) => {
+    const { location } = request;
+    const all = request.rules ?? [];
+
+    if (location === undefined) return false;
+
+    return (
+      evaluateRules(all, "edit", file) === "allow" &&
+      evaluateRules(all, "edit", posix.relative(location, file)) === "allow" &&
+      (file.startsWith(`${location}/`) || evaluateRules(all, "external_directory", `${posix.dirname(file)}/*`) === "allow")
+    );
+  };
+
+  const bodies = scratch?.files.every(writable) ? scratch.writes : undefined;
+
+  // Core's ask for a scratch file's here-document that only its body brought on.
+  const onlyBody = (resource: string) => {
+    const without = bodies?.get(resource.trim());
+
+    if (without === undefined || judge(resource) !== "ask" || judge(without) !== "allow") return false;
+
+    const rule = rules.findLast(
+      (rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(without, rule.resource),
+    );
+
+    return rule === undefined || rule.action === "*" || rule.effect === "allow";
+  };
+
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
@@ -976,7 +1013,9 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === spaced(owned) &&
       asksForForm(resource, TRUST_RULE);
 
-    return asksForForm(resource, /^env\b/) || prompted.has(spaced(bare)) || owns || onlyText(resource);
+    return (
+      asksForForm(resource, /^env\b/) || prompted.has(spaced(bare)) || owns || onlyText(resource) || onlyBody(resource)
+    );
   };
 
   const settled =
