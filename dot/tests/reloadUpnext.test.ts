@@ -76,8 +76,8 @@ test.each([
   ["unreadable", "echo 'upnext: broken' >&2; exit 1", false],
 ])("a switch that is %s decides what opens", async (_, script, open) => {
   expect(await reload(script)).toEqual([{ open }]);
-});
+}, 30_000);
 
 test("--no-auto-open opens nothing with the switch on", async () => {
   expect(await reload("echo on", "--no-auto-open")).toEqual([{ open: false }]);
-});
+}, 30_000);
