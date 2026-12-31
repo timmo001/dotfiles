@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -637,7 +638,7 @@ describe("a here-document written to a scratch file", () => {
     expect(await asks(line)).toBe(true);
   });
 
-  test("still asks through a symbolic link", async () => {
+  test("still asks through a symbolic or hard link", async () => {
     mkdirSync("/tmp/opencode", { recursive: true });
     const inside = mkdtempSync("/tmp/opencode/wrapped-commands-");
     const outside = mkdtempSync(`${tmpdir()}/wrapped-commands-outside-`);
@@ -647,10 +648,19 @@ describe("a here-document written to a scratch file", () => {
       symlinkSync(outside, `${inside}/folder`);
       symlinkSync(`${outside}/file`, `${inside}/file`);
       symlinkSync(`${outside}/missing`, `${inside}/dangling`);
+      writeFileSync(`${inside}/plain`, "");
+      writeFileSync(`${inside}/first-name`, "");
+      linkSync(`${inside}/first-name`, `${inside}/second-name`);
 
       expect(await asks(write(`cat > ${inside}/plain`))).toBe(false);
 
-      for (const path of ["folder/a", "file", "dangling", "folder/../a"]) {
+      for (const path of [
+        "folder/a",
+        "file",
+        "dangling",
+        "folder/../a",
+        "second-name",
+      ]) {
         expect(await asks(write(`cat > ${inside}/${path}`))).toBe(true);
       }
     } finally {

@@ -27,7 +27,7 @@ const fixedPath = (raw: string, home: string): string | undefined => {
   return posix.normalize(path).replace(/\/$/, "");
 };
 
-/** Whether `path` is in a scratch folder, with no symbolic link from that folder down. */
+/** Whether `path` is in a scratch folder, with no symbolic link from that folder down and no hard-linked file. */
 const isScratch = (path: string, kind: "file" | "directory", home: string): boolean => {
   const root = [`${home}/.cache/agent-scratch`, "/tmp/opencode"].find(
     (root) => path.startsWith(`${root}/`) || (kind === "directory" && path === root),
@@ -42,7 +42,9 @@ const isScratch = (path: string, kind: "file" | "directory", home: string): bool
 
     if (stats === undefined) return true;
 
-    const wanted = depth === below.length && kind === "file" ? stats.isFile() : stats.isDirectory();
+    // A file with a second name could be one from outside the folder.
+    const wanted =
+      depth === below.length && kind === "file" ? stats.isFile() && stats.nlink === 1 : stats.isDirectory();
 
     if (!wanted) return false;
   }
