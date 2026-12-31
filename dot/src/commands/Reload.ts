@@ -54,7 +54,27 @@ const keyboard = Effect.gen(function* () {
   yield* log.success("Re-armed keyboard backlight");
 }).pipe(Effect.withSpan("Reload.keyboard"));
 
-const upnext = Effect.fn("Reload.upnext")(function* (open: boolean) {
+// Up Next's auto-open switch, or undefined when it can't be read. Read through
+// the CLI, as the published client doesn't have it yet.
+const upnextAutoOpen = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  return yield* executor.run("upnext", ["auto-open"]).pipe(
+    Effect.map((output) => output.trim() === "on"),
+    Effect.catch((error) =>
+      Effect.succeed(
+        // An older Up Next has no switch, so it's always on.
+        `${error.stdout}${error.stderr}`.includes(
+          'Unknown subcommand "auto-open"',
+        )
+          ? true
+          : undefined,
+      ),
+    ),
+  );
+}).pipe(Effect.withSpan("Reload.upnextAutoOpen"));
+
+const upnext = Effect.fn("Reload.upnext")(function* (autoOpen: boolean) {
   const executor = yield* CommandExecutor;
   const log = yield* OutputLog;
 
@@ -63,6 +83,9 @@ const upnext = Effect.fn("Reload.upnext")(function* (open: boolean) {
   }
 
   const socketPath = yield* resolveSocketPath(Option.none());
+  // A recheck with `open` opens channels even with the switch off.
+  const enabled = autoOpen ? yield* upnextAutoOpen : false;
+  const open = enabled === true;
 
   yield* Effect.gen(function* () {
     const client = yield* UpnextClient;
@@ -94,7 +117,12 @@ const upnext = Effect.fn("Reload.upnext")(function* (open: boolean) {
             `upnext recheck failed (${error.message}), restarted it`,
           );
         }),
-      onSuccess: () => log.success("Rechecked upnext"),
+      onSuccess: () =>
+        enabled === undefined
+          ? log.warn(
+              "Rechecked upnext without opening channels, couldn't read its auto-open switch",
+            )
+          : log.success("Rechecked upnext"),
     }),
   );
 });
