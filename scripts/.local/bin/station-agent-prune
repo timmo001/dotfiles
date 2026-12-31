@@ -12,11 +12,13 @@
 # - In ~/.cache/agent-scratch, node_modules and .venv, and .cache folders that
 #   hold only known tool caches. The rest of that folder (drafts, screenshots,
 #   rollback records, clones) is meant to last, so it stays.
+# - The caches Upkeep's runs share, in ~/.cache/upkeep/run-cache, as soon as no
+#   run has them mounted, however new they are.
 # - Android emulators, which each project's Android task makes again.
 #
-# Only what has been idle for a while and no process is using is removed, and
-# anything that can't be checked is kept. Folders go a little at a time, so a
-# run can take an hour or more.
+# The rest goes only once it has been idle for a while and no process is using
+# it, and anything that can't be checked is kept. Folders go a little at a
+# time, so a run can take an hour or more.
 #
 # Usage: station-agent-prune [--dry-run] [--idle-hours N] [--emulator-idle-hours N]
 set -euo pipefail
@@ -29,6 +31,7 @@ WORKTREES=(
   "$SCRATCH"
 )
 UPKEEP_RUNS="$HOME/.cache/upkeep/worktrees"
+RUN_CACHE="$HOME/.cache/upkeep/run-cache"
 EMULATORS="$HOME/.android/avd"
 SESSIONS="$HOME/.local/share/opencode/opencode.db"
 # Ignored paths an install or a build makes again.
@@ -287,6 +290,70 @@ prune_caches() {
   echo "Caches: $removed removed, $kept kept"
 }
 
+# Whether a running command of an Upkeep run has its caches mounted. A run can
+# leave a message bus or a terminal server behind for hours, which has them
+# mounted too but never uses them.
+run_cache_mounted() {
+  local file name
+  while IFS= read -r file; do
+    name=$(cat "${file%/*}/comm" 2>/dev/null) || continue
+    if [[ $name != dbus-daemon && $name != herdr-core ]]; then return 0; fi
+  done < <(grep -lsF -e "/upkeep/run-cache" /proc/[0-9]*/mountinfo)
+  return 1
+}
+
+# Delete a folder a run could still write to, with nothing else writable, so a
+# link put in the way can't point the deletion elsewhere.
+remove_sealed() {
+  # Go's module cache is read-only, so its folders are opened up first, each
+  # before find goes into it.
+  # shellcheck disable=SC2016
+  bwrap --ro-bind / / --dev /dev --proc /proc --bind "$1" "$1" -- \
+    bash -c "$(declare -f remove)"'
+      shopt -s dotglob nullglob
+      find "$1" -type d ! \( -readable -writable -executable \) -exec chmod u+rwx {} \;
+      for entry in "$1"/*; do remove "$entry" || exit 1; done' _ "$1" || return 1
+  rmdir -- "$1"
+}
+
+# What tools download for Upkeep's runs, which nothing else clears. Runs can
+# write there, so no tool is run on it: it's moved aside, then deleted. Upkeep
+# makes the folder again for the next command.
+prune_run_cache() {
+  local old tries
+  if $dry_run; then
+    for old in "$RUN_CACHE" "$RUN_CACHE".old-*; do
+      if [[ -d $old && ! -L $old ]]; then echo "Would clear $old"; fi
+    done
+    return
+  fi
+  if [[ -d $RUN_CACHE && ! -L $RUN_CACHE ]]; then
+    # Runs overlap for minutes at a time, so wait up to half an hour for a gap.
+    for ((tries = 0; tries < 900; tries++)); do
+      run_cache_mounted || break
+      sleep 2
+    done
+    if [[ $tries -eq 900 ]]; then
+      echo "Left Upkeep's run cache alone: a run is using it"
+    else
+      # One that can't be moved stays, and older ones are still deleted below.
+      mv -T -- "$RUN_CACHE" "$RUN_CACHE.old-$now" || true
+    fi
+  fi
+  for old in "$RUN_CACHE".old-*/; do
+    old=${old%/}
+    [[ -d $old && ! -L $old ]] || continue
+    # A command that started just before the move still has it. The next run of
+    # this script takes it.
+    if run_cache_mounted; then
+      echo "Left $old for the next time: a run is using its cache"
+      continue
+    fi
+    remove_sealed "$old" || continue
+    echo "Cleared Upkeep's run cache"
+  done
+}
+
 prune_emulators() {
   local dir name removed=0
   for dir in "$EMULATORS"/*.avd/; do
@@ -303,4 +370,5 @@ prune_emulators() {
 prune_worktrees
 prune_scratch
 prune_caches
+prune_run_cache
 prune_emulators
