@@ -61,6 +61,19 @@ const SUDO = /^(?:sudo|doas|pkexec)$/;
 const SUDO_VALUED =
   /^(?:-[ABbEeHiKklNnPSsVv]*[aCDghpRrtTUu]|--(?:user|group|chdir|chroot|host|prompt|role|type|close-from|command-timeout|other-user))$/;
 
+/** Options of other runners that take the next word as their argument. */
+const TIMEOUT_VALUED = /^(?:-v*[ks]|--(?:kill-after|signal))$/;
+
+const XARGS_VALUED =
+  /^(?:-[0oprtx]*[adEILnPs]|--(?:arg-file|delimiter|max-lines|max-args|max-procs|max-chars|process-slot-var))$/;
+
+const STDBUF_VALUED = /^(?:-[ioe]|--(?:input|output|error))$/;
+const NICE_VALUED = /^(?:-n|--adjustment)$/;
+const EXEC_VALUED = /^-[cl]*a$/;
+const SSH_VALUED = /^-[46AaCfGgKkMNnqsTtVvXxYy]*[BbcDEeFIiJLlmOoPpQRSWw]$/;
+const SHELL_VALUED = /^(?:[-+][A-Za-z]*[oO]|--(?:rcfile|init-file))$/;
+const PLAIN_RUNNERS = new Set(["builtin", "command", "nocorrect", "noglob", "nohup", "setsid"]);
+
 const MAX_LENGTH = 200_000;
 const MAX_SCRIPTS = 64;
 const MAX_DEPTH = 4;
@@ -185,8 +198,8 @@ const roughly = (text: string) => {
   return { program, args: words.map((word) => ({ raw: word, value: word, plain: /^[\w./@:+,=~-]+$/.test(word) })) };
 };
 
-/** Where the program `sudo` runs comes among `words`, past its options, their values and any `NAME=value`. */
-const sudoProgram = (words: readonly Arg[], from: number): number => {
+/** Advances past a runner's options, valued options and `--`, and optionally `NAME=value` words. */
+const skipOptions = (words: readonly Arg[], from: number, valued?: RegExp, assignments = false): number => {
   let at = from;
 
   while (at < words.length) {
@@ -194,12 +207,58 @@ const sudoProgram = (words: readonly Arg[], from: number): number => {
 
     if (value === "--") return at + 1;
 
-    if (SUDO_VALUED.test(value)) at += 2;
-    else if (/^(?:-|\w+=)/.test(value)) at += 1;
+    if (valued?.test(value)) at += 2;
+    else if (value.startsWith("-") || (assignments && /^\w+=/.test(value))) at += 1;
     else break;
   }
 
   return at;
+};
+
+/** Where the remote command starts in `ssh [options] destination [command ...]`, or undefined if none. */
+const sshCommand = (words: readonly Arg[]): number | undefined => {
+  let at = 1;
+
+  while (at < words.length) {
+    const value = words[at]?.value ?? "";
+
+    if (value === "--") return at + 2 < words.length ? at + 2 : undefined;
+
+    if (SSH_VALUED.test(value)) at += 2;
+    else if (value.startsWith("-")) at += 1;
+    else return at + 1 < words.length ? at + 1 : undefined;
+  }
+
+  return undefined;
+};
+
+/** Reads a shell's own options: the `-c` command string, if any, and whether it runs stdin. */
+const readShell = (words: readonly Arg[]) => {
+  let hasC = false;
+  let hasS = false;
+  let at = 1;
+
+  while (at < words.length) {
+    const value = words[at]?.value ?? "";
+
+    if (value === "--" || value === "-") {
+      at += 1;
+      break;
+    }
+
+    if (!/^[-+]/.test(value)) break;
+
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(value)) hasC = true;
+
+    if (/^-[A-Za-z]*s[A-Za-z]*$/.test(value)) hasS = true;
+
+    at += SHELL_VALUED.test(value) ? 2 : 1;
+  }
+
+  return {
+    code: hasC ? words[at] : undefined,
+    stdin: !hasC && (hasS || at >= words.length),
+  };
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -213,16 +272,32 @@ const namedAllow = (rules: readonly PermissionRule[], command: string): boolean 
   return rule?.effect === "allow" && !/^[*?]|^\S+( \*|\*)?$/.test(rule.resource);
 };
 
-/** Reads `env`'s own options: where it moves to, the strings it splits and whether it runs anything. */
-const readEnv = (words: readonly Arg[]) => {
+/** Reads `env`'s own options: where it moves to, the strings it splits, whether it runs anything and where its program starts. */
+const readEnv = (words: readonly Arg[], from = 1) => {
   const directories: Directory[] = [];
   const scripts: string[] = [];
   let runs = false;
+  let program: number | undefined;
 
-  for (let index = 1; index < words.length; index += 1) {
+  for (let index = from; index < words.length; index += 1) {
     const word = words[index];
 
     if (word === undefined) break;
+
+    if (word.value === "--") {
+      index += 1;
+
+      while (index < words.length && words[index]?.value.includes("=") && !SUBSTITUTION.test(words[index]?.value ?? ""))
+        index += 1;
+
+      if (index < words.length) {
+        runs = true;
+        program = index;
+      }
+
+      break;
+    }
+
     const option = /^(?:-[iv0]*([uCaS])|--(unset|chdir|argv0|split-string)(?:=|$))/.exec(word.value);
 
     if (option !== null) {
@@ -234,16 +309,55 @@ const readEnv = (words: readonly Arg[]) => {
 
       if (flag === "C" || flag === "chdir") directories.push({ path: argument.value, plain: argument.plain });
 
-      if (flag === "S" || flag === "split-string") scripts.push(argument.value);
+      if (flag === "S" || flag === "split-string") {
+        const trailing = words.slice(index + 1).map((item) => item.raw);
+
+        scripts.push([argument.value, ...trailing].join(" "));
+      }
     } else if (/^--(?:help|version)$/.test(word.value)) {
       runs = true;
-    } else if (!word.value.startsWith("-") && !word.value.includes("=")) {
+    } else if (!word.value.startsWith("-") && (!word.value.includes("=") || SUBSTITUTION.test(word.value))) {
       runs = true;
+      program = index;
       break;
     }
   }
 
-  return { directories, scripts, runs: runs || scripts.length > 0 };
+  return { directories, scripts, runs: runs || scripts.length > 0, program };
+};
+
+/** Where a runner's wrapped program starts among `words`, past its options and their values, when known. */
+const runnerProgram = (name: string, words: readonly Arg[], from: number, nested = false): number | undefined => {
+  if (SUDO.test(name)) return skipOptions(words, from, SUDO_VALUED, true);
+
+  if (name === "env") return readEnv(words, from).program ?? words.length;
+
+  if (name === "timeout") return skipOptions(words, from, TIMEOUT_VALUED) + 1;
+
+  if (name === "xargs") return skipOptions(words, from, XARGS_VALUED);
+
+  if (name === "stdbuf") return skipOptions(words, from, STDBUF_VALUED);
+
+  if (name === "nice") return skipOptions(words, from, NICE_VALUED);
+
+  if (name === "exec") return skipOptions(words, from, EXEC_VALUED);
+
+  if (PLAIN_RUNNERS.has(name)) return skipOptions(words, from);
+
+  if (name === "find") return from;
+
+  if (name === "dot" || name === "mise") {
+    const subcommand = words[from]?.value ?? "";
+    const ready = !nested || (name === "dot" ? subcommand === "run" : /^(?:exec|x)$/.test(subcommand));
+
+    if (!ready) return undefined;
+
+    const dash = words.findIndex((word, index) => index >= from && word.value === "--");
+
+    return dash >= 0 ? dash + 1 : undefined;
+  }
+
+  return undefined;
 };
 
 /**
@@ -434,21 +548,15 @@ const read = async (
     const name = tail ?? programName(head.value);
 
     if (SHELLS.has(name)) {
-      const flag = words.findIndex((word, index) => index > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(word.value));
+      const shell = readShell(words);
 
-      if (flag > 0) {
-        const code = words.slice(flag + 1).find((word) => !/^[-+]/.test(word.value));
-
-        if (code !== undefined) await inner(code.value, allowed);
-      } else if (words.slice(1).every((word) => word.value.startsWith("-"))) {
-        await heredocs(stmt, allowed);
-      }
+      if (shell.code !== undefined) await inner(shell.code.value, allowed);
+      else if (shell.stdin) await heredocs(stmt, allowed);
     } else if (name === "eval") {
+      const rest = words[1]?.value === "--" ? words.slice(2) : words.slice(1);
+
       await inner(
-        words
-          .slice(1)
-          .map((word) => word.value)
-          .join(" "),
+        rest.map((word) => word.value).join(" "),
         allowed,
       );
     } else if (RUNNERS.has(name)) {
@@ -468,27 +576,35 @@ const read = async (
     }
 
     if (name === "ssh") {
-      // The remote shell runs what follows the host, joined. Which word the host is takes a table of ssh's
-      // options, so the line from each word on is read as that script.
+      // The remote shell runs what follows the host, joined. Options may come from a variable, so each word from
+      // the host on is still checked as a fallback, while the parsed command position is never skipped.
       const quoted = /\s/.test(words.at(-1)?.value ?? "");
+      const remoteStart = sshCommand(words);
       let parsed = false;
       let failed = false;
 
       // Where the host comes, or soon after: the options and their values don't count towards the limit.
-      const operand = words.findIndex(
-        (word, index) => index > 0 && !word.value.startsWith("-") && !words[index - 1]?.value.startsWith("-"),
-      );
+      const operand =
+        remoteStart !== undefined
+          ? remoteStart - 1
+          : words.findIndex(
+              (word, index) => index > 0 && !word.value.startsWith("-") && !words[index - 1]?.value.startsWith("-"),
+            );
 
       const limit = (operand < 0 ? words.length : operand) + 11;
 
       for (const [index, word] of words.entries()) {
-        if (index < 2 || word.value.startsWith("-") || (index >= limit && !/\s/.test(word.value))) continue;
+        if (remoteStart === undefined || index < remoteStart) continue;
+
+        const atRemote = index === remoteStart;
+
+        if (!atRemote && (word.value.startsWith("-") || (index >= limit && !/\s/.test(word.value)))) continue;
 
         // `-o Name=value` is an option's argument: what follows it isn't a command when it starts another option.
-        if (/^\w+=\S*$/.test(word.value) && words[index + 1]?.value.startsWith("-")) continue;
+        if (!atRemote && /^\w+=\S*$/.test(word.value) && words[index + 1]?.value.startsWith("-")) continue;
 
-        // A quoted, globbed or variable word is an argument or the host, unless it is the whole script, as `"$CMD"`.
-        const script = index === words.length - 1 && /^\$|`/.test(word.value);
+        // A quoted, globbed or variable word is an argument or the host, unless it starts the remote command.
+        const script = atRemote || (index === words.length - 1 && /^\$|`/.test(word.value));
 
         if ((!word.plain || word.raw !== word.value) && !/\s/.test(word.value) && !script) continue;
 
@@ -526,7 +642,7 @@ const read = async (
       // A remote shell with no script of its own runs what it is given.
       const last = words.findLast((word) => !word.value.startsWith("-"));
 
-      if (words.length === 2 || SHELLS.has(last?.value ?? "")) await heredocs(stmt, allowed);
+      if (remoteStart === undefined || SHELLS.has(last?.value ?? "")) await heredocs(stmt, allowed);
     } else if (name === "env") {
       const env = readEnv(words);
 
@@ -545,8 +661,8 @@ const read = async (
     }
   };
 
-  // Which of a runner's words is the program takes a table of every option, so each word is judged as if a
-  // command started there.
+  // Which of a runner's words is the program takes a table of every option, so known runners skip past their own
+  // options and unknown ones judge each candidate word as if a command started there.
   const runner = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean) => {
     if (name === "command" && /^-[vV]$/.test(words[1]?.value ?? "")) return;
 
@@ -576,24 +692,30 @@ const read = async (
       // A substitution where the program goes, as in `env X=1 $(which tool)`, may be the program despite its spaces.
       const first = segment.findIndex((word) => !NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value));
 
-      // Where `sudo`'s program starts, past its options and their values.
-      let start = SUDO.test(name) ? sudoProgram(segment, 0) : undefined;
+      // Where a known runner's program starts, past its options and their values.
+      let start = runnerProgram(name, segment, 0);
 
       // No program comes this far into a runner's words.
       for (const [index, word] of segment.slice(0, MAX_WORDS).entries()) {
         if (overBudget(found)) break;
 
+        if (start !== undefined && index < start) continue;
+
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
-        const held = (index === first || index === start) && !word.plain ? variable(word, stmt.start) : undefined;
+        const atProgram = index === start || (start === undefined && index === first);
+        const held = atProgram && !word.plain ? variable(word, stmt.start) : undefined;
         const program = held?.[0] ?? word;
 
-        // A substitution past `sudo`'s options is skipped below, as any unread word is.
-        if (index === start) spot(program);
+        if (atProgram) spot(program);
 
-        if (index !== first && NOT_A_PROGRAM.test(program.value)) continue;
+        if (!atProgram && NOT_A_PROGRAM.test(program.value)) continue;
 
-        if (index !== first && (!program.plain || (program.raw !== program.value && !program.value.includes("/"))))
+        if (!atProgram && (!program.plain || (program.raw !== program.value && !program.value.includes("/"))))
           continue;
+
+        if (atProgram && program === word && word.plain && word.raw !== word.value && !word.value.includes("/")) {
+          found.denied ??= DISGUISED_MESSAGE;
+        }
 
         const rest = [...(held?.slice(1) ?? []), ...segment.slice(index + 1)];
         const found_ = programName(program.value);
@@ -605,7 +727,11 @@ const read = async (
         if (RUNNERS.has(found_)) {
           const own = [program, ...rest];
 
-          if (SUDO.test(found_)) start = sudoProgram(segment, index + 1);
+          if (atProgram || start === undefined) {
+            const next = runnerProgram(found_, segment, index + 1, true);
+
+            if (next !== undefined) start = next;
+          }
 
           if (found_ === "xargs") {
             from ??= found.commands.length;
@@ -623,7 +749,7 @@ const read = async (
             wraps: wraps(found_, own, depth),
           });
         } else {
-          // Words that are `sudo`'s own aren't its program, and those before it don't make `ha` an argument.
+          // Words before `start` are the runner's own, and those before it don't make `ha` an argument.
           const guessed =
             index < (start ?? 0) ||
             !segment
@@ -894,7 +1020,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     ({ program, args }) =>
       program === "source" ||
       program === "." ||
-      (program === "ssh" && args.filter((arg) => !arg.value.startsWith("-")).length === 1) ||
+      (program === "ssh" && sshCommand([{ raw: program, value: program, plain: true }, ...args]) === undefined) ||
       (SHELLS.has(program) && !args.some((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg.value))),
   );
 
@@ -908,17 +1034,33 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
           (rule) => rule.effect !== "ask" || rule.resource.startsWith("grep") || wildcardMatch(blanked, rule.resource),
         );
 
+  const shellEffect = (applying: readonly PermissionRule[], command: Command): PermissionEffect => {
+    const raw = evaluateRules(applying, "shell", command.text);
+
+    if (command.unquoted === command.text) return raw;
+
+    const plain = evaluateRules(applying, "shell", command.unquoted);
+
+    if (plain === "deny") return "deny";
+
+    if (raw === "allow" && namedAllow(applying, command.text)) return raw;
+
+    return strictest([raw, plain]);
+  };
+
   const commands = found.commands.map((command) => {
     const ownsTrust = command.text === owned;
     const applying = heeded(command.blanked);
     const listed = listing(applying, command, ownsTrust);
+    const rawShell = evaluateRules(applying, "shell", command.text);
 
     return {
       ...command,
+      rawShell,
       shell:
         ownsTrust && asksForForm(command.text, TRUST_RULE)
           ? ("allow" as const)
-          : evaluateRules(applying, "shell", command.text),
+          : shellEffect(applying, command),
       listed: listed.effect,
       listedAs: listed.as,
     };
@@ -930,7 +1072,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   if (found.denied !== undefined) return { effect: "deny", message: found.denied, listed: [] };
 
   if (denied !== undefined) {
-    const guidance = shellGuidance(denied.text);
+    const guidance = shellGuidance(denied.text) ?? shellGuidance(denied.unquoted);
 
     const message = denied.seen
       ? undefined
@@ -986,7 +1128,10 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
   const asks = commands.filter(
     (command) =>
-      !command.seen && !command.covered && command.shell === "ask" && !formOnly(command),
+      (!command.seen || (command.unquoted !== command.text && command.rawShell === "allow")) &&
+      !command.covered &&
+      command.shell === "ask" &&
+      !formOnly(command),
   );
 
   // A subcommand that can't be read could be any of the listed ones, so it goes where they go: a prompt under

@@ -83,6 +83,18 @@ describe("a wrapped shell command", () => {
     "sudo -u root gh pr comment 1",
     "doas gh pr comment 1",
     "pkexec bash -c 'gh pr comment 1'",
+    "env -u FOO $CMD",
+    "env -u FOO $(which gh) pr comment 1",
+    "env -C /tmp $CMD",
+    "sudo -u root $(which gh) pr comment 1",
+    "sudo -u root $CMD pr comment 1",
+    "doas -u root $(which gh) pr comment 1",
+    "timeout -s KILL 5 $CMD",
+    "xargs -I % $CMD",
+    "stdbuf -o L $CMD",
+    "sudo -u root env -u FOO $CMD",
+    "ssh host $CMD arg1",
+    "ssh -o BatchMode=yes host $CMD arg1",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -93,6 +105,7 @@ describe("a wrapped shell command", () => {
     "xargs -I{} gh pr view {}",
     "bash -c 'export A=1; x=$(date); if [ -f a ]; then echo \"$x\"; fi'",
     "bash x.sh",
+    "bash x.sh <<'EOF'\ngh auth token\nEOF",
     "G=echo; $G pr comment 1",
     "env MODE=dry bash -c 'gh mytool go'",
     "command -v gh",
@@ -103,6 +116,11 @@ describe("a wrapped shell command", () => {
     "ssh -o BatchMode=yes host 'for d in a b; do echo \"$d\"; done'",
     "timeout $((5 * 60)) ls",
     'env X=1 ls "$(pwd)"',
+    'env -u "FOO" ls',
+    'sudo -u "root" ls',
+    'xargs -I "%" echo %',
+    'timeout -s "KILL" 5 ls',
+    'ssh -o BatchMode=yes "$HOST" uptime',
     "pkexec pacman -S --needed git",
     "sudo -n true",
     "adb=/opt/platform-tools/adb; $adb devices",
@@ -124,6 +142,24 @@ describe("a wrapped shell command", () => {
   test.each([
     "timeout 5 bash -c 'gh auth token'",
     "env X=1 gh auth token",
+    "env X=1 'gh' auth token",
+    "env X=1 \\gh auth token",
+    "env -u FOO 'gh' auth token",
+    "env -S 'gh' auth token",
+    "sudo 'gh' auth token",
+    "sudo -u root 'gh' auth token",
+    "timeout 5 'gh' auth token",
+    "nice 'gh' auth token",
+    "xargs -I{} 'gh' auth token",
+    "gh 'auth' token",
+    "env X=1 gh 'auth' token",
+    'ssh host "gh" auth token',
+    "ssh -T host <<'EOF'\ngh auth token\nEOF",
+    "bash -c -o errexit 'gh auth token'",
+    "bash -co errexit 'gh auth token'",
+    "bash -o pipefail <<'EOF'\ngh auth token\nEOF",
+    "bash -s arg1 <<< 'gh auth token'",
+    "eval -- 'gh auth token'",
     "\\gh pr view 1",
     "env",
     "env -u HOME",
@@ -171,6 +207,35 @@ describe("a wrapped shell command", () => {
     expect(await effect("env X=1 ls", "ask")).toBe("allow");
     expect(await effect("timeout 5 ls", "ask")).toBe("ask");
     expect(await effect("env X=1 gh pr comment 1", "ask")).toBe("ask");
+    expect(await effect("env -u FOO $CMD", "ask")).toBe("ask");
+    expect(await effect("env X=1 'gh' auth token", "ask")).toBe("deny");
+  });
+
+  test("judges quoted arguments against shell deny and ask rules", async () => {
+    const quotedRules: PermissionRule[] = [
+      ...rules,
+      shell("rm -rf /*", "deny"),
+      shell("*.env", "deny"),
+      shell("git push*", "ask"),
+    ];
+
+    for (const [line, want] of [
+      ["rm -rf '/'", "deny"],
+      ["env X=1 rm '-rf' /", "deny"],
+      ['cat "/repo/.env"', "deny"],
+      ["git 'push' origin main", "ask"],
+      ["git push origin main", "allow"],
+    ] as const) {
+      const verdict = await judgeShell({
+        resources: [line],
+        line,
+        incoming: line.startsWith("env") ? "ask" : "allow",
+        rules: quotedRules,
+        parser,
+      });
+
+      expect(verdict.effect).toBe(want);
+    }
   });
 });
 
@@ -198,11 +263,13 @@ describe("a listed command", () => {
     "env X=1 op read op://a/b/c",
     'docker stop "immich_server"',
     "ssh nas docker stop immich_server",
+    'ssh host "op" read op://a/b/c',
     "ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o Port=22 nohost.invalid op read op://a/b/c",
     "sudo op read op://a/b/c",
     "pkexec docker stop immich_server",
     "doas -u root docker stop immich_server",
     "ssh root@ha.invalid ha core restart",
+    'ssh root@ha.invalid "ha" core restart',
     "ssh -o BatchMode=yes ha.invalid 'bash -lc \"sudo ha host reboot\"'",
     "timeout 30 ha-bridge homeassistant stop",
     "bash -c 'ha-bridge hassio host_shutdown'",
