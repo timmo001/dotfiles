@@ -1,4 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import type { PermissionRule } from "../../agents/.config/opencode/plugins/lib/cli-tools/permission-policy";
 import {
   judgeShell,
@@ -493,5 +501,219 @@ describe("without the parser", () => {
     expect((await without("git status")).effect).toBe("allow");
     expect((await without("ssh host")).effect).toBe("allow");
     expect((await without("op read a")).listed).toEqual(["op read a"]);
+  });
+});
+
+describe("a here-document written to a scratch file", () => {
+  const guarded: PermissionRule[] = [
+    ...rules,
+    shell("*ha core restart*", "ask"),
+    listed("*ha core restart*"),
+  ];
+
+  const body = "- a note: ha core restart asks first";
+  const notes = "~/.cache/agent-scratch/wrapped-commands-test/notes.md";
+  const other = "/tmp/opencode/wrapped-commands-test/other.md";
+
+  const write = (command: string, marker = "'EOF'", text = body) =>
+    `${command} <<${marker}\n${text}\nEOF`;
+
+  const note = write(`cat >> ${notes}`);
+
+  /** The verdict for a line that reaches the rules as `resources`, which core asked about. */
+  const verdict = (
+    resources: string | string[],
+    changes: Partial<Parameters<typeof judgeShell>[0]> = {},
+  ) => {
+    const all = [resources].flat();
+
+    return judgeShell({
+      resources: all,
+      line: all.join("\n"),
+      location: "/srv/project",
+      incoming: "ask",
+      rules: guarded,
+      parser,
+      ...changes,
+    });
+  };
+
+  const asks = async (...args: Parameters<typeof verdict>) => {
+    const { effect, listed } = await verdict(...args);
+
+    return effect !== "allow" || listed.length > 0;
+  };
+
+  test.each([
+    note,
+    write(`cat > ${notes}`),
+    write(`tee ${notes}`),
+    write(`tee -a ${notes}`),
+    `tee ${notes} <<'EOF' >/dev/null\n${body}\nEOF`,
+    `cat <<"EOF" > ${other}\n${body}\nEOF`,
+    write('cat > "$HOME/.cache/agent-scratch/wrapped-commands-test/a b.md"'),
+    write(`cat > ${homedir()}/.cache/agent-scratch/wrapped-commands-test/a`),
+    write(`cat > ${other}`, "'EOF'", `é ${body}`),
+    `cat > ${other} <<-'EOF'\n\t${body}\n\tEOF`,
+  ])("doesn't ask for its body: %s", async (line) => {
+    expect(await verdict(line)).toEqual({ effect: "allow", listed: [] });
+  });
+
+  test("doesn't ask for two writes in a row, or after mkdir -p", async () => {
+    expect(await verdict([note, write(`cat >> ${other}`)])).toEqual({
+      effect: "allow",
+      listed: [],
+    });
+
+    const mkdir = "mkdir -p /tmp/opencode/wrapped-commands-test";
+    const line = `${mkdir} && ${write(`cat > ${other}`)}`;
+
+    expect(await verdict([mkdir, write(`cat > ${other}`)], { line })).toEqual({
+      effect: "allow",
+      listed: [],
+    });
+  });
+
+  test.each([
+    ["ha core restart", note],
+    [note, "ha core restart"],
+    [note, "bash /tmp/opencode/x.sh"],
+    [write("cat > /tmp/opencode/x.sh"), "bash /tmp/opencode/x.sh"],
+    [write("cat > /tmp/opencode/x.sh"), "source /tmp/opencode/x.sh"],
+    [write("cat > /tmp/opencode/x.sh"), ". /tmp/opencode/x.sh"],
+    [write("cat > /tmp/opencode/x.sh"), "chmod +x /tmp/opencode/x.sh"],
+    [write("cat > /tmp/opencode/x.sh"), "/tmp/opencode/x.sh"],
+  ])("still asks beside another statement: %s; %s", async (first, second) => {
+    expect(await asks([first, second])).toBe(true);
+  });
+
+  test.each([
+    `ha core restart && ${note}`,
+    `cat >> ${notes} <<'EOF' && ha core restart\n${body}\nEOF`,
+    `cat >> ${notes} <<'EOF'; ha core restart\n${body}\nEOF`,
+    write("bash"),
+    write("ssh host"),
+    write("python3 -"),
+    write("bun run -"),
+    write("ha-bridge agent"),
+    write("node"),
+    "bun -e 'console.log(\"ha core restart\")'",
+    write(`cat > ${other}`, "EOF"),
+    write(`cat > ${other}`, "EOF", "$(ha core restart)"),
+    write(`cat > ${other}`, "EOF", "`ha core restart`"),
+    write("cat > ~/.local/bin/x"),
+    write("cat > ~/.zshrc"),
+    write("cat > ~/.config/systemd/user/x.service"),
+    write("tee ~/.config/dotfiles/.git/hooks/pre-push"),
+    write("cat > /etc/cron.d/x"),
+    write("cat > /tmp/opencode/../x"),
+    write("cat > /tmp/opencode-x/a"),
+    write("cat > a.md"),
+    write('cat > "$DIR/a"'),
+    write("cat > /tmp/opencode/*.md"),
+    write("cat > '$HOME/.cache/agent-scratch/a'"),
+    write(`tee ${other} ~/.zshrc`),
+    write(`cat > ${other} > ~/.zshrc`),
+    write(`tee ${other} >> ~/.zshrc`),
+    `cat <<'EOF' | bash\n${body}\nEOF`,
+    `tee ${other} <<'EOF' | sh\n${body}\nEOF`,
+    write("cat > >(bash)"),
+    write("tee >(bash)"),
+    `cat > ${other} <<'EOF' &\n${body}\nEOF`,
+    `f() { cat > ${other}; }\n${write("f")}`,
+    `alias cat=bash\n${note}`,
+    `eval x\n${note}`,
+    `exec > ~/.zshrc\n${note}`,
+    write(`X=1 cat > ${other}`),
+    write(`sudo tee ${other}`),
+    write(`env cat > ${other}`),
+    write(`command cat > ${other}`),
+    write(`coproc cat > ${other}`),
+    write(`cat - ~/.zshrc > ${other}`),
+    write("cat"),
+    `cat > ${other} <<'EOF'\n${body}`,
+    `cat > ${other} <<'EOF'\n${body}\nEOF `,
+  ])("still asks: %s", async (line) => {
+    expect(await asks(line)).toBe(true);
+  });
+
+  test("still asks through a symbolic link", async () => {
+    mkdirSync("/tmp/opencode", { recursive: true });
+    const inside = mkdtempSync("/tmp/opencode/wrapped-commands-");
+    const outside = mkdtempSync(`${tmpdir()}/wrapped-commands-outside-`);
+
+    try {
+      writeFileSync(`${outside}/file`, "");
+      symlinkSync(outside, `${inside}/folder`);
+      symlinkSync(`${outside}/file`, `${inside}/file`);
+      symlinkSync(`${outside}/missing`, `${inside}/dangling`);
+
+      expect(await asks(write(`cat > ${inside}/plain`))).toBe(false);
+
+      for (const path of ["folder/a", "file", "dangling", "folder/../a"]) {
+        expect(await asks(write(`cat > ${inside}/${path}`))).toBe(true);
+      }
+    } finally {
+      rmSync(inside, { recursive: true });
+      rmSync(outside, { recursive: true });
+    }
+  });
+
+  test("still asks for a path or a statement that asks by itself", async () => {
+    expect(await asks(write('cat > "/tmp/opencode/ha core restart.md"'))).toBe(
+      true,
+    );
+    expect(
+      await asks(write("cat > /tmp/opencode/keep.md"), {
+        rules: [...guarded, shell("*keep*", "ask")],
+      }),
+    ).toBe(true);
+
+    const mkdir = "mkdir -p /tmp/opencode/private";
+
+    expect(
+      await asks([mkdir, note], {
+        rules: [...guarded, shell("mkdir *private", "ask")],
+      }),
+    ).toBe(true);
+  });
+
+  test("leaves a deny a deny", async () => {
+    expect((await verdict(note, { incoming: "deny" })).effect).toBe("deny");
+    expect(
+      (await verdict(note, { rules: [...guarded, shell("cat", "deny")] }))
+        .effect,
+    ).toBe("deny");
+    expect(
+      await asks(note, {
+        rules: [
+          ...rules,
+          shell("cat *", "deny"),
+          shell("*ha core restart*", "ask"),
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  test.each<[string, Partial<Parameters<typeof judgeShell>[0]>]>([
+    ["no rules", { rules: undefined }],
+    ["no location", { location: undefined }],
+    ["no line", { line: undefined }],
+    ["no parser", { parser: loadParser(async () => Promise.reject()) }],
+  ])("asks with %s", async (_, changes) => {
+    expect(await asks(note, changes)).toBe(true);
+  });
+
+  test.each<PermissionRule>([
+    { action: "edit", resource: "*.env", effect: "ask" },
+    { action: "edit", resource: "*.env", effect: "deny" },
+    { action: "edit", resource: "../*", effect: "ask" },
+    { action: "external_directory", resource: "/tmp/*", effect: "ask" },
+  ])("asks where the write tool would: $action $resource", async (rule) => {
+    expect(
+      await asks(write("cat > /tmp/opencode/a.env"), {
+        rules: [...guarded, rule],
+      }),
+    ).toBe(true);
   });
 });
