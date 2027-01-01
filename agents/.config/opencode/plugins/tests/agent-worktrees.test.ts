@@ -182,7 +182,7 @@ test("a shell removal only asks when something would be lost", async () => {
   expect(await judge("ssh host 'bash -s' <<EOF\n$(git worktree remove -f ~/wt)\nEOF")).toBe("deny");
 
   await writeFile(join(theirs, "a.db"), "data");
-  expect(await judge(`git worktree remove ${theirs}`)).toBe("ask");
+  expect(await judge(`git worktree remove ${theirs}`)).toBe("deny");
 });
 
 test("commits only the worktree names are kept by the tool and refused in the shell", async () => {
@@ -497,7 +497,7 @@ for (const [how, instead] of [
 
     await hurried(async () => {
       expect(await change(`git worktree remove ${theirs}`)).toEqual({ ...nothing, unjudged: true });
-      expect(await judgeRemoval(`git worktree remove ${theirs}`)).toBe("ask");
+      expect(await judgeRemoval(`git worktree remove ${theirs}`)).toBe("deny");
     });
   }, 20_000);
 }
