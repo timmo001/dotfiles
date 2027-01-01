@@ -10,12 +10,26 @@ export const SECRETS_MESSAGE =
   "Secrets aren't readable from the shell. Read `.env.example`, or list the setting names only (names, never values), or ask the coordinator.";
 
 /** A word that names a program by what `mise which` prints for it, with or without a fallback, capturing its name. */
-export const MISE_WHICH =
+const MISE_WHICH =
   /^"?(?:\$\(|`)\s*(?:command\s+)?mise\s+(?:[^\n;&|()`]*?\s)?which\s+(?:[^\s;&|()`]+\s+)*?([\w.+-]+)(?:\s+2>\s*[^\s;&|()`]+)?(?:\s*\|\|[^()`]*)?\s*[)`]"?$/;
 
-/** The message for a program named by `mise which`, rather than by its name. */
-export const miseWhichMessage = (name: string): string => {
-  const refused = `Don't run a program by \`$(mise which ${name})\`:`;
+/** The same for `which` and `command -v`, which look on the PATH the name would be run from. */
+const WHICH = /^"?(?:\$\(|`)\s*(which|command\s+-v)\s+([\w.+-]+)(?:\s+2>\s*[^\s;&|()`]+)?\s*[)`]"?$/;
+
+/** The program a word names by what looking it up prints, and what looked it up. */
+export const lookedUp = (word: string): { readonly name: string; readonly by: string } | undefined => {
+  const mise = MISE_WHICH.exec(word)?.[1];
+
+  if (mise !== undefined) return { name: mise, by: "mise which" };
+
+  const [, by, name] = WHICH.exec(word) ?? [];
+
+  return by === undefined || name === undefined ? undefined : { name, by };
+};
+
+/** The message for a program named by looking it up, rather than by its name. */
+export const miseWhichMessage = (name: string, by = "mise which"): string => {
+  const refused = `Don't run a program by \`$(${by} ${name})\`:`;
 
   // The name runs a wrapper that goes back to the real server's folders, so a scratch one needs the program's path.
   return name === "opencode2"

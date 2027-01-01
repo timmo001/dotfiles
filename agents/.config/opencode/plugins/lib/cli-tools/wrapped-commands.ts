@@ -18,7 +18,7 @@ import {
   strictest,
   wildcardMatch,
 } from "./permission-policy";
-import { DISGUISED_MESSAGE, MISE_WHICH, miseWhichMessage, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
+import { DISGUISED_MESSAGE, lookedUp, miseWhichMessage, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
 
 /** The action whose `ask` rules name the commands that get a prompt of their own. */
 export const LISTED_ACTION = "shell.listed";
@@ -44,6 +44,9 @@ const RUNNERS = new Set([
 ]);
 
 const USUAL_FOLDERS = /^(?:\/usr(?:\/local)?)?\/s?bin\//;
+
+/** Runners whose program follows their own options, so a word there that can't be read is the program. */
+const WRAPPERS = /^(?:builtin|command|doas|env|exec|nice|nocorrect|noglob|nohup|pkexec|setsid|stdbuf|sudo|time|timeout|xargs)$/;
 
 /** Arguments of a runner that can't be the program it runs. */
 const NOT_A_PROGRAM = /^-|=|\s|^\d+(?:\.\d+)?[smhd]?$|^\{\}$|^$/;
@@ -126,9 +129,9 @@ interface Found {
   readonly others: Set<string>;
   unreadable: boolean;
   denied?: string;
-  /** The variables some assignment gives what `mise which` prints, and the program each names. */
+  /** The variables some assignment gives what looking up a program prints, and the refusal for running each. */
   readonly miseVariables: Map<string, string>;
-  /** The message for a program named by `mise which`, which refuses a request that would prompt. */
+  /** The message for a program named by looking it up, which refuses a request that would prompt. */
   mise?: string;
   scripts: number;
   /** When reading stops, as the parser and the walk can't be interrupted. */
@@ -215,11 +218,12 @@ const namedAllow = (rules: readonly PermissionRule[], command: string): boolean 
   return rule?.effect === "allow" && !/^[*?]|^\S+( \*|\*)?$/.test(rule.resource);
 };
 
-/** Reads `env`'s own options: where it moves to, the strings it splits and whether it runs anything. */
+/** Reads `env`'s own options: where it moves to, the strings it splits and the program it runs, if it runs one. */
 const readEnv = (words: readonly Arg[]) => {
   const directories: Directory[] = [];
   const scripts: string[] = [];
   let runs = false;
+  let program: number | undefined;
 
   for (let index = 1; index < words.length; index += 1) {
     const word = words[index];
@@ -239,13 +243,14 @@ const readEnv = (words: readonly Arg[]) => {
       if (flag === "S" || flag === "split-string") scripts.push(argument.value);
     } else if (/^--(?:help|version)$/.test(word.value)) {
       runs = true;
-    } else if (!word.value.startsWith("-") && !word.value.includes("=")) {
+    } else if (!word.value.startsWith("-") && (SUBSTITUTION.test(word.value) || !word.value.includes("="))) {
       runs = true;
+      program = index;
       break;
     }
   }
 
-  return { directories, scripts, runs: runs || scripts.length > 0 };
+  return { directories, scripts, program, runs: runs || scripts.length > 0 };
 };
 
 /**
@@ -265,7 +270,7 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
   const statements: Stmt[] = [];
   /** Every statement, of any kind, that redirects into a file. */
   const writes: Stmt[] = [];
-  /** The assignments of what `mise which` prints, as the variable and the program. */
+  /** The assignments of what looking up a program prints, as the variable and the refusal for running it. */
   const miseVariables: (readonly [string, string])[] = [];
 
   JSON.stringify(tree, (key, node: Node | null) => {
@@ -274,9 +279,9 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
     if (node?.type === "Assign" && node.name?.value === TRUST_VARIABLE && node.value) trustValues.push(node.value);
 
     if (node?.type === "Assign" && node.name && node.value) {
-      const program = MISE_WHICH.exec(source(node.value))?.[1];
+      const program = lookedUp(source(node.value));
 
-      if (program !== undefined) miseVariables.push([node.name.value, program]);
+      if (program !== undefined) miseVariables.push([node.name.value, miseWhichMessage(program.name, program.by)]);
     }
 
     if (node?.type === "Stmt" && node.cmd?.type === "CallExpr") statements.push(node);
@@ -322,12 +327,17 @@ const read = async (
 
   for (const [name, program] of miseVariables) found.miseVariables.set(name, program);
 
-  /** Notes a program that `mise which` names, in the word itself or through a variable. */
+  /** Notes a program named by looking it up, in the word itself or through a variable. */
   const spot = (program: Arg) => {
     const held = /^"?\$\{?(\w+)\}?"?$/.exec(program.raw)?.[1];
-    const name = MISE_WHICH.exec(program.raw)?.[1] ?? (held === undefined ? undefined : found.miseVariables.get(held));
+    const named = lookedUp(program.raw);
 
-    if (name !== undefined) found.mise ??= miseWhichMessage(name);
+    found.mise ??=
+      named === undefined
+        ? held === undefined
+          ? undefined
+          : found.miseVariables.get(held)
+        : miseWhichMessage(named.name, named.by);
   };
 
   // Worked out once however many commands use a variable.
@@ -576,7 +586,14 @@ const read = async (
 
     for (const segment of segments) {
       // A substitution where the program goes, as in `env X=1 $(which tool)`, may be the program despite its spaces.
-      const first = segment.findIndex((word) => !NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value));
+      const programFrom = (from: number) =>
+        segment.findIndex(
+          (word, index) => index >= from && (!NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value)),
+        );
+
+      // `env`'s options and their values say where its program is, counted from the word after `env`.
+      const ownProgram = name === "env" ? readEnv(words).program : undefined;
+      let first = ownProgram === undefined ? programFrom(0) : ownProgram - 1;
 
       // Where `sudo`'s program starts, past its options and their values.
       let start = SUDO.test(name) ? sudoProgram(segment, 0) : undefined;
@@ -609,6 +626,14 @@ const read = async (
 
           if (SUDO.test(found_)) start = sudoProgram(segment, index + 1);
 
+          // A wrapper's own program, past its options, is read as the first one is.
+          const lookup = found_ === "command" && /^-[vV]$/.test(rest[0]?.value ?? "");
+
+          if ((index === first || index === start) && WRAPPERS.test(found_) && !lookup) {
+            const at = found_ === "env" ? readEnv(own).program : undefined;
+
+            first = at === undefined ? programFrom(index + 1) : index + at - (held?.length ?? 1) + 1;
+          }
           if (found_ === "xargs") {
             from ??= found.commands.length;
             placeholders = xargsPlaceholders(own);

@@ -51,6 +51,8 @@ describe("a program named by mise which", () => {
     "$(mise which bun) test; $(mise which bun) run x",
     "$(mise which ha) core restart",
     "$(mise which bun) test && ha core restart",
+    'exec env -i X=1 "$(mise which bun)" test',
+    'b=$(mise which bun); exec env -i X=1 "$b" test',
   ])("is refused: %s", async (line) => {
     const verdict = await judge(line);
 
@@ -98,6 +100,28 @@ describe("a program named by mise which", () => {
     "B=/x/installs/npm-opencode-cli/2.7.0~aube~1/node_modules/.bin/opencode2; $B service status",
   ])("runs: %s", async (line) => {
     expect(await judge(line)).toEqual({ effect: "allow", listed: [] });
+  });
+});
+
+describe("a program named by which or command -v", () => {
+  test.each<[string, string]>([
+    ['"$(which bun)" test', "which"],
+    ["$(command -v bun) test", "command -v"],
+    ['env -i X=1 "$(which bun)" test', "which"],
+    ["B=$(which bun); $B test", "which"],
+  ])("is refused: %s", async (line, by) => {
+    const verdict = await judge(line);
+
+    expect(verdict.effect).toBe("deny");
+    expect(verdict.message).toBe(miseWhichMessage("bun", by));
+  });
+
+  test.each(['exec env X=1 "$CMD" test', "bun=sudo; exec env X=1 $bun test"])("asks: %s", async (line) => {
+    expect((await judge(line)).effect).toBe("ask");
+  });
+
+  test.each(["command -v bun", "echo $(which bun)", "exec env -i HOME=$T ls $T"])("runs: %s", async (line) => {
+    expect((await judge(line)).effect).toBe("allow");
   });
 });
 
