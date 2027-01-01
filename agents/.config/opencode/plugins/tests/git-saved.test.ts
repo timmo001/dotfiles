@@ -317,6 +317,51 @@ test("a removed worktree's unchanged and staged files come back with their line 
   expect(sh("git status --porcelain", tree)).toBe(mixed);
 });
 
+test("a removed worktree comes back with its files outside a sparse checkout", async () => {
+  const tree = join(root, "tree");
+  await mkdir(join(repo, "out"));
+  await writeFile(join(repo, "out", "kept.md"), "kept\n");
+  await writeFile(join(repo, "out", "unused.md"), "unused\n");
+  sh("git add . && git commit --quiet -m out && git sparse-checkout set --no-cone '/*' '!/out/'");
+  sh(`git worktree add --quiet -b work '${tree}'`);
+  markAgentMade(tree);
+  await mkdir(join(tree, "out"));
+  await writeFile(join(tree, "out", "kept.md"), "changed\n");
+  await writeFile(join(tree, "out", "new.md"), "new\n");
+  await writeFile(join(tree, "out", "staged.md"), "staged\n");
+  sh("git add --sparse out/staged.md", tree);
+  const before = sh("git status --porcelain", tree);
+
+  (await discardAndRecover("worktree_remove", { path: tree, force: true }))();
+  expect(await bytes(join(tree, "out", "kept.md"))).toEqual(Buffer.from("changed\n"));
+  expect(await bytes(join(tree, "out", "new.md"))).toEqual(Buffer.from("new\n"));
+  expect(await bytes(join(tree, "out", "staged.md"))).toEqual(Buffer.from("staged\n"));
+  expect(await refusal(stat(join(tree, "out", "unused.md")))).toContain("ENOENT");
+  expect(sh("git status --porcelain", tree)).toBe(before);
+});
+
+test("a filter that fails doesn't stop a removed worktree coming back", async () => {
+  const tree = join(root, "tree");
+  sh("git config filter.f.clean cat && git config filter.f.smudge cat && git config filter.f.required true");
+  await writeFile(join(repo, ".gitattributes"), "*.txt text eol=crlf\n*.f filter=f\n");
+  sh("git add . && git commit --quiet -m filter");
+  sh(`git worktree add --quiet -b work '${tree}'`);
+  markAgentMade(tree);
+  await writeFile(join(tree, "staged.f"), "staged\n");
+  sh("git add staged.f", tree);
+  await writeFile(join(tree, "loose.md"), "loose\n");
+  const before = sh("git status --porcelain", tree);
+
+  const recover = await discardAndRecover("worktree_remove", { path: tree, force: true });
+
+  sh("git config filter.f.smudge false");
+  recover();
+  expect(await bytes(join(tree, "staged.f"))).toEqual(Buffer.from("staged\n"));
+  expect(await bytes(join(tree, "loose.md"))).toEqual(Buffer.from("loose\n"));
+  expect(await bytes(join(tree, "file.txt"))).toEqual(Buffer.from("one\r\n"));
+  expect(sh("git status --porcelain", tree)).toBe(before);
+});
+
 test("unstaging keeps a staged version the file no longer holds", async () => {
   await writeFile(join(repo, "gone.md"), "staged\n");
   sh("git add gone.md");

@@ -462,13 +462,31 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
 
         // What's staged goes back first, with the repository's line endings and filters. Only files that differ
         // from it were copied byte for byte, so only they are written raw: the rest would lose both.
-        const base = staged === undefined ? "HEAD" : `${ref}^2`;
+        const base = staged === undefined ? `${ref}^1` : `${ref}^2`;
+
+        // A filter that fails or is missing leaves staged files raw, rather than stopping here. The braces stop
+        // that fallback running when an earlier step failed, such as adding the worktree.
+        const orRaw = (args: readonly string[], rawArgs = args) =>
+          `{ ${command(top, args)} || ${command(top, [...raw, ...rawArgs])}; }`;
+
+        // A sparse checkout leaves a staged file outside it unwritten, so name the ones that were on disk.
+        const onDisk: string[] = [];
+
+        if (staged !== undefined && (yield* git(top, ["config", "--bool", "core.sparseCheckout"], { exitCodes: [0, 1] })) === "true")
+          for (const entry of status) {
+            const path = entry.slice(3);
+
+            if (/^[^D] /.test(entry) && !changed.has(path) && (yield* look(join(top, path))) !== undefined)
+              onDisk.push(`:(top,literal)${path}`);
+          }
 
         const recover = [
           add,
-          command(top, ["read-tree", "--reset", "-u", base]),
-          command(top, [...raw, "read-tree", "--reset", "-u", base, ref]),
+          // The fallback names HEAD to leave the unchanged files alone.
+          orRaw(["read-tree", "--reset", "-u", base], ["read-tree", "--reset", "-u", "HEAD", base]),
+          command(top, [...raw, "read-tree", "--no-sparse-checkout", "--reset", "-u", base, ref]),
           command(top, ["read-tree", "--reset", base]),
+          ...(onDisk.length === 0 ? [] : [orRaw(["restore", "--ignore-skip-worktree-bits", "--worktree", "--", ...onDisk])]),
         ].join(" && ");
 
         return { lost: gone, state, ref, recover, commits: loose } satisfies Copy;
