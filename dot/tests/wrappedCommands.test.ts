@@ -463,6 +463,13 @@ describe("a command another one is given to run", () => {
   });
 
   test.each([
+    "if false; then :; else V=rm; $V -rf /; fi",
+    "if false; then :; elif true; then V=rm; $V -rf /; fi",
+  ])("follows a variable set in the branch that uses it: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test.each([
     "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | grep gh",
     "flock /tmp/l timeout 60 ls",
