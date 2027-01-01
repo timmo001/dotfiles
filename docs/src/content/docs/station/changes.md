@@ -176,7 +176,7 @@ None.
 
 ## Added files
 
-105 files only on this branch.
+106 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -227,6 +227,7 @@ None.
 - [`dot/tests/tear/screenSensor.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/screenSensor.test.ts)
 - [`dot/tests/tear/wrappings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/wrappings.ts)
 - [`dot/tests/wrappedCommands.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/wrappedCommands.test.ts)
+- [`mise--station/.config/mise/conf.d/hex.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/mise--station/.config/mise/conf.d/hex.toml)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/pitchfork/.config/pitchfork/config.toml)
 - [`plasma--station/.config/autostart/dot-screen-hdr.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/dot-screen-hdr.desktop)
 - [`plasma--station/.config/autostart/steam-silent.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/steam-silent.desktop)
