@@ -4,7 +4,7 @@
  */
 import { homedir } from "node:os";
 import type { Stmt } from "sh-syntax";
-import { REDIRECT } from "./own-trust";
+import { REDIRECT } from "./agent-worktrees";
 import { fixedPath, isScratch } from "./scratch-writes";
 import type { Parse } from "./wrapped-commands";
 

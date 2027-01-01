@@ -8,8 +8,7 @@ import type { BinaryCmd, File as Script, ForClause, IfClause, Node, Redirect, St
 import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
-import { changesWorktrees, THEIRS, UNANSWERED, untrustsOwn, worktreeChange } from "./agent-worktrees";
-import { ownTrust, readsTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
+import { changesWorktrees, THEIRS, TRAILING_REDIRECTS, UNANSWERED, worktreeChange, worktreeVerb } from "./agent-worktrees";
 import { scratchVideo } from "./scratch-video";
 import { scratchWrites } from "./scratch-writes";
 import {
@@ -1743,26 +1742,22 @@ const directoryEffect = (directory: Directory, rules: readonly PermissionRule[])
   return holdsDenied ? strictest([effect, "ask"]) : effect;
 };
 
-/** A rule about `mise trust` itself, rather than about a wider set of commands. */
-const TRUST_RULE = /\bmise\b.*\btrust\b/;
-
 // Only the ask for `termctrl` as a whole: one that names more of the command stands.
 const VIDEO_RULE = /^termctrl \*$/;
 
 /**
  * What the `shell.listed` rules say of a command, and the text to prompt for; rules for every action don't
- * list anything. An option before `trust` doesn't hide a `mise trust` from its rules.
+ * list anything.
  */
-const listing = (rules: readonly PermissionRule[], command: Command, ownsTrust: boolean) => {
+const listing = (rules: readonly PermissionRule[], command: Command) => {
   const written = [command.text, command.unquoted];
 
-  const hits = [...written, ...trustForm(command.program, command.args)].map((text) => {
+  const hits = written.map((text) => {
     const rule = rules.findLast(
       (rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(text, rule.resource),
     );
 
-    const listed =
-      rule !== undefined && rule.action !== "*" && !(ownsTrust && rule.effect === "ask" && TRUST_RULE.test(rule.resource));
+    const listed = rule !== undefined && rule.action !== "*";
 
     return { text, effect: listed ? rule.effect : ("allow" as const) };
   });
@@ -1848,11 +1843,6 @@ const judgeReading = async (
     return rule?.effect === "ask" && form.test(rule.resource);
   };
 
-  const trust =
-    parse === undefined || request.line === undefined || request.directory === undefined
-      ? undefined
-      : await ownTrust(request.line, request.directory);
-
   // What a removal would lose matters only here, so a line over ssh, whose worktrees are another machine's, is
   // left to the rules.
   let worktreeRefusal: string | undefined;
@@ -1875,32 +1865,11 @@ const judgeReading = async (
           evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
       );
 
-      // Never a question: the user wants none about worktrees.
+      // Refused, so it is never a prompt.
       if (lost.length > 0) worktreeRefusal = THEIRS(lost);
       else if (change.unjudged === true) worktreeRefusal = UNANSWERED;
     }
   }
-
-  // Only a line that runs it once: the same words further on could run somewhere else.
-  const owned = found.commands.filter((command) => command.text === trust).length === 1 ? trust : undefined;
-
-  // Nothing on the line may move elsewhere or point mise elsewhere first, and only one written on the line itself
-  // counts.
-  const untrusts = found.commands.filter(
-    ({ program, args }) => program === "mise" && args.some((word) => word.value === "--untrust"),
-  );
-
-  const untrust =
-    request.line !== undefined &&
-    request.directory !== undefined &&
-    untrusts.length === 1 &&
-    untrusts[0]?.seen === true &&
-    !found.unreadable &&
-    !/\b(?:MISE_\w*|HOME|XDG_\w+)\b/.test(request.line) &&
-    !found.commands.some(({ program }) => /^(?:cd|chdir|pushd|popd|source|\.|eval|alias)$/.test(program)) &&
-    untrustsOwn(untrusts[0].args, request.directory)
-      ? untrusts[0]
-      : undefined;
 
   // A shell with no script of its own may run what a `grep` prints, so then its text counts. So does it
   // without the line, which alone shows where the output goes.
@@ -1973,7 +1942,7 @@ const judgeReading = async (
       ? await scratchVideo(parse, request.line).catch(() => undefined)
       : undefined;
 
-  // As for a `mise trust`, only a line that runs it once.
+  // Only a line that runs it once: the same words further on could run somewhere else.
   const videos =
     video === undefined ? [] : found.commands.filter((command) => spaced(command.text) === spaced(video.command));
 
@@ -1987,8 +1956,6 @@ const judgeReading = async (
       : undefined;
 
   const commands = found.commands.map((command) => {
-    const reads = readsTrust(command.program, command.args) || command === untrust;
-    const ownsTrust = reads || command.text === owned;
     const applying = heeded(command.blanked);
 
     const exports = spaced(command.text) === exported && shellEffect(applying, command) !== "deny";
@@ -1996,19 +1963,13 @@ const judgeReading = async (
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
 
-    const listed = plainGit
-      ? { effect: "allow" as const, as: command.text }
-      : listing(applying, command, ownsTrust);
+    const listed = plainGit ? { effect: "allow" as const, as: command.text } : listing(applying, command);
 
     return {
       ...command,
-      shell:
-        exports || (ownsTrust && asksForForm(command.text, TRUST_RULE))
-          ? ("allow" as const)
-          : shellEffect(applying, command),
+      shell: exports ? ("allow" as const) : shellEffect(applying, command),
       // What core was asked about: the command as written.
       written: evaluateRules(applying, "shell", command.text),
-      reads,
       listed: listed.effect,
       listedAs: listed.as,
     };
@@ -2032,6 +1993,37 @@ const judgeReading = async (
   }
 
   if (worktreeRefusal !== undefined) return { effect: "deny", message: worktreeRefusal, listed: [] };
+
+  // A `git` setting that could run a program asks however it is written. The rules on `git -C` ask about theirs.
+  const setsGit = ({ program, args, text }: Command) =>
+    program === "git" &&
+    (setsFromEnvironment(args) || clonesWithProgram(args) || (setsProgram(args) && !text.startsWith("git -C ")));
+
+  // A `git worktree` add, remove, move or prune and a `mise trust` are refused where they would be a prompt, as
+  // with a variable for the program.
+  const prompting = commands.find((command) => {
+    const { program, args } = command;
+    const variable = program.startsWith("$");
+
+    const trusts =
+      program === "mise" ? args.some((word) => word.value === "trust") : variable && args[0]?.value === "trust";
+
+    const changes =
+      (variable || program === "git") && /^(?:add|remove|move|prune)$/.test(worktreeVerb(args)?.value ?? "");
+
+    return (
+      (trusts || changes) &&
+      (variable || directories.includes("ask") || command.shell === "ask" || command.listed === "ask" || setsGit(command))
+    );
+  });
+
+  if (prompting !== undefined) {
+    return {
+      effect: "deny",
+      message: `Nothing was run: write \`${prompting.text}\` with the program and any folder written out and no git settings, or use the tool (\`tools.git.worktree_add\`, \`tools.git.worktree_remove\` or \`tools.mise.trust\` through execute).`,
+      listed: [],
+    };
+  }
 
   const deletion = found.commands.map(wholeDelete).find((refusal) => refusal !== undefined);
 
@@ -2098,29 +2090,15 @@ const judgeReading = async (
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
-    const owns =
-      owned !== undefined &&
-      spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === spaced(owned) &&
-      asksForForm(resource, TRUST_RULE);
-
     const exporting =
       exported !== undefined &&
       spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === exported &&
       asksForForm(resource, VIDEO_RULE);
 
-    // A redirect to nowhere doesn't change what a `mise trust` trusts.
-    const unredirected = resource.trim().replace(TRAILING_REDIRECTS, "");
-
-    const trusts =
-      asksForForm(resource, TRUST_RULE) &&
-      (passes(unredirected) || commands.some((command) => command.reads && spaced(command.text) === spaced(unredirected)));
-
     return (
       asksForForm(resource, /^env\b/) ||
       runsOnly(resource) ||
       prompted.has(spaced(bare)) ||
-      owns ||
-      trusts ||
       exporting ||
       onlyText(resource) ||
       onlyBody(resource)
@@ -2152,17 +2130,10 @@ const judgeReading = async (
     return rule?.action !== "*" && rule?.effect === "ask";
   });
 
-  // A `git` setting that could run a program asks however it is written. The rules on `git -C` ask about theirs.
-  const setsGit = found.commands.some(
-    ({ program, args, text }) =>
-      program === "git" &&
-      (setsFromEnvironment(args) || clonesWithProgram(args) || (setsProgram(args) && !text.startsWith("git -C "))),
-  );
-
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
-    setsGit ? "ask" : "allow",
+    found.commands.some(setsGit) ? "ask" : "allow",
     found.unreadable || prompts.length < unread.length || asks.some((command) => command.listed !== "ask")
       ? "ask"
       : "allow",

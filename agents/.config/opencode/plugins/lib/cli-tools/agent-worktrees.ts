@@ -4,9 +4,61 @@
  */
 import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isBuildOutput } from "./build-output";
-import { git, home, place, REDIRECT, settingsIn, WORD } from "./own-trust";
+
+/** A word the shell takes as it is, or with only a leading `~` to expand. */
+const WORD = /'[^'\n]*'|"[^"$`\\\n]*"|[\w./@:+,=~-]+/.source;
+export const REDIRECT = /[ \t]*(?:2>&1|[12]?>[ \t]*\/dev\/null)/;
+export const TRAILING_REDIRECTS = new RegExp(`(?:${REDIRECT.source})+$`);
+
+export const home = () => process.env.HOME ?? homedir();
+
+/** git's output, or undefined when it fails or `until` comes first. It never blocks. */
+const git = async (until: number, directory: string, args: readonly string[]): Promise<string | undefined> => {
+  const left = until - Date.now();
+
+  if (left <= 0) return undefined;
+
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(?:DIR|WORK_TREE|COMMON_DIR)$/.test(name)));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const child = Bun.spawn(["git", "-C", directory, "-c", "core.fsmonitor=false", ...args], {
+      env,
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+
+    // Waited on separately: anything git started can hold its output open after it is killed.
+    const late = new Promise<undefined>((done) => {
+      timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        done(undefined);
+      }, left);
+    });
+
+    const read = Promise.all([new Response(child.stdout).text(), child.exited]).then(([output, code]) =>
+      code === 0 ? output.trim() : undefined,
+    );
+
+    return await Promise.race([read, late]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Where a plain word points from `from`, or undefined for one that could be read more than one way. */
+const place = (from: string, raw: string, value: string): string | undefined => {
+  if (value === "" || value.split("/").includes("..") || raw.startsWith("=")) return undefined;
+
+  if (!raw.startsWith("~")) return resolve(from, value);
+
+  return raw === "~" || raw.startsWith("~/") ? join(home(), value.slice(1)) : undefined;
+};
 
 const MARK = "made-by-agent";
 
@@ -131,31 +183,6 @@ export const agentMade = (path: string): boolean => {
       !existsSync(join(folder, NOT_MADE)) &&
       inside.every((other) => other !== undefined && agentMade(other)) &&
       (inAgentFolder(at) || marked(folder))
-    );
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Whether a `mise trust --untrust` with no path, run in `directory`, only reaches the settings of a linked
- * worktree marked as made by an agent: settings of its own, none of them a link out of it, as mise looks
- * further up otherwise.
- */
-export const untrustsOwn = (args: readonly { readonly value: string; readonly plain: boolean }[], directory: string): boolean => {
-  const words = args.flatMap((word) => (/^(?:-q|--quiet|-y|--yes)$/.test(word.value) ? [] : [word.value]));
-
-  if (!args.every((word) => word.plain) || words.join(" ") !== "trust --untrust") return false;
-
-  try {
-    const top = realpathSync(directory);
-    const settings = settingsIn(top);
-
-    return (
-      statSync(join(top, ".git")).isFile() &&
-      agentMade(top) &&
-      settings.length > 0 &&
-      settings.every((path) => realpathSync(path).startsWith(`${top}/`))
     );
   } catch {
     return false;
@@ -308,6 +335,23 @@ export const newWorktrees = (line: string, directory: string): readonly string[]
   return targets;
 };
 
+/** Where a git command's subcommand is in its words, past git's own options. */
+const subcommandAt = (args: readonly { readonly value: string }[]): number => {
+  let index = 0;
+
+  while (args[index]?.value.startsWith("-") === true)
+    index += /^(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)$/.test(args[index]?.value ?? "") ? 2 : 1;
+
+  return index;
+};
+
+/** The word after `worktree` in a git command's words, past git's own options. */
+export const worktreeVerb = <W extends { readonly value: string }>(args: readonly W[]): W | undefined => {
+  const index = subcommandAt(args);
+
+  return args[index]?.value === "worktree" ? args[index + 1] : undefined;
+};
+
 /** Whether a command's words are a `git worktree` that removes or moves one, or could be. */
 export const changesWorktrees = (
   program: string,
@@ -315,22 +359,14 @@ export const changesWorktrees = (
 ): boolean => {
   if (program !== "git") return false;
 
-  let index = 0;
-
-  while (args[index]?.value.startsWith("-") === true)
-    index += /^(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)$/.test(args[index]?.value ?? "") ? 2 : 1;
-
+  const index = subcommandAt(args);
   const sub = args[index + 1];
+  const changes = sub !== undefined && /^(?:remove|move|repair)$/.test(sub.value);
 
   // One in a variable could be `worktree` too.
-  const command = args[index];
+  if (args[index]?.plain === false) return changes;
 
-  return (
-    command !== undefined &&
-    sub !== undefined &&
-    (command.value === "worktree" || !command.plain) &&
-    ((command.plain && !sub.plain) || /^(?:remove|move|repair)$/.test(sub.value))
-  );
+  return args[index]?.value === "worktree" && sub !== undefined && (!sub.plain || changes);
 };
 
 const TOOL = "the worktree_remove tool (`tools.git.worktree_remove` through execute)";
