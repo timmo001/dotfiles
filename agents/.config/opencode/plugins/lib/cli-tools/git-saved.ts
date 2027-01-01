@@ -460,12 +460,15 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
                 `|| ${detached}`,
               ].join(" ");
 
-        // Files go back before the index, which until then names every file they replace.
+        // What's staged goes back first, with the repository's line endings and filters. Only files that differ
+        // from it were copied byte for byte, so only they are written raw: the rest would lose both.
+        const base = staged === undefined ? "HEAD" : `${ref}^2`;
+
         const recover = [
           add,
-          command(top, [...raw, "restore", `--source=${ref}`, "--worktree", "--", ":/"]),
-          // Reset, as a plain merge refuses to replace an entry whose file has just been written.
-          ...(staged === undefined ? [] : [command(top, ["read-tree", "--reset", `${ref}^2`])]),
+          command(top, ["read-tree", "--reset", "-u", base]),
+          command(top, [...raw, "read-tree", "--reset", "-u", base, ref]),
+          command(top, ["read-tree", "--reset", base]),
         ].join(" && ");
 
         return { lost: gone, state, ref, recover, commits: loose } satisfies Copy;
