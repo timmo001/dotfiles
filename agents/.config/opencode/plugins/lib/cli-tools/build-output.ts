@@ -24,6 +24,7 @@ const TOOL_DIRECTORIES = new Set([
   ".blume",
   ".blume-verify",
   ".blood",
+  ".hutch",
 ]);
 
 /** Builds write to these, but hand-kept files turn up in them too, so they're looked through. */
