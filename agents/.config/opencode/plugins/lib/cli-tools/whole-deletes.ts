@@ -2,9 +2,10 @@
  * @file Refuses a command that deletes the disk, a home folder, a folder directly in one or a repository: a
  * recursive `rm`, or a `find` that deletes with nothing to narrow it.
  */
-import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, statSync } from "node:fs";
+import { userInfo } from "node:os";
 import { dirname, join, posix } from "node:path";
-import type { Node, Stmt, Word } from "sh-syntax";
+import type { IfClause, Node, Stmt, Word } from "sh-syntax";
 import { agentMade, lands } from "./agent-worktrees";
 import { home } from "./own-trust";
 
@@ -24,7 +25,12 @@ interface Written {
   /** As written. */
   readonly raw: string;
   readonly value: string;
+  /** One of the folders a `find` prints everything under. */
+  readonly listed?: boolean;
 }
+
+/** The words that give a variable its value, when the line says. */
+type Held = (name: string) => readonly Written[] | undefined;
 
 export interface Deleter {
   readonly program: string;
@@ -34,6 +40,9 @@ export interface Deleter {
   readonly fed?: readonly string[];
   /** The words `xargs` is given as input, when the line writes them out. */
   readonly input?: readonly Written[];
+  readonly held?: Held;
+  /** For a `find`, the first word of each `-exec` that deletes what was found. */
+  readonly removing?: ReadonlySet<Written>;
 }
 
 /** Stands for the home folder of whoever `ssh` logs in as. */
@@ -71,9 +80,13 @@ interface Char {
   readonly quoted: boolean;
 }
 
-const VARIABLE = /^\$(?:(HOME|PWD)(?!\w)|\{(HOME|PWD)\})/;
+/** `$name` and `${name}`, also as `${name:?}`, `${name:-other}` and `${name%/}`, which leave a set one as it is. */
+const VARIABLE = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:(?::?[?-])[^{}$`]*|%%?\/)?\})/;
 
-/** A word without its quotes, with `$HOME` and `$PWD` filled in, or undefined when it expands anything else. */
+/** The most words a brace list or a few variables are worked out into. */
+const MAX_WORDS = 64;
+
+/** A word without its quotes, with the variables `variable` knows filled in, or undefined when it expands more. */
 const characters = (raw: string, variable: (name: string) => string | undefined): readonly Char[] | undefined => {
   const chars: Char[] = [];
   let quote: string | undefined;
@@ -96,7 +109,10 @@ const characters = (raw: string, variable: (name: string) => string | undefined)
 
       if (found === null || value === undefined) return undefined;
 
-      for (const filled of value) chars.push({ char: filled, quoted: true });
+      // `%/` takes a trailing slash off, which leaves a link as itself.
+      for (const filled of found[0].endsWith("%/}") ? value.replace(/\/$/, "") : value) {
+        chars.push({ char: filled, quoted: true });
+      }
 
       at += found[0].length - 1;
     } else chars.push({ char, quoted: quote !== undefined });
@@ -150,6 +166,8 @@ const braces = (chars: readonly Char[]): readonly (readonly Char[])[] | undefine
       if (more === undefined) return undefined;
 
       words.push(...more);
+
+      if (words.length > MAX_WORDS) return undefined;
     }
 
     return words;
@@ -159,7 +177,7 @@ const braces = (chars: readonly Char[]): readonly (readonly Char[])[] | undefine
 };
 
 /** A last part of a path that takes everything in its folder. */
-const EVERYTHING = /^(?:\*+|\.\*|\.\[[!^]\.\]\*|\.\?\?\*|\.\.\?\*)$/;
+const EVERYTHING = /^(?:\*+|\?\*|\[[!^]\.\]\*|\.\*|\.\[[!^]\.\]\*|\.\?\?\*|\.\.\?\*)$/;
 
 interface Target {
   /** Absolute, with links and `..` still in it. */
@@ -170,26 +188,83 @@ interface Target {
   readonly globbed: boolean;
 }
 
+const ownHome = (place: Place) => (place.moved ? undefined : place.remote ? REMOTE_HOME : home());
+
+/** The home folder `~name` stands for, when it's no name, root's or this user's. */
+const homeOf = (name: string, place: Place) => {
+  if (name === "") return ownHome(place);
+
+  if (name === "root") return "/root";
+
+  // Any other name is another user's, or a folder zsh has a name for.
+  if (name !== userInfo().username) return undefined;
+
+  return place.remote ? `/home/${name}` : home();
+};
+
+/** The path with a leading `~`, `~root` or `~` and this user's name filled in, or undefined for any other name. */
+const untilded = (path: readonly Char[], place: Place): readonly Char[] | undefined => {
+  if (path[0]?.char !== "~" || path[0].quoted) return path;
+
+  const slash = path.findIndex((item) => item.char === "/");
+  const end = slash < 0 ? path.length : slash;
+  const name = path.slice(1, end).map((item) => item.char);
+  const folder = homeOf(name.join(""), place);
+
+  return folder === undefined
+    ? undefined
+    : [...Array.from(folder, (char) => ({ char, quoted: true })), ...path.slice(end)];
+};
+
+/** What an assignment or a `for` list gives, when it's written out. */
+const writtenOut = (word: Written, place: Place): string | undefined => {
+  const chars = characters(word.raw, (name) => (name === "HOME" ? ownHome(place) : undefined));
+
+  if (chars === undefined || chars.some((item) => !item.quoted && "*?[{".includes(item.char))) return undefined;
+
+  return untilded(chars, place)
+    ?.map((item) => item.char)
+    .join("");
+};
+
+/** Each set of values the variables in a word can have, as far as the line says. */
+const values = (raw: string, place: Place, held: Held): readonly ReadonlyMap<string, string>[] => {
+  let sets: ReadonlyMap<string, string>[] = [new Map()];
+
+  for (const name of new Set(Array.from(raw.matchAll(/\$\{?([A-Za-z_]\w*)/g), (found) => found[1] ?? ""))) {
+    if (name === "HOME" || name === "PWD") continue;
+
+    const given = (held(name) ?? []).map((word) => writtenOut(word, place)).filter((value) => value !== undefined);
+
+    if (given.length === 0 || given.includes("") || given.length * sets.length > MAX_WORDS) continue;
+
+    sets = sets.flatMap((set) => given.map((value) => new Map([...set, [name, value]])));
+  }
+
+  return sets;
+};
+
+/** What `$name` stands for in a word, given the values the line writes out. */
+const named = (name: string, place: Place, set: ReadonlyMap<string, string>) => {
+  if (name === "HOME") return ownHome(place);
+
+  if (name !== "PWD") return set.get(name);
+
+  return place.moved ? undefined : place.folder();
+};
+
 /** The folders a word names as the shell expands it. */
-const targets = (word: Written, place: Place): readonly Target[] => {
-  const own = place.moved ? undefined : place.remote ? REMOTE_HOME : home();
+const targets = (word: Written, place: Place, held: Held = () => undefined): readonly Target[] => {
+  const words = values(word.raw, place, held).flatMap((set) => {
+    const chars = characters(word.raw, (name) => named(name, place, set));
 
-  const chars = characters(word.raw, (name) =>
-    name === "HOME" ? own : place.moved ? undefined : place.folder(),
-  );
+    return chars === undefined ? [] : (braces(chars) ?? []);
+  });
 
-  return (chars === undefined ? [] : (braces(chars) ?? [])).flatMap((expanded): Target[] => {
-    let path = expanded;
-    const [first, second] = path;
+  return words.flatMap((expanded): Target[] => {
+    const path = untilded(expanded, place);
 
-    if (first?.char === "~" && !first.quoted) {
-      // `~name` is another user's, or a folder zsh has a name for.
-      if (own === undefined || (second !== undefined && second.char !== "/")) return [];
-
-      path = [...Array.from(own, (char) => ({ char, quoted: true })), ...path.slice(1)];
-    }
-
-    if (path.length === 0) return [];
+    if (path === undefined || path.length === 0) return [];
 
     const parts: Char[][] = [[]];
 
@@ -263,13 +338,13 @@ const afterCall = (words: readonly Written[], place: Place): Place => {
   return /^[+-]\d*$/.test(target.value) ? elsewhere(place) : movedTo(place, target);
 };
 
-/** The statements directly inside one, in the order written. */
-const nested = (stmt: Stmt): readonly Stmt[] => {
+/** The statements directly inside a node, in the order written. */
+const nested = (parent: Node): readonly Stmt[] => {
   const inside: Stmt[] = [];
 
   // Returning nothing stops the walk going into a statement it has noted.
-  JSON.stringify(stmt, (_key, node: Node | null) => {
-    if (node?.type !== "Stmt" || node === stmt) return node;
+  JSON.stringify(parent, (_key, node: Node | null) => {
+    if (node?.type !== "Stmt" || node === parent) return node;
 
     inside.push(node);
 
@@ -290,6 +365,17 @@ export const placesIn = (
 
   const walk = (list: readonly Stmt[], place: Place): Place => list.reduce(after, place);
 
+  /** Where each branch of an `if` leaves off, and where it does when none is taken. */
+  const branches = (clause: IfClause, place: Place): readonly Place[] => {
+    const tested = walk(clause.cond ?? [], place);
+    const taken = walk(clause.then ?? [], tested);
+
+    if (clause.else) return [taken, ...branches(clause.else, tested)];
+
+    // An `else` is read as a clause with no condition, which is always taken.
+    return clause.cond?.length ? [taken, tested] : [taken];
+  };
+
   /** Notes where `stmt` runs, and returns where what follows it does. */
   const after = (place: Place, stmt: Stmt | null): Place => {
     if (stmt === null) return place;
@@ -306,10 +392,22 @@ export const placesIn = (
       if (op === "&&") next = after(left, cmd.y);
       else if (op === "||") {
         // The right side runs when the left failed, so before it moved. `cd x || exit` leaves the line in `x`.
-        const right = after(place, cmd.y);
-
-        next = right === place || left !== place ? left : elsewhere(place);
+        next = after(place, cmd.y) === place ? left : elsewhere(place);
       } else after(place, cmd.y);
+    } else if (cmd?.type === "IfClause" || cmd?.type === "CaseClause") {
+      let ends: readonly Place[];
+
+      if (cmd.type === "IfClause") ends = branches(cmd, place);
+      else {
+        if (cmd.word) walk(nested(cmd.word), place);
+
+        const arms = cmd.items ?? [];
+        const caught = arms.some((arm) => arm.patterns?.some((pattern) => read(pattern).raw === "*"));
+
+        ends = [...arms.map((arm) => walk(arm.stmts ?? [], place)), ...(caught ? [] : [place])];
+      }
+
+      next = ends.every((end) => end === ends[0]) ? (ends[0] ?? place) : elsewhere(place);
     } else {
       const inside = nested(stmt);
 
@@ -362,15 +460,56 @@ const filled = (operands: readonly Written[], { fed, input = [] }: Deleter): rea
 
     if (placeholder === undefined) return [operand];
 
-    return input.map((item) =>
-      operand.value === placeholder
-        ? item
-        : {
-            raw: operand.raw.replaceAll(placeholder, item.raw),
-            value: operand.value.replaceAll(placeholder, item.value),
-          },
-    );
+    // Under a folder `find` listed, anything more than its entries is one part of each, which can't be told.
+    const wider = /^[/.*]*$/.test(operand.value.replace(placeholder, ""));
+
+    return input
+      .filter((item) => !item.listed || wider)
+      .map((item) =>
+        operand.value === placeholder
+          ? item
+          : {
+              raw: operand.raw.replaceAll(placeholder, item.raw),
+              value: operand.value.replaceAll(placeholder, item.value),
+            },
+      );
   });
+};
+
+/** `find`'s starting paths handed to what it runs. */
+const EACH_FOUND = /^(?:\.\/)*\{\}[/.*]*$/;
+
+/** The same for a shell's script, where they also arrive in its parameters, or in variables set from those. */
+const EACH_ARGUMENT =
+  /^(?:\.\/)*(?:\{\}|\$(?:[\d@*]|([A-Za-z_]\w*))|\$\{(?:[\d@*]|([A-Za-z_]\w*))(?::?\?[^{}]*)?\})[/.*]*$/;
+
+/**
+ * Whether the commands one `-exec` runs, written out or in a shell's script, delete each thing found. `names` are the
+ * script's variables that hold one.
+ */
+export const deletesFound = (
+  calls: readonly (readonly Written[])[],
+  inScript: boolean,
+  names: ReadonlySet<string>,
+): boolean => {
+  const each = (word: string) => {
+    if (!inScript) return EACH_FOUND.test(word);
+
+    const found = EACH_ARGUMENT.exec(word);
+    const name = found?.[1] ?? found?.[2];
+
+    return found !== null && (name === undefined || names.has(name));
+  };
+
+  // After the one `cd`, into what was found, everything in the folder is each thing found too.
+  const [moved, ...others] = calls.filter(([name]) => name?.value === "cd");
+  const entered = moved !== undefined && others.length === 0 && each(moved[1]?.value ?? "");
+
+  return calls.some(
+    ([name, ...args]) =>
+      /(?:^|\/)rm$/.test(name?.value ?? "") &&
+      removed(args)?.some((operand) => each(operand.value) || (entered && /^[/.*]+$/.test(operand.value))) === true,
+  );
 };
 
 /** `find`'s options and actions that select nothing, each with how many words it takes. */
@@ -379,7 +518,10 @@ const SELECTS_ALL = new Map([
     "-depth", "-d", "-xdev", "-mount", "-noleaf", "-follow", "-ignore_readdir_race", "-noignore_readdir_race",
     "-daystart", "-warn", "-nowarn", "-print", "-print0", "-ls", "-true", "-a", "-and",
   ].map((name) => [name, 0] as const),
-  ...["-type", "-mindepth", "-maxdepth", "-printf"].map((name) => [name, 1] as const),
+  ...["-type", "-mindepth", "-maxdepth", "-printf", "-fprint", "-fprint0", "-fls", "-regextype"].map(
+    (name) => [name, 1] as const,
+  ),
+  ["-fprintf", 2],
 ]);
 
 /** The tests that pick some of what `find` meets, each with how many words it takes. */
@@ -394,36 +536,11 @@ const TESTS = new Map([
   ].map((name) => [name, 1] as const),
 ]);
 
-/** Whether the command a `find` runs deletes each folder it finds. */
-const removesFound = (words: readonly Written[]): boolean => {
-  const at = words.findIndex((word) => /(?:^|\/)(?:rm|bash|sh|zsh|dash)$/.test(word.value));
-  const before = words.slice(0, Math.max(at, 0));
-
-  const wraps = before.every(
-    (word, index) =>
-      /^(?:-|\w+=|\d+$)|(?:^|\/)(?:sudo|doas|nice|ionice|env|command|nohup|setsid|stdbuf|time|timeout)$/.test(word.value) ||
-      /^-[ugcn]$/.test(before[index - 1]?.value ?? ""),
-  );
-
-  if (at < 0 || !wraps) return false;
-
-  const rest = words.slice(at + 1);
-
-  if (/(?:^|\/)rm$/.test(words[at]?.value ?? "")) {
-    return removed(rest)?.some((operand) => /^\{\}[/.*]*$/.test(operand.value)) === true;
-  }
-
-  return (
-    rest.some((word) => /(?:^|[;&|\s])rm\s+(?:-\S*[rR]|--recursive)/.test(word.value)) &&
-    rest.some((word) => word.value.includes("{}"))
-  );
-};
-
 /**
  * Whether the expression from `at` deletes what it finds without a test having to pass first. A negated test picks
  * everything else, and one side of an `-o` picks nothing by itself, so neither counts as one.
  */
-const deletesWidely = (args: readonly Written[], from: number): boolean => {
+const deletesWidely = (args: readonly Written[], from: number, removing: ReadonlySet<Written>): boolean => {
   let at = from;
   let depthLimited = false;
   let unlinks = false;
@@ -474,7 +591,8 @@ const deletesWidely = (args: readonly Written[], from: number): boolean => {
 
     if (/^-(?:exec|ok)(?:dir)?$/.test(word)) {
       const end = args.findIndex((other, index) => index >= at && /^[;+]$/.test(other.value));
-      const removes = removesFound(args.slice(at, end < 0 ? undefined : end));
+      const first = args[at];
+      const removes = first !== undefined && removing.has(first);
 
       at = end < 0 ? args.length : end + 1;
       removesTrees ||= removes && !narrowed;
@@ -506,8 +624,8 @@ const deletesWidely = (args: readonly Written[], from: number): boolean => {
   return !unread && at >= args.length && (removesTrees || (unlinks && !depthLimited));
 };
 
-/** Where a `find` starts, when it deletes whatever it finds there. */
-const searched = (args: readonly Written[]): readonly Written[] => {
+/** Where a `find` starts, when `wide` says its expression, from the word given, takes whatever is there. */
+const searched = (args: readonly Written[], wide: (from: number) => boolean): readonly Written[] => {
   let at = 0;
   let follows = false;
 
@@ -515,13 +633,15 @@ const searched = (args: readonly Written[]): readonly Written[] => {
     follows ||= /^-[HL]$/.test(args[at]?.value ?? "");
   }
 
+  if (args[at]?.value === "--") at += 1;
+
   const starts: Written[] = [];
 
   for (let word = args[at]; word !== undefined && !/^(?:-.|[(!),]$)/.test(word.value); word = args[++at]) {
     starts.push(word);
   }
 
-  if (!deletesWidely(args, at)) return [];
+  if (!wide(at)) return [];
 
   follows ||= args.slice(at).some((word) => word.value === "-follow");
 
@@ -529,6 +649,22 @@ const searched = (args: readonly Written[]): readonly Written[] => {
     follows ? { raw: `${start.raw}/`, value: `${start.value}/` } : start,
   );
 };
+
+/** Where a `find` starts, when it prints all it finds there, so what reads its output is given everything. */
+export const listed = (args: readonly Written[]): readonly Written[] =>
+  searched(args, (from) => {
+    for (let at = from; at < args.length; at += 1) {
+      const word = args[at]?.value ?? "";
+      const taken = SELECTS_ALL.get(word);
+
+      // These print something other than the paths, or somewhere else.
+      if (taken === undefined || /^-(?:ls|fls|printf|fprint0?|fprintf)$/.test(word)) return false;
+
+      at += taken;
+    }
+
+    return true;
+  }).map((start) => ({ ...start, listed: true }));
 
 interface Refusal {
   readonly what: string;
@@ -539,11 +675,18 @@ interface Refusal {
 
 /** What the folder at `path` is, by its `.git`: a folder in a checkout, and a file in a linked worktree. */
 const checkout = (path: string): "repository" | "worktree" | "agent's" | undefined => {
-  const dot = join(path, ".git");
+  let dot;
 
-  if (!existsSync(dot)) return undefined;
+  try {
+    dot = statSync(join(path, ".git"));
+  } catch {
+    return undefined;
+  }
 
-  if (isDirectory(dot)) return "repository";
+  if (dot.isDirectory()) return "repository";
+
+  // Anything else, such as a pipe, says nothing, and reading one would never end.
+  if (!dot.isFile()) return undefined;
 
   return agentMade(path) ? "agent's" : "worktree";
 };
@@ -578,7 +721,7 @@ const local = ({ path, followed }: Target): Refusal | undefined => {
   // Deleting a link leaves what it leads to.
   if (!follows && isLink(at)) return undefined;
 
-  const homes = [home(), lands("/", home())];
+  const homes = [home(), lands("/", home()), "/root"];
 
   if (at === "/") return { what: "the whole disk", path: at };
 
@@ -638,17 +781,23 @@ const message = ({ what, path, worktree }: Refusal, place: Place) => {
 
 /** Why a command is refused for what it deletes, or undefined when it isn't. */
 export const wholeDelete = (command: Deleter): string | undefined => {
-  const { program, args, place } = command;
+  const { program, args, place, held, removing = new Set<Written>() } = command;
 
   if (place === undefined || place.unsure) return undefined;
 
   const operands = program === "rm" ? removed(args) : undefined;
-  const words = operands !== undefined ? filled(operands, command) : program === "find" ? searched(args) : [];
+
+  const words =
+    operands !== undefined
+      ? filled(operands, command)
+      : program === "find"
+        ? searched(args, (from) => deletesWidely(args, from, removing))
+        : [];
 
   for (const word of words) {
     if (word.value.includes("{}")) continue;
 
-    for (const target of targets(word, place)) {
+    for (const target of targets(word, place, held)) {
       const refusal = place.remote ? remote(target) : local(target);
 
       if (refusal !== undefined) return message(refusal, place);
