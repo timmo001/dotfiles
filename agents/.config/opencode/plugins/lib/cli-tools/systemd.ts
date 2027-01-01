@@ -69,10 +69,16 @@ const Timers = Schema.Array(
 
 /** A unit to stop, as `own <unit>` when it has no file and holds only what the calling session started. */
 const stopping = (name: string, sessionID: string) =>
-  systemctl(["show", "--property=Transient,ControlGroup", "--", name]).pipe(
+  systemctl(["show", "--property=Id,Transient,ControlGroup", "--", name]).pipe(
     Effect.map(properties),
-    Effect.map(({ Transient, ControlGroup }) =>
-      Transient === "yes" && ControlGroup && startedBy(join("/sys/fs/cgroup", ControlGroup), sessionID)
+    // A pattern stops every unit it matches, and shows only its last one here. So only a unit's whole, exact name
+    // counts as the session's own.
+    Effect.map(({ Id, Transient, ControlGroup }) =>
+      Id === name &&
+      !/[*?[\]]/.test(name) &&
+      Transient === "yes" &&
+      ControlGroup?.startsWith("/") === true &&
+      startedBy(join("/sys/fs/cgroup", ControlGroup), sessionID)
         ? `own ${name}`
         : name,
     ),
@@ -91,11 +97,11 @@ const control = (verb: "start" | "stop" | "restart") =>
       verb === "stop"
         ? Effect.map(stopping(input.unit, context.sessionID), (resource) => ({
             resource,
-            run: systemctl([verb, input.unit]),
+            run: systemctl([verb, "--", input.unit]),
           }))
         : Effect.succeed(undefined),
     summary: (input) => `systemctl --user ${verb} ${input.unit}`,
-    run: (input) => systemctl([verb, input.unit]),
+    run: (input) => systemctl([verb, "--", input.unit]),
   });
 
 const enablement = (verb: "enable" | "disable") =>
