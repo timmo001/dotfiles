@@ -274,6 +274,38 @@ test("a removed worktree comes back with its renames, without its branch", async
   recover();
   expect(sh("git status --porcelain", tree)).toBe(before);
   expect(await bytes(join(tree, "moved.md"))).toEqual(Buffer.from("gone\nmore\n"));
+  expect(await bytes(join(tree, "file.txt"))).toEqual(Buffer.from("one\r\n"));
+});
+
+test("a removed worktree's unchanged and staged files come back with their line endings and filters", async () => {
+  const tree = join(root, "tree");
+  sh("git config filter.upper.clean 'tr A-Z a-z' && git config filter.upper.smudge 'tr a-z A-Z'");
+  await writeFile(join(repo, ".gitattributes"), "*.txt text eol=crlf\n*.up filter=upper\n");
+  await writeFile(join(repo, "kept.up"), "KEPT\n");
+  sh("git add . && git commit --quiet -m filters");
+  sh(`git worktree add --quiet -b work '${tree}'`);
+  markAgentMade(tree);
+  await writeFile(join(tree, "staged.txt"), "staged\r\n");
+  await writeFile(join(tree, "staged.up"), "STAGED\n");
+  sh("git add .", tree);
+
+  const files = ["file.txt", "kept.up", "staged.txt", "staged.up"];
+  const contents = () => Promise.all(files.map((file) => readFile(join(tree, file), "utf8")));
+  const before = sh("git status --porcelain", tree);
+
+  // Nothing but staged work, then the same with files only the working tree holds, one named like a pattern.
+  (await discardAndRecover("worktree_remove", { path: tree, force: true }))();
+  expect(await contents()).toEqual(["one\r\n", "KEPT\n", "staged\r\n", "STAGED\n"]);
+  expect(sh("git status --porcelain", tree)).toBe(before);
+
+  await writeFile(join(tree, "*.txt"), "raw\nmixed\r\n");
+  await rm(join(tree, "gone.md"));
+  const mixed = sh("git status --porcelain", tree);
+
+  (await discardAndRecover("worktree_remove", { path: tree, force: true }))();
+  expect(await contents()).toEqual(["one\r\n", "KEPT\n", "staged\r\n", "STAGED\n"]);
+  expect(await bytes(join(tree, "*.txt"))).toEqual(Buffer.from("raw\nmixed\r\n"));
+  expect(sh("git status --porcelain", tree)).toBe(mixed);
 });
 
 test("unstaging keeps a staged version the file no longer holds", async () => {
