@@ -4770,6 +4770,7 @@ const setupWorkspace = describe(
         ),
       ),
       listModes: Flag.Boolean("list-modes").pipe(
+        Flag.withDefault(false),
         Flag.withDescription("Print this machine's modes and do nothing else"),
       ),
     },
