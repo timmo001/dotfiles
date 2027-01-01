@@ -2113,8 +2113,9 @@ const reading = (splitting: boolean): Found => ({
 /**
  * The effect of a shell request, judging each command it runs. It never turns `ask` into `allow`, except for the
  * ask the rules give `env ...` itself, which is only there because `env` hides the command, for one a
- * `grep` got only for the text it looks for, and for one a scratch file's here-document got only for what it
- * says. Anything that can't be read asks. A line with an unquoted variable it writes the value of is also judged
+ * `grep` got only for the text it looks for, for one a scratch file's here-document got only for what it
+ * says, and for the one `termctrl *` gives a video export into a scratch folder. Anything that can't be read
+ * asks. A line with an unquoted variable it writes the value of is also judged
  * with that value split into words, as `bash` runs it, and gets the stricter of the two.
  */
 export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> => {
