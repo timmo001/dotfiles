@@ -15,7 +15,9 @@ export const AgentDesks = Layer.effectDiscard(
       let idle: ReadonlySet<string> = new Set();
 
       while (true) {
+        // A hung hyprctl would otherwise stop the sweeps for good
         idle = yield* agentScreenSweep(idle).pipe(
+          Effect.timeout("1 minute"),
           Effect.orElseSucceed(() => new Set<string>()),
         );
 

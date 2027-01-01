@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { Duration, Effect, FileSystem, Option, Schema } from "effect";
+import { acquireFileLock } from "../lib/fileLock.js";
 import { CommandError, CommandExecutor } from "../services/CommandExecutor.js";
 
 /**
@@ -139,6 +140,49 @@ const plural = (count: number, word: string) =>
 const desksFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-agent-desks.json");
 
+/** Held while the desks change, so claim, release, off and the sweep take turns. */
+const lockDesks = (wait?: Duration.Input) =>
+  acquireFileLock(
+    join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-agent-desks.lock"),
+    wait === undefined ? {} : { wait },
+  );
+
+/** How long a command waits its turn: long enough for a claim or release. */
+const LOCK_WAIT = "10 seconds";
+
+const decodeTaken = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+
+/** Where the windows you've had on a taken over screen are kept. */
+const takenFile = () =>
+  join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-agent-taken.json");
+
+// A file that can't be read fails, rather than counting as nothing taken
+const readTaken = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (!(yield* fs.exists(takenFile()))) return [];
+
+  return yield* fs
+    .readFileString(takenFile())
+    .pipe(Effect.flatMap(decodeTaken));
+}).pipe(Effect.withSpan("AgentScreen.readTaken"));
+
+/** Keep the windows on a screen you've had as yours: they may hold your tabs. */
+const recordTaken = Effect.fn("AgentScreen.recordTaken")(function* (
+  output: Monitor,
+  windows: readonly Client[],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const taken = new Set(yield* readTaken);
+
+  for (const window of windows)
+    if (window.monitor === output.id) taken.add(window.address);
+
+  yield* fs.writeFileString(takenFile(), JSON.stringify([...taken]));
+});
+
 /** Every monitor Hyprland has, headless ones included. */
 export const monitors = Effect.gen(function* () {
   const executor = yield* CommandExecutor;
@@ -252,7 +296,8 @@ export const dispatch = Effect.fn("AgentScreen.dispatch")(function* (
 /**
  * Remove headless outputs, then put the cursor and focus back where they
  * were. Hyprland warps the cursor to the middle of its first other monitor
- * whenever an output goes, and focus follows the cursor there.
+ * whenever an output goes, and focus follows the cursor there. An agent screen
+ * with a window on it stays, and this fails.
  */
 export const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
   names: readonly string[],
@@ -267,8 +312,26 @@ export const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
     .run("hyprctl", ["-j", "activewindow"])
     .pipe(Effect.flatMap(decodeActiveWindow));
 
-  for (const name of names)
+  let occupied: string | undefined;
+
+  for (const name of names) {
+    // A window that has just arrived would move onto a real monitor, so look
+    // for one as the very last step
+    if (isAgentOutput(name)) {
+      const output = yield* findOutput(name);
+      const windows = yield* clients;
+
+      if (
+        Option.isSome(output) &&
+        windows.some((window) => window.monitor === output.value.id)
+      ) {
+        occupied = name;
+        break;
+      }
+    }
+
     yield* executor.run("hyprctl", ["output", "remove", name]);
+  }
 
   // Omarchy reconciles workspaces just after an output goes; let it finish
   yield* Effect.sleep(Duration.millis(100));
@@ -285,6 +348,9 @@ export const removeOutputs = Effect.fn("AgentScreen.removeOutputs")(function* (
       say(`The cursor couldn't be put back: ${reason(error)}`),
     ),
   );
+
+  if (occupied)
+    return yield* fail(`A window arrived on ${occupied}, so it stays on.`);
 });
 
 /** Add a headless output and wait for Hyprland to report it. */
@@ -361,6 +427,7 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
 ) {
   const label = sessionLabel(session);
 
+  yield* lockDesks(LOCK_WAIT);
   yield* addOutput(HOLD);
 
   let desks = yield* readDesks;
@@ -463,7 +530,7 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
   yield* say(
     `${deskOutput(desk)} is ${label}'s desk, showing ${waiting.title}.`,
   );
-});
+}, Effect.scoped);
 
 const BrowseStatusSchema = Schema.Struct({
   connected: Schema.Boolean,
@@ -480,7 +547,7 @@ const noAgentTabs = Effect.gen(function* () {
 
   const status = yield* executor
     .run("browse", ["status", "--json"])
-    .pipe(Effect.flatMap(decodeBrowseStatus));
+    .pipe(Effect.timeout("5 seconds"), Effect.flatMap(decodeBrowseStatus));
 
   return status.connected && status.tabs.length === 0;
 }).pipe(
@@ -489,24 +556,39 @@ const noAgentTabs = Effect.gen(function* () {
 );
 
 /** Chromium's New Tab page, going by the window's title. */
+// Chromium in British English calls it "New tab"
 const isNewTab = (window: Client) =>
-  window.class === "chromium" && window.title === "New Tab - Chromium";
+  window.class === "chromium" &&
+  window.title.toLowerCase() === "new tab - chromium";
 
 /**
  * What to do with a window left on a desk. Only one showing Chromium's New
  * Tab page with no agent tab behind it is cleared: closing a last tab, browse
  * leaves that page so Chromium doesn't quit. A window title only names the tab
- * in front, and browse opens tabs behind it.
+ * in front, and browse opens tabs behind it. browse lists only agents' tabs,
+ * so the window must also be one an agent claimed and you never took over, or
+ * tabs of yours could be behind it.
  */
 export const leftover = (
   window: Client,
   {
     windows,
+    claimed,
+    taken,
     inUse,
     agentTabs,
-  }: { windows: readonly Client[]; inUse: boolean; agentTabs: boolean },
+  }: {
+    windows: readonly Client[];
+    claimed: readonly string[];
+    taken: readonly string[];
+    inUse: boolean;
+    agentTabs: boolean;
+  },
 ) => {
-  if (inUse || agentTabs || !isNewTab(window)) return "leave";
+  const agents =
+    claimed.includes(window.address) && !taken.includes(window.address);
+
+  if (!agents || inUse || agentTabs || !isNewTab(window)) return "leave";
 
   // Closing Chromium's last window would quit it
   return windows.some(
@@ -517,27 +599,42 @@ export const leftover = (
 };
 
 /**
- * Clear lone New Tab pages off a desk, closing them, or moving Chromium's last
- * window back to the holding screen. Returns the windows still on the desk.
+ * Clear lone New Tab pages in claimed windows off a desk, closing them, or
+ * moving Chromium's last window back to the holding screen. Returns the windows
+ * still on the desk.
  */
 const clearNewTabs = Effect.fn("AgentScreen.clearNewTabs")(function* (
   output: Monitor,
+  claimed: readonly string[],
 ) {
   const onDesk = (windows: readonly Client[]) =>
     windows.filter((window) => window.monitor === output.id);
 
-  for (const { address } of onDesk(yield* clients)) {
-    const windows = yield* clients;
-    const window = windows.find((candidate) => candidate.address === address);
+  for (const candidate of onDesk(yield* clients)) {
+    const { address } = candidate;
 
-    if (!window) continue;
+    if (!claimed.includes(address) || !isNewTab(candidate)) continue;
+
+    // browse takes a while to answer, so decide on what's read after it has
+    const agentTabs = !(yield* noAgentTabs);
+    const windows = yield* clients;
+    const window = windows.find((other) => other.address === address);
+    const current = yield* findOutput(output.name);
+    const active = Option.getOrUndefined(yield* activeWindow);
+    const takeover = Option.getOrUndefined(yield* readTakeover);
+    const taken = yield* readTaken;
+
+    if (window?.monitor !== output.id || Option.isNone(current)) continue;
 
     const action = leftover(window, {
       windows,
+      claimed,
+      taken,
       inUse:
-        output.focused ||
-        Option.getOrUndefined(yield* activeWindow) === address,
-      agentTabs: !(yield* noAgentTabs),
+        current.value.focused ||
+        active === address ||
+        takeover?.desk === output.name,
+      agentTabs,
     });
 
     if (action === "leave") continue;
@@ -551,18 +648,20 @@ const clearNewTabs = Effect.fn("AgentScreen.clearNewTabs")(function* (
     );
 
     // A window takes a moment to close
-    for (let attempt = 0; attempt < 20; attempt++) {
-      if (!onDesk(yield* clients).some((left) => left.address === address))
-        break;
+    let gone = false;
 
-      yield* Effect.sleep(Duration.millis(100));
+    for (let attempt = 0; attempt < 20 && !gone; attempt++) {
+      gone = !onDesk(yield* clients).some((left) => left.address === address);
+
+      if (!gone) yield* Effect.sleep(Duration.millis(100));
     }
 
-    yield* say(
-      action === "park"
-        ? `Moved an empty New Tab page, Chromium's last window, back to ${HOLD}.`
-        : "Closed an empty New Tab page.",
-    );
+    if (gone)
+      yield* say(
+        action === "park"
+          ? `Moved an empty New Tab page, Chromium's last window, back to ${HOLD}.`
+          : "Closed an empty New Tab page.",
+      );
   }
 
   return onDesk(yield* clients);
@@ -573,6 +672,9 @@ export const agentScreenRelease = Effect.fn("AgentScreen.release")(function* (
   session: string | undefined,
 ) {
   const label = sessionLabel(session);
+
+  yield* lockDesks(LOCK_WAIT);
+
   const desks = yield* readDesks;
   const held = Object.entries(desks).find(([, desk]) => desk.session === label);
 
@@ -582,11 +684,11 @@ export const agentScreenRelease = Effect.fn("AgentScreen.release")(function* (
     return;
   }
 
-  const [name] = held;
+  const [name, { windows }] = held;
   const output = yield* findOutput(name);
 
   if (Option.isSome(output)) {
-    const left = yield* clearNewTabs(output.value);
+    const left = yield* clearNewTabs(output.value, windows);
 
     // A removed output's windows would move onto a real monitor
     if (left.length > 0)
@@ -600,11 +702,11 @@ export const agentScreenRelease = Effect.fn("AgentScreen.release")(function* (
     yield* removeOutputs([name]);
   }
 
-  const { [name]: _released, ...rest } = desks;
+  const { [name]: _released, ...rest } = yield* readDesks;
 
   yield* writeDesks(rest);
   yield* say(`Released ${name} from ${label}.`);
-});
+}, Effect.scoped);
 
 /**
  * The desks showing nothing, or only New Tab pages, that you aren't on. Whoever
@@ -626,13 +728,23 @@ export const idleDesks = (
  * Give back idle desks, so a session that ended or never released leaves none.
  * A desk goes only if it was idle at the last sweep too, as claim adds a desk
  * just before moving a window there. Returns the desks to pass to the next.
+ * Skips its turn while a command is changing the desks.
  */
 export const agentScreenSweep = Effect.fn("AgentScreen.sweep")(function* (
   before: ReadonlySet<string>,
 ) {
-  const outputs = yield* agentOutputs;
+  // Nothing to take turns over while no desk is on
+  if ((yield* agentOutputs).every((output) => output.name === HOLD))
+    return new Set<string>();
 
-  if (outputs.every((output) => output.name === HOLD)) return new Set<string>();
+  const locked = yield* lockDesks().pipe(
+    Effect.as(true),
+    Effect.catchTag("FileLockError", () => Effect.succeed(false)),
+  );
+
+  if (!locked) return before;
+
+  const outputs = yield* agentOutputs;
 
   const idle = new Set(idleDesks(outputs, yield* clients));
 
@@ -643,7 +755,9 @@ export const agentScreenSweep = Effect.fn("AgentScreen.sweep")(function* (
 
     if (Option.isNone(output)) continue;
 
-    if ((yield* clearNewTabs(output.value)).length > 0) continue;
+    const claimed = (yield* readDesks)[name]?.windows ?? [];
+
+    if ((yield* clearNewTabs(output.value, claimed)).length > 0) continue;
 
     yield* stopMirror(name);
     yield* removeOutputs([name]);
@@ -654,10 +768,12 @@ export const agentScreenSweep = Effect.fn("AgentScreen.sweep")(function* (
   }
 
   return idle;
-});
+}, Effect.scoped);
 
 /** Remove the holding screen and every desk, once nothing is left on them. */
 export const agentScreenOff = Effect.gen(function* () {
+  yield* lockDesks(LOCK_WAIT);
+
   const outputs = yield* agentOutputs;
 
   if (outputs.length === 0) {
@@ -685,7 +801,7 @@ export const agentScreenOff = Effect.gen(function* () {
 
   yield* writeDesks({});
   yield* say(`${HOLD} and its desks are off.`);
-}).pipe(Effect.withSpan("AgentScreen.off"));
+}).pipe(Effect.scoped, Effect.withSpan("AgentScreen.off"));
 
 /** How the agent screens can be shown, in the order the keybind steps through them. */
 export const VIEW_MODES = ["overlay", "tile", "fullscreen", "hidden"] as const;
@@ -1279,6 +1395,13 @@ export const agentScreenGive = Effect.gen(function* () {
 
   const { desk, cursor, window, mode } = saved.value;
 
+  // A window that arrived while you had the screen is yours to keep too, though
+  // failing to record it mustn't keep you on the screen
+  const output = yield* findOutput(desk);
+
+  if (Option.isSome(output))
+    yield* recordTaken(output.value, yield* clients).pipe(Effect.ignore);
+
   // A copied workspace's takeover you've already left, by the bar or a click:
   // leave the focus and pointer where you put them
   const left =
@@ -1406,6 +1529,9 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
 
   const executor = yield* CommandExecutor;
   const fs = yield* FileSystem.FileSystem;
+
+  // Before the takeover shows, so nothing there is closed from under you
+  yield* recordTaken(target, windows);
 
   let host: string;
 

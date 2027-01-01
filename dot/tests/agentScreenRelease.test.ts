@@ -21,8 +21,20 @@ const appWindow: Client = {
 const decide = (
   window: Client,
   others: readonly Client[],
-  { inUse = false, agentTabs = false } = {},
-) => leftover(window, { windows: [window, ...others], inUse, agentTabs });
+  {
+    claimed = [window.address],
+    tookOver = false,
+    inUse = false,
+    agentTabs = false,
+  } = {},
+) =>
+  leftover(window, {
+    windows: [window, ...others],
+    claimed,
+    taken: tookOver ? [window.address] : [],
+    inUse,
+    agentTabs,
+  });
 
 describe("a window left on a desk", () => {
   test("is closed when Chromium has an app window too", () => {
@@ -39,6 +51,14 @@ describe("a window left on a desk", () => {
 
   test("is left while the user is in it", () => {
     expect(decide(newTab, [appWindow], { inUse: true })).toBe("leave");
+  });
+
+  test("is left when no agent claimed it, as your tabs could be in it", () => {
+    expect(decide(newTab, [appWindow], { claimed: [] })).toBe("leave");
+  });
+
+  test("is left once you've taken it over", () => {
+    expect(decide(newTab, [appWindow], { tookOver: true })).toBe("leave");
   });
 
   test("is left when it shows anything else", () => {
