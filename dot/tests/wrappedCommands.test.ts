@@ -216,6 +216,7 @@ describe("a runner's options and their values", () => {
     "flock --wait 5 /tmp/l $CMD",
     "flock --frobnicate /tmp/l ls",
     "flock /tmp/l -- $CMD",
+    "flock $O /tmp/x.lock $CMD",
     "systemd-run -Gu x $CMD",
     "systemd-run --frobnicate ls",
     'sudo -D "$DIR" ls',
