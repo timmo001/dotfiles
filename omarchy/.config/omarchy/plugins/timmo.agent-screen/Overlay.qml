@@ -43,7 +43,9 @@ Item {
 
     ScreencopyView {
       anchors.fill: parent
-      captureSource: view.shown ? view.screen : null
+      // Not while dot reshapes the screen: see Service.qml's released
+      captureSource: view.shown && !(root.service && root.service.released[view.screenName])
+        ? view.screen : null
       live: true
       paintCursor: view.paintCursor
     }

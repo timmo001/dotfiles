@@ -61,8 +61,20 @@ end
 -- The media screen dot overlay adds: another off-screen desktop, the same
 -- size, for what the user or an agent puts on it (videos, cameras, files,
 -- apps). The Omarchy shell's timmo.agent-screen plugin shows it on the real
--- monitor.
-hl.monitor({ output = "OVERLAY", mode = "2560x1440@60", position = "-10000x-13000", scale = 1.6 })
+-- monitor. dot overlay reshapes it and keeps the mode it gave it here, so a
+-- reload doesn't resize it under the shell's capture, which kills Quickshell.
+local function overlay_mode()
+  local runtime = os.getenv("XDG_RUNTIME_DIR")
+  local file = runtime and io.open(runtime .. "/dot-overlay-mode")
+  local mode = file and file:read("a")
+  if file then
+    file:close()
+  end
+  local width, height = (mode or ""):match("^(%d%d%d%d?)x(%d%d%d%d?)@60$")
+  return width and tonumber(width) >= 240 and tonumber(height) >= 240 and mode or "2560x1440@60"
+end
+
+hl.monitor({ output = "OVERLAY", mode = overlay_mode(), position = "-10000x-13000", scale = 1.6 })
 hl.workspace_rule({ workspace = "name:overlay", monitor = "OVERLAY", default = true })
 
 -- browse opens every agent window as about:blank, and Hyprland would focus it

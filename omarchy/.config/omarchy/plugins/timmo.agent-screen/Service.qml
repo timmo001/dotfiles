@@ -864,6 +864,33 @@ Item {
     return "ok"
   }
 
+  // Screens dot is reshaping. Quickshell dies when a screen it's capturing
+  // changes size, so nothing captures one from letGo until takeBack, or until
+  // the timer should dot never ask.
+  property var released: ({})
+
+  function letGo(name) {
+    var next = Object.assign({}, root.released)
+    next[name] = (next[name] || 0) + 1
+    root.released = next
+    releaseTimer.restart()
+    return "ok"
+  }
+
+  function takeBack(name) {
+    var next = Object.assign({}, root.released)
+    if (next[name] > 1) next[name] -= 1
+    else delete next[name]
+    root.released = next
+    return "ok"
+  }
+
+  Timer {
+    id: releaseTimer
+    interval: 3000
+    onTriggered: root.released = ({})
+  }
+
   // Run a dot command, as the buttons do, so they act as the keys and CLI do
   function run(args) {
     Quickshell.execDetached(["dot"].concat(args))
@@ -871,6 +898,8 @@ Item {
 
   IpcHandler {
     target: "timmo.agent-screen"
+    function letGo(screen: string): string { return root.letGo(screen) }
+    function takeBack(screen: string): string { return root.takeBack(screen) }
     function show(mode: string): string { return root.setMode(mode) }
     function media(view: string): string { return root.setMediaView(view) }
     function place(kind: string, position: string): string { return root.setPlace(kind, position) }

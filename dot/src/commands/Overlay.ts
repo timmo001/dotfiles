@@ -383,6 +383,8 @@ const MODE_HEIGHT = 1440;
 
 /** As wide as a mode gets, for the widest shapes. */
 const MODE_MAX_WIDTH = 3840;
+const SIZE_ROUNDS = 40;
+const SIZE_POLL = Duration.millis(50);
 
 const AspectsSchema = Schema.Record(Schema.String, Schema.String);
 
@@ -452,26 +454,130 @@ const modeFor = (aspect: string) => {
   return { width, height };
 };
 
+/**
+ * The mode the media screen was last given, which hypr/monitors.lua reads so a
+ * Hyprland reload doesn't resize it under whatever is capturing it.
+ */
+const modeFile = () =>
+  join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-mode");
+
+// The shell, or its media screen plugin, isn't there to be capturing anything
+const NOTHING_CAPTURING =
+  /not running|Target not found|OMARCHY_PATH is not set|config not found|NotFound|ENOENT/;
+
+/**
+ * Ask the shell to stop capturing an output. True once it has, false when there
+ * is no shell to ask. Fails when a shell is there but doesn't say it has.
+ */
+const letGo = Effect.fn("Overlay.letGo")(function* (output: string) {
+  const executor = yield* CommandExecutor;
+
+  const reply = yield* executor
+    .run("omarchy-shell", [SHELL_TARGET, "letGo", output], { env: SHELL_ENV })
+    .pipe(
+      Effect.catch((error) =>
+        Effect.succeed(
+          NOTHING_CAPTURING.test(`${error.stderr} ${error.stdout ?? ""}`)
+            ? "nothing"
+            : error.stderr,
+        ),
+      ),
+    );
+
+  if (reply.trim() === "ok") return true;
+
+  if (reply === "nothing") return false;
+
+  return yield* fail(
+    `The shell didn't let go of the media screen, so its shape is unchanged: ${reply.trim()}. Reload the shell if it was updated since it started.`,
+  );
+});
+
+/**
+ * Run something that changes an output's size with the shell not capturing it,
+ * since Quickshell dies when a captured screen changes size. The shell takes it
+ * back by itself after a few seconds, should this never ask.
+ */
+const withoutCapture = <A, E, R>(
+  output: string,
+  resize: Effect.Effect<A, E, R>,
+) =>
+  Effect.acquireUseRelease(
+    letGo(output),
+    () => resize,
+    (released) =>
+      released
+        ? Effect.gen(function* () {
+            const executor = yield* CommandExecutor;
+
+            yield* executor
+              .run("omarchy-shell", [SHELL_TARGET, "takeBack", output], {
+                env: SHELL_ENV,
+              })
+              .pipe(Effect.ignore);
+          })
+        : Effect.void,
+  );
+
+/** Wait until Hyprland reports the media screen at a size. */
+const waitForSize = Effect.fn("Overlay.waitForSize")(function* (
+  width: number,
+  height: number,
+) {
+  for (let round = 0; round < SIZE_ROUNDS; round++) {
+    const output = yield* findOutput(MEDIA);
+
+    if (Option.isNone(output)) return;
+
+    if (output.value.width === width && output.value.height === height) return;
+
+    yield* Effect.sleep(SIZE_POLL);
+  }
+});
+
 /** Give the media screen a shape, keeping where it sits and its scale. */
 const applyAspect = Effect.fn("Overlay.applyAspect")(function* (
   aspect: string,
 ) {
   const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
   const output = yield* findOutput(MEDIA);
 
   if (Option.isNone(output)) return;
 
   const { width, height } = modeFor(aspect);
+  const mode = `${width}x${height}@60`;
 
-  if (output.value.width === width && output.value.height === height) return;
+  const keep = (value: string) =>
+    fs.writeFileString(modeFile(), value).pipe(Effect.ignore);
 
-  const reply = (yield* executor.run("hyprctl", [
-    "eval",
-    `hl.monitor({ output = "${MEDIA}", mode = "${width}x${height}@60", position = "${output.value.x}x${output.value.y}", scale = ${output.value.scale} })`,
-  ])).trim();
+  if (output.value.width === width && output.value.height === height)
+    return yield* keep(mode);
 
-  if (reply !== "ok")
-    return yield* fail(`Hyprland refused the ${aspect} shape: ${reply}`);
+  yield* withoutCapture(
+    MEDIA,
+    Effect.gen(function* () {
+      const previous = yield* fs
+        .readFileString(modeFile())
+        .pipe(Effect.orElseSucceed(() => ""));
+
+      // Written first, so a reload from here on keeps the new shape
+      yield* keep(mode);
+
+      const reply = (yield* executor.run("hyprctl", [
+        "eval",
+        `hl.monitor({ output = "${MEDIA}", mode = "${mode}", position = "${output.value.x}x${output.value.y}", scale = ${output.value.scale} })`,
+      ])).trim();
+
+      if (reply !== "ok") {
+        yield* keep(previous);
+
+        return yield* fail(`Hyprland refused the ${aspect} shape: ${reply}`);
+      }
+
+      yield* waitForSize(width, height);
+    }),
+  );
 });
 
 /**
@@ -809,6 +915,10 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
 
   yield* stopMirror;
   yield* removeOutputs([MEDIA]);
+  // It comes back at hypr/monitors.lua's own shape
+  yield* (yield* FileSystem.FileSystem)
+    .remove(modeFile(), { force: true })
+    .pipe(Effect.ignore);
   yield* writeOpened({});
   yield* say("The media screen is off.");
 });
