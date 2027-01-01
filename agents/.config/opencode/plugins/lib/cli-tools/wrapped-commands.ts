@@ -2005,8 +2005,7 @@ const judgeReading = async (
     const { program, args } = command;
     const variable = program.startsWith("$");
 
-    const trusts =
-      program === "mise" ? args.some((word) => word.value === "trust") : variable && args[0]?.value === "trust";
+    const trusts = (variable || program === "mise") && args.some((word) => word.value === "trust");
 
     const changes =
       (variable || program === "git") && /^(?:add|remove|move|prune)$/.test(worktreeVerb(args)?.value ?? "");
