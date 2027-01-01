@@ -219,6 +219,28 @@ describe("a command under dot run", () => {
   });
 });
 
+describe("a program in a variable", () => {
+  test.each([
+    "PY=$PWD/.venv/bin/python; $PY -c x",
+    'A="$HOME/sdk/adb -s x"; ${=A} shell ls',
+    "ssh -o BatchMode=yes 192.168.1.$h hostname",
+    "mise exec -- which bun gh",
+  ])("runs: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+
+  test.each([
+    'G="$HOME/bin/gh"; $G pr comment 1',
+    "PY=$PWD/x/python; PY=$(pick); $PY -c x",
+    "PY=$DIR/bin/python; $PY -c x",
+    "HOME=/x; PY=$HOME/bin/python; $PY -c x",
+    "ssh -o BatchMode=yes host gh pr comment 1",
+    "mise exec -- gh pr comment 1",
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+});
+
 describe("a substitution before a command", () => {
   test.each([
     'X="$(date)" ls',
