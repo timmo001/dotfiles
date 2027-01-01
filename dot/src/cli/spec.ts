@@ -203,7 +203,10 @@ import {
 } from "../commands/Update.js";
 import { workspaceRelayout } from "../commands/WorkspaceRelayout.js";
 import { RELOAD_PARTS, reload } from "../commands/Reload.js";
-import { workspaceSetup } from "../commands/WorkspaceSetup.js";
+import {
+  workspaceSetup,
+  workspaceSetupModes,
+} from "../commands/WorkspaceSetup.js";
 import { configureFirewallRules } from "../lib/firewallSetup.js";
 import { applyOmarchyShellConfig } from "../lib/omarchyShellConfig.js";
 import { diffBarJson, diffPanelJson, diffRaw } from "../git/commands/Diff.js";
@@ -4763,21 +4766,27 @@ const setupWorkspace = describe(
       mode: Flag.Literals("mode", ["work", "normal"]).pipe(
         Flag.optional,
         Flag.withDescription(
-          "Use the work or normal layout instead of detecting work time",
+          "Use a mode this machine has instead of detecting work time",
         ),
       ),
+      listModes: Flag.Boolean("list-modes").pipe(
+        Flag.withDescription("Print this machine's modes and do nothing else"),
+      ),
     },
-    ({ mode, sleep }) =>
-      workspaceSetup({
-        startupDelay: sleep,
-        mode: optional(mode),
-      }),
+    ({ listModes, mode, sleep }) =>
+      listModes
+        ? Effect.sync(() => console.log(workspaceSetupModes().join("\n")))
+        : workspaceSetup({
+            startupDelay: sleep,
+            mode: optional(mode),
+          }),
   ),
-  "Launch or reuse desktop apps and rebuild the workspace layout",
+  "Launch or reuse apps and rebuild this machine's workspace layout",
   [
     "dot workspace setup",
     "dot workspace setup --mode=work",
     "dot workspace setup --mode=normal",
+    "dot workspace setup --list-modes",
   ],
 );
 

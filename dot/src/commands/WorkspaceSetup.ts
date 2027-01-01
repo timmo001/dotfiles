@@ -1,11 +1,22 @@
-import { Clock, Effect, FileSystem, Match, Option, Schema } from "effect";
+import { Clock, Effect, FileSystem, Option, Schema } from "effect";
 import { dirname, join } from "path";
 import { CONFIG_DIR, STATE_DIR, expandHomePath } from "../lib/paths.js";
 import { ENV, envString } from "../lib/env.js";
-import { decodeJson, type JsonValue } from "../lib/schema.js";
 import { acquireWorkspaceMutationLock } from "../lib/workspaceMutationLock.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
 import { isWorkTime } from "../lib/workTime.js";
+import {
+  machineFor,
+  NAMED_WINDOWS,
+  TAG_PREFIX,
+  TAGS,
+  type LayoutWindow,
+  type Mode,
+  type Split,
+  type WindowMatch,
+  type Workspace,
+  type WorkspaceSetupMode,
+} from "./WorkspaceSetupMachines.js";
 
 const DEFAULT_TEMP_WORKSPACE = 99;
 
@@ -13,27 +24,11 @@ const LAUNCH_POLLS = 80;
 
 const LOG_DIRECTORY = join(STATE_DIR, "workspace-setup", "runs");
 
-const TAG_PREFIX = "wssetup-";
-
-const TAGS = {
-  slack: `${TAG_PREFIX}ws1-slack`,
-  discord: `${TAG_PREFIX}ws1-discord`,
-  browser: `${TAG_PREFIX}ws1-browser-main`,
-  plannotator: `${TAG_PREFIX}ws1-plannotator`,
-  workspace2Terminal: `${TAG_PREFIX}ws2-term`,
-  upkeep: `${TAG_PREFIX}ws2-upkeep`,
-  workspace2Cursor: `${TAG_PREFIX}ws2-cursor`,
-  workBrowser: `${TAG_PREFIX}ws3-browser`,
-} as const;
-
 const MANAGED_TAGS = Object.values(TAGS);
 
 /** Move dispatcher supported by workspace setup. */
 export type WorkspaceMoveDispatcher =
   "movetoworkspace" | "movetoworkspacesilent";
-
-/** Explicit workspace setup layout, bypassing work-time detection. */
-export type WorkspaceSetupMode = "work" | "normal";
 
 /** Raw workspace setup options supplied by the CLI. */
 export interface WorkspaceSetupOptions {
@@ -65,85 +60,15 @@ interface HyprlandClient {
   readonly initialClass: string;
   readonly title: string;
   readonly initialTitle: string;
+  /** No id on a named one, such as agent. */
   readonly workspace: { readonly id?: number };
   readonly tags: readonly string[];
   readonly focusHistoryID: number;
   readonly floating: boolean;
+  readonly at: readonly [number, number];
+  readonly size: readonly [number, number];
+  readonly monitor: number;
 }
-
-/** Client fields inspected when deciding whether setup must abort. */
-export interface WorkspaceSetupLayoutClient {
-  /** Window class. */
-  readonly class: string;
-  /** Class at map time. */
-  readonly initialClass: string;
-  /** Window title. */
-  readonly title: string;
-  /** Title at map time. */
-  readonly initialTitle: string;
-  /** Workspace containing the window; no id on a named one, such as agent. */
-  readonly workspace: { readonly id?: number };
-  /** Hyprland tags. */
-  readonly tags: readonly string[];
-  /** Whether the window is floating. */
-  readonly floating: boolean;
-}
-
-/** Window that must be closed before workspace setup can continue. */
-export interface WorkspaceSetupBlocker {
-  /** Short name used in the close-first copy. */
-  readonly name: string;
-  /** Overlay, notification, and tagged-error copy. */
-  readonly message: string;
-}
-
-interface WorkspaceSetupPreflight {
-  readonly clients: readonly HyprlandClient[];
-  readonly activeAddress: string;
-}
-
-interface Slot {
-  readonly tag: string;
-  /** jq-compatible regex, matching class, initialClass, title, or initialTitle. */
-  readonly pattern: string;
-  readonly command: string;
-  readonly workspace: number;
-  readonly skipOpenCode: boolean;
-  /** jq-compatible regex of windows this slot must not claim. */
-  readonly excludePattern?: string;
-  /** Optional regex that class or initialClass must also match. */
-  readonly classPattern?: string;
-}
-
-const PATTERN_SLACK = "^chrome-app\\.slack\\.com__client";
-
-const PATTERN_DISCORD = "^discord$";
-
-const PATTERN_CHROMIUM = "^chromium$";
-
-// The Inbox's web app window from dot plannotator inbox, by its title, which
-// the Inbox prefixes with an unread count such as "(1) ".
-const PATTERN_PLANNOTATOR = "Plannotator Inbox$";
-
-// Upkeep's dashboard as a Chromium web app, whose class starts with `chrome-`
-// and whose title is "Upkeep".
-const PATTERN_UPKEEP = "^Upkeep$";
-const PATTERN_CHROME_APP = "^chrome-";
-
-const PATTERN_GHOSTTY = "^com\\.mitchellh\\.ghostty$";
-
-const PATTERN_HERDR = "^herdr-app$";
-
-const PATTERN_WORK_BROWSER = "^(work-browser|google-chrome)$";
-
-/**
- * Work-time workspace names. Normal mode restores each one to its
- * `default_name` from the Hyprland workspace rules.
- */
-const WORK_WORKSPACE_NAMES = [
-  { id: "1", name: "Comms" },
-  { id: "3", name: "Work Browser" },
-] as const;
 
 // Hyprland gives named workspaces, such as agent, no id
 const WorkspaceSchema = Schema.Struct({
@@ -157,6 +82,8 @@ const WorkspaceRulesSchema = Schema.Array(
   }),
 );
 
+const Pair = Schema.Tuple([Schema.Finite, Schema.Finite]);
+
 const ClientSchema = Schema.Struct({
   address: Schema.NonEmptyString,
   class: Schema.optional(Schema.String),
@@ -167,18 +94,45 @@ const ClientSchema = Schema.Struct({
   tags: Schema.optional(Schema.Array(Schema.String)),
   focusHistoryID: Schema.optional(Schema.Finite),
   floating: Schema.optional(Schema.Boolean),
+  at: Schema.optional(Pair),
+  size: Schema.optional(Pair),
+  monitor: Schema.optional(Schema.Finite),
 });
-
-const ClientsSchema = Schema.Array(ClientSchema);
 
 const ActiveWindowSchema = Schema.Struct({
   address: Schema.optional(Schema.String),
 });
 
+const MonitorSchema = Schema.Struct({
+  id: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  scale: Schema.Finite,
+  transform: Schema.Finite,
+});
+
+type Monitor = Schema.Schema.Type<typeof MonitorSchema>;
+
+const decodeClients = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(ClientSchema)),
+);
+
+const decodeActiveWindow = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(ActiveWindowSchema),
+);
+
+const decodeWorkspaceRules = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(WorkspaceRulesSchema),
+);
+
+const decodeMonitors = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(MonitorSchema)),
+);
+
 /** Domain error raised by the workspace setup command. */
 export class WorkspaceSetupError extends Schema.TaggedError<WorkspaceSetupError>()(
   "WorkspaceSetupError",
-  { message: Schema.String },
+  { message: Schema.String, cause: Schema.optionalKey(Schema.Defect()) },
 ) {}
 
 function fail(message: string): never {
@@ -257,70 +211,6 @@ export function resolveWorkspaceSetupConfig(
   };
 }
 
-function parseJson(source: string, label: string): JsonValue {
-  try {
-    return decodeJson(JSON.parse(source));
-  } catch (error) {
-    return fail(
-      `${label} returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
-
-function decodeClients(value: JsonValue): readonly HyprlandClient[] {
-  try {
-    return Schema.decodeUnknownSync(ClientsSchema)(value).map((client) => ({
-      ...client,
-      class: client.class ?? "",
-      initialClass: client.initialClass ?? "",
-      title: client.title ?? "",
-      initialTitle: client.initialTitle ?? "",
-      tags: client.tags ?? [],
-      focusHistoryID: client.focusHistoryID ?? 999_999,
-      floating: client.floating ?? false,
-    }));
-  } catch (error) {
-    return fail(`Invalid Hyprland clients response: ${String(error)}`);
-  }
-}
-
-function decodeWorkspaceRules(value: JsonValue) {
-  try {
-    return Schema.decodeUnknownSync(WorkspaceRulesSchema)(value);
-  } catch (error) {
-    return fail(`Invalid Hyprland workspace rules response: ${String(error)}`);
-  }
-}
-
-function decodeActiveAddress(value: JsonValue): string {
-  try {
-    return Schema.decodeUnknownSync(ActiveWindowSchema)(value).address ?? "";
-  } catch (error) {
-    return fail(`Invalid Hyprland active window response: ${String(error)}`);
-  }
-}
-
-/** Validate Hyprland preflight responses before the first workspace mutation. */
-export function validateWorkspaceSetupPreflight(
-  clientsJson: string,
-  activeWindowJson: string,
-  temporaryWorkspace: number,
-): WorkspaceSetupPreflight {
-  const clients = decodeClients(parseJson(clientsJson, "hyprctl clients"));
-
-  const activeAddress = decodeActiveAddress(
-    parseJson(activeWindowJson, "hyprctl activewindow"),
-  );
-
-  if (clients.some((client) => client.workspace.id === temporaryWorkspace)) {
-    return fail(
-      `Temporary workspace ${temporaryWorkspace} is already occupied`,
-    );
-  }
-
-  return { clients, activeAddress };
-}
-
 function timestampedLogPath(now: number): string {
   const timestamp = new Date(now)
     .toISOString()
@@ -331,13 +221,7 @@ function timestampedLogPath(now: number): string {
   return join(LOG_DIRECTORY, `workspace-setup-${timestamp}.log`);
 }
 
-function fieldsMatch(
-  client: Pick<
-    WorkspaceSetupLayoutClient,
-    "class" | "initialClass" | "title" | "initialTitle"
-  >,
-  pattern: string,
-): boolean {
+function fieldsMatch(client: HyprlandClient, pattern: string): boolean {
   return [
     client.class,
     client.initialClass,
@@ -346,19 +230,28 @@ function fieldsMatch(
   ].some((value) => new RegExp(pattern).test(value));
 }
 
-function classMatches(
-  client: Pick<WorkspaceSetupLayoutClient, "class" | "initialClass">,
-  pattern: string,
-): boolean {
+function classMatches(client: HyprlandClient, pattern: string): boolean {
   return [client.class, client.initialClass].some((value) =>
     new RegExp(pattern).test(value),
   );
 }
 
-function isChromeApp(
-  client: Pick<WorkspaceSetupLayoutClient, "class" | "initialClass">,
-): boolean {
-  return classMatches(client, PATTERN_CHROME_APP);
+function matches(client: HyprlandClient, match: WindowMatch): boolean {
+  return (
+    (match.any === undefined || fieldsMatch(client, match.any)) &&
+    (match.class === undefined || classMatches(client, match.class)) &&
+    (match.not === undefined || !fieldsMatch(client, match.not))
+  );
+}
+
+/** Whether the window is one a layout would leave or place. */
+function isWindow(client: HyprlandClient, window: LayoutWindow): boolean {
+  return (
+    matches(client, window.match) ||
+    (window.tagged !== undefined &&
+      client.tags.includes(window.tag) &&
+      matches(client, window.tagged))
+  );
 }
 
 function escapeRegExp(value: string): string {
@@ -388,45 +281,21 @@ function upkeepAppClassPattern(url: string): string | undefined {
     : `^chrome-${escapeRegExp(parsed.hostname)}__${escapeRegExp(pathSegment)}_?-`;
 }
 
-function isUpkeepWindow(
-  client: WorkspaceSetupLayoutClient,
-  upkeepClassPattern?: string,
-): boolean {
-  if (!isChromeApp(client) || fieldsMatch(client, PATTERN_PLANNOTATOR)) {
-    return false;
-  }
+/** The window with Upkeep's dashboard filled in, if it takes it. */
+function withDashboard(
+  window: LayoutWindow,
+  url: string | undefined,
+): LayoutWindow {
+  if (!window.dashboard || !url) return window;
+  const classPattern = upkeepAppClassPattern(url);
 
-  return (
-    client.tags.includes(TAGS.upkeep) ||
-    fieldsMatch(client, PATTERN_UPKEEP) ||
-    (upkeepClassPattern !== undefined &&
-      classMatches(client, upkeepClassPattern))
-  );
-}
-
-function clientMatches(client: HyprlandClient, slot: Slot): boolean {
-  return (
-    fieldsMatch(client, slot.pattern) &&
-    (slot.classPattern === undefined ||
-      classMatches(client, slot.classPattern)) &&
-    (!slot.skipOpenCode || !client.title.startsWith("OC |")) &&
-    (slot.excludePattern === undefined ||
-      !fieldsMatch(client, slot.excludePattern))
-  );
-}
-
-const WORK_ONLY_PATTERNS = [
-  PATTERN_SLACK,
-  PATTERN_DISCORD,
-  PATTERN_WORK_BROWSER,
-] as const;
-
-function closeFirst(name: string): WorkspaceSetupBlocker {
-  return { name, message: `You must close ${name} first` };
-}
-
-function isWorkOnlyWindow(client: WorkspaceSetupLayoutClient) {
-  return WORK_ONLY_PATTERNS.some((pattern) => fieldsMatch(client, pattern));
+  return {
+    ...window,
+    match: classPattern
+      ? { ...window.match, any: `${classPattern}|${window.match.any}` }
+      : window.match,
+    command: `${window.command} --app=${url}`,
+  };
 }
 
 function humanizeClassName(className: string): string {
@@ -448,98 +317,136 @@ function humanizeClassName(className: string): string {
     .join(" ");
 }
 
-function applicationName(
-  client: WorkspaceSetupLayoutClient,
-  upkeepClassPattern?: string,
+/** Close-first copy: the window's title and application name. */
+function closeFirstMessage(
+  client: HyprlandClient,
+  upkeepUrl: string | undefined,
 ): string {
-  if (fieldsMatch(client, PATTERN_SLACK)) return "Slack";
+  const app =
+    NAMED_WINDOWS.find((window) =>
+      isWindow(client, withDashboard(window, upkeepUrl)),
+    )?.name ?? humanizeClassName(client.class || client.initialClass);
 
-  if (fieldsMatch(client, PATTERN_DISCORD)) return "Discord";
-
-  if (fieldsMatch(client, PATTERN_WORK_BROWSER)) return "the work browser";
-
-  if (fieldsMatch(client, PATTERN_HERDR)) return "Herdr";
-
-  if (fieldsMatch(client, PATTERN_GHOSTTY)) return "Ghostty";
-
-  if (fieldsMatch(client, PATTERN_PLANNOTATOR)) return "Plannotator";
-
-  if (isUpkeepWindow(client, upkeepClassPattern)) return "Upkeep";
-
-  if (fieldsMatch(client, PATTERN_CHROMIUM)) return "Chromium";
-
-  return humanizeClassName(client.class || client.initialClass);
-}
-
-function closeFirstName(
-  client: WorkspaceSetupLayoutClient,
-  upkeepClassPattern?: string,
-): string {
-  const app = applicationName(client, upkeepClassPattern);
   const title = client.title.trim();
 
-  if (title === "" || title === app) return app;
-
-  return `${title} - ${app}`;
+  return `You must close ${title === "" || title === app ? app : `${title} - ${app}`} first`;
 }
 
-function closeFirstWindow(
-  client: WorkspaceSetupLayoutClient,
-  upkeepClassPattern?: string,
-): WorkspaceSetupBlocker {
-  return closeFirst(closeFirstName(client, upkeepClassPattern));
+/** First window that must be closed before the mode's layouts can run. */
+function findBlocker(
+  mode: Mode,
+  clients: readonly HyprlandClient[],
+  upkeepUrl: string | undefined,
+): HyprlandClient | undefined {
+  return [
+    ...(mode.closeFirst ?? []).map((window) =>
+      clients.find((client) => isWindow(client, window)),
+    ),
+    ...mode.workspaces.map(
+      ({ id, allows }) =>
+        allows &&
+        clients.find(
+          (client) =>
+            client.workspace.id === id &&
+            !client.floating &&
+            !allows.some((window) =>
+              isWindow(client, withDashboard(window, upkeepUrl)),
+            ),
+        ),
+    ),
+  ].find((client) => client !== undefined);
 }
 
-function leftoverWorkspace1Window(
-  clients: readonly WorkspaceSetupLayoutClient[],
-  workLayout: boolean,
-  upkeepClassPattern?: string,
-): WorkspaceSetupLayoutClient | undefined {
-  return clients.find(
+/** Tiled windows on the workspace that the layout doesn't list. */
+function unlisted(
+  clients: readonly HyprlandClient[],
+  workspace: number,
+  listed: ReadonlyMap<LayoutWindow, string>,
+) {
+  const addresses = new Set(listed.values());
+
+  return clients.filter(
     (client) =>
-      client.workspace.id === 1 &&
+      client.workspace.id === workspace &&
       !client.floating &&
-      !fieldsMatch(client, PATTERN_HERDR) &&
-      !fieldsMatch(client, PATTERN_CHROMIUM) &&
-      !fieldsMatch(client, PATTERN_PLANNOTATOR) &&
-      !isUpkeepWindow(client, upkeepClassPattern) &&
-      (!workLayout || !isWorkOnlyWindow(client)),
+      !addresses.has(client.address),
   );
 }
 
 /**
- * First window that must be closed before the requested layout can run.
- *
- * Work-only apps block the normal layout. Any other tiled window on
- * workspace 1 that no slot uses also blocks. Close-first copy is the window
- * title and application name.
+ * Whether the windows already tile on the workspace as split, with nothing
+ * between the two sides of a split.
  */
-export function findWorkspaceSetupBlocker(
-  clients: readonly WorkspaceSetupLayoutClient[],
-  workLayout: boolean,
-  upkeepUrl?: string,
-): WorkspaceSetupBlocker | undefined {
-  const upkeepClassPattern = upkeepUrl
-    ? upkeepAppClassPattern(upkeepUrl)
-    : undefined;
+function isInPlace(
+  clients: readonly HyprlandClient[],
+  workspace: number,
+  splits: readonly Split[],
+  addresses: ReadonlyMap<LayoutWindow, string>,
+): boolean {
+  const client = (window: LayoutWindow) =>
+    clients.find((other) => other.address === addresses.get(window));
 
-  if (!workLayout) {
-    for (const pattern of WORK_ONLY_PATTERNS) {
-      const workOnly = clients.find((client) => fieldsMatch(client, pattern));
+  const others = unlisted(clients, workspace, addresses);
 
-      if (workOnly) return closeFirstWindow(workOnly, upkeepClassPattern);
-    }
-  }
+  return (
+    [...addresses.keys()].every((window) => {
+      const found = client(window);
 
-  const leftover = leftoverWorkspace1Window(
-    clients,
-    workLayout,
-    upkeepClassPattern,
+      return found?.workspace.id === workspace && !found.floating;
+    }) &&
+    splits.every(({ window, side, of }) => {
+      const axis = side === "right" ? 0 : 1;
+      const first = client(of);
+      const second = client(window);
+
+      return (
+        first !== undefined &&
+        second !== undefined &&
+        first.at[axis] + first.size[axis] <= second.at[axis] &&
+        !others.some(
+          (other) =>
+            other.at[axis] > first.at[axis] && other.at[axis] < second.at[axis],
+        )
+      );
+    })
+  );
+}
+
+/** What to resize a window to for its share, or nothing if it's about that. */
+function shareSize(
+  client: HyprlandClient,
+  share: number,
+  clients: readonly HyprlandClient[],
+  windows: readonly LayoutWindow[],
+  monitors: readonly Monitor[],
+) {
+  const monitor = monitors.find((other) => other.id === client.monitor);
+
+  if (!monitor) return undefined;
+
+  const tiled = clients.filter(
+    (other) => other.workspace.id === client.workspace.id && !other.floating,
   );
 
-  if (leftover) return closeFirstWindow(leftover, upkeepClassPattern);
+  const listed = tiled.filter((other) =>
+    windows.some((window) => other.tags.includes(window.tag)),
+  );
 
-  return undefined;
+  // Beside another window they can't each have their share of the monitor, so
+  // they split the width they hold between them. An odd transform is a quarter
+  // turn, which swaps the monitor's sides.
+  const across =
+    tiled.length > listed.length
+      ? listed.reduce((sum, other) => sum + other.size[0], 0)
+      : (monitor.transform % 2 === 1 ? monitor.height : monitor.width) /
+        monitor.scale;
+
+  const width = Math.floor(across * share);
+
+  // Gaps and borders leave a window a little off its share.
+  return Math.abs(client.size[0] - width) <= 2
+    ? undefined
+    : { width, height: client.size[1] };
 }
 
 const decodeShellLayout = Schema.decodeUnknownEffect(
@@ -586,6 +493,11 @@ const upkeepDashboardUrl = Effect.gen(function* () {
   return new URL("./", server.endsWith("/") ? server : `${server}/`).href;
 }).pipe(Effect.withSpan("workspaceSetup.upkeepDashboardUrl"));
 
+/** The modes this machine has, for `--list-modes`. */
+export function workspaceSetupModes(): readonly WorkspaceSetupMode[] {
+  return machineFor(envString(ENV.OMARCHY_HOST)).modes.map((mode) => mode.id);
+}
+
 /** Run the native workspace setup workflow. */
 export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
   options: WorkspaceSetupOptions,
@@ -593,6 +505,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
   const executor = yield* CommandExecutor;
   const fs = yield* FileSystem.FileSystem;
   const config = resolveWorkspaceSetupConfig(options);
+  const machine = machineFor(envString(ENV.OMARCHY_HOST));
   const startedAt = yield* Clock.currentTimeMillis;
   const logFile = config.logFile ?? timestampedLogPath(startedAt);
   yield* fs
@@ -634,14 +547,47 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
   const dispatch = (command: string) =>
     executor.run("hyprctl", ["dispatch", command]).pipe(Effect.ignore);
 
+  const query = <A>(
+    name: string,
+    decode: (reply: string) => Effect.Effect<A, Schema.SchemaError>,
+  ) =>
+    executor.run("hyprctl", ["-j", name]).pipe(
+      Effect.mapError(
+        (error) =>
+          new WorkspaceSetupError({
+            message: `hyprctl ${name} failed: ${error.stderr.trim()}`,
+          }),
+      ),
+      Effect.flatMap((reply) =>
+        decode(reply).pipe(
+          Effect.mapError(
+            (cause) =>
+              new WorkspaceSetupError({
+                message: `hyprctl ${name} returned an unexpected reply`,
+                cause,
+              }),
+          ),
+        ),
+      ),
+    );
+
   let startFocusAddress = "";
 
   const readClients = Effect.fn("workspaceSetup.readClients")(function* () {
-    return decodeClients(
-      parseJson(
-        yield* executor.run("hyprctl", ["-j", "clients"]),
-        "hyprctl clients",
-      ),
+    return (yield* query("clients", decodeClients)).map(
+      (client): HyprlandClient => ({
+        ...client,
+        class: client.class ?? "",
+        initialClass: client.initialClass ?? "",
+        title: client.title ?? "",
+        initialTitle: client.initialTitle ?? "",
+        tags: client.tags ?? [],
+        focusHistoryID: client.focusHistoryID ?? 999_999,
+        floating: client.floating ?? false,
+        at: client.at ?? [0, 0],
+        size: client.size ?? [0, 0],
+        monitor: client.monitor ?? 0,
+      }),
     );
   });
 
@@ -660,23 +606,27 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
   });
 
   const renameWorkspaces = Effect.fn("workspaceSetup.renameWorkspaces")(
-    function* (workTime: boolean) {
-      const rules = decodeWorkspaceRules(
-        parseJson(
-          yield* executor.run("hyprctl", ["-j", "workspacerules"]),
-          "hyprctl workspacerules",
-        ),
+    function* (mode: Mode) {
+      // Every workspace any mode names, so the other modes restore it.
+      const named = new Set(
+        machine.modes
+          .flatMap((other): readonly Workspace[] => other.workspaces)
+          .flatMap((workspace) => (workspace.name ? [workspace.id] : [])),
       );
 
-      for (const { id, name: workName } of WORK_WORKSPACE_NAMES) {
-        const name = workTime
-          ? workName
-          : rules.find((rule) => rule.workspaceString === id)?.defaultName;
+      if (named.size === 0) return;
+      const rules = yield* query("workspacerules", decodeWorkspaceRules);
+
+      for (const id of named) {
+        const name =
+          mode.workspaces.find((workspace) => workspace.id === id)?.name ??
+          rules.find((rule) => rule.workspaceString === String(id))
+            ?.defaultName;
 
         if (!name) continue;
         yield* logStep(`Naming workspace ${id} '${name}'`);
         yield* dispatch(
-          `hl.dsp.workspace.rename({ workspace = ${quote(id)}, name = ${quote(name)} })`,
+          `hl.dsp.workspace.rename({ workspace = ${quote(String(id))}, name = ${quote(name)} })`,
         );
       }
     },
@@ -732,23 +682,21 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
   });
 
   const used = new Set<string>();
+  const launched = new Set<string>();
 
-  const ensureSlot = Effect.fn("workspaceSetup.ensureSlot")(function* (
-    slot: Slot,
-    preferredAddress = "",
+  const ensureWindow = Effect.fn("workspaceSetup.ensureWindow")(function* (
+    window: LayoutWindow,
+    workspace: number,
+    preferredAddress: string,
   ) {
-    yield* logStep(
-      `Ensuring slot '${slot.tag}' on workspace ${slot.workspace}`,
-    );
+    yield* logStep(`Ensuring slot '${window.tag}' on workspace ${workspace}`);
     let clients = yield* readClients();
 
     let address = clients.find(
       (client) =>
-        client.tags.includes(slot.tag) &&
+        client.tags.includes(window.tag) &&
         !used.has(client.address) &&
-        (slot.tag === TAGS.upkeep
-          ? isChromeApp(client) && !fieldsMatch(client, PATTERN_PLANNOTATOR)
-          : clientMatches(client, slot)),
+        matches(client, window.tagged ?? window.match),
     )?.address;
 
     if (
@@ -757,11 +705,11 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       !used.has(preferredAddress) &&
       (yield* readClients()).some(
         (client) =>
-          client.address === preferredAddress && clientMatches(client, slot),
+          client.address === preferredAddress && matches(client, window.match),
       )
     ) {
       yield* logStep(
-        `Using preferred window ${preferredAddress} for slot '${slot.tag}'`,
+        `Using preferred window ${preferredAddress} for slot '${window.tag}'`,
       );
       address = preferredAddress;
     }
@@ -772,12 +720,12 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
           (client) =>
             client.address !== startFocusAddress &&
             !used.has(client.address) &&
-            clientMatches(client, slot),
+            matches(client, window.match),
         )
         .sort(
           (left, right) =>
-            Number(left.workspace.id !== slot.workspace) -
-              Number(right.workspace.id !== slot.workspace) ||
+            Number(left.workspace.id !== workspace) -
+              Number(right.workspace.id !== workspace) ||
             Number(left.tags.some((tag) => tag.startsWith(TAG_PREFIX))) -
               Number(right.tags.some((tag) => tag.startsWith(TAG_PREFIX))) ||
             left.focusHistoryID - right.focusHistoryID,
@@ -785,7 +733,7 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
 
     if (!address) {
       yield* logStep(
-        `No existing slot for '${slot.tag}', looking for candidate windows`,
+        `No existing slot for '${window.tag}', looking for candidate windows`,
       );
       clients = yield* readClients();
       address = candidates(clients)[0]?.address;
@@ -793,23 +741,24 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
 
     if (!address) {
       yield* logStep(
-        `No reusable candidate for '${slot.tag}', launching command`,
+        `No reusable candidate for '${window.tag}', launching command`,
       );
 
       const before = new Set(
         (yield* readClients())
-          .filter((client) => clientMatches(client, slot))
+          .filter((client) => matches(client, window.match))
           .map((c) => c.address),
       );
 
-      yield* dispatch(`hl.dsp.exec_cmd(${quote(slot.command)})`);
+      launched.add(window.tag);
+      yield* dispatch(`hl.dsp.exec_cmd(${quote(window.command)})`);
 
       for (let attempt = 0; attempt < LAUNCH_POLLS; attempt += 1) {
         clients = yield* readClients();
         address = clients.find(
           (client) =>
             client.address !== startFocusAddress &&
-            clientMatches(client, slot) &&
+            matches(client, window.match) &&
             !before.has(client.address) &&
             !used.has(client.address),
         )?.address;
@@ -820,40 +769,220 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     }
 
     if (!address) {
-      yield* logStep(`Fallback candidate lookup for '${slot.tag}'`);
+      yield* logStep(`Fallback candidate lookup for '${window.tag}'`);
       address = candidates(yield* readClients())[0]?.address;
     }
 
     if (!address) {
-      yield* logStep(`Failed to resolve address for slot '${slot.tag}'`);
+      yield* logStep(`Failed to resolve address for slot '${window.tag}'`);
+
+      if (machine.onlyFixes) {
+        yield* notify("Workspace setup", `${window.name} did not open`);
+      }
 
       return undefined;
     }
 
-    yield* move(slot.workspace, address);
-    yield* tagAddress(address, slot.tag);
+    const current = machine.onlyFixes
+      ? (yield* readClients()).find((client) => client.address === address)
+      : undefined;
+
+    if (current?.workspace.id !== workspace) yield* move(workspace, address);
+
+    if (!current?.tags.includes(window.tag)) {
+      yield* tagAddress(address, window.tag);
+    }
+
     used.add(address);
-    yield* logStep(`Slot '${slot.tag}' now bound to ${address}`);
+    yield* logStep(`Slot '${window.tag}' now bound to ${address}`);
 
     return address;
   });
 
-  const resize = Effect.fn("workspaceSetup.resize")(function* (
-    tag: string,
-    width: number,
-    height: number,
+  const applySizes = Effect.fn("workspaceSetup.applySizes")(function* (
+    sizes: NonNullable<Workspace["sizes"]>,
+    windows: readonly LayoutWindow[],
   ) {
-    const address = yield* addressByTag(tag);
+    const monitors = sizes.some(([, size]) => "share" in size)
+      ? yield* query("monitors", decodeMonitors)
+      : [];
 
-    if (!address) return;
-    yield* logStep(`Resizing tag '${tag}' (${address}) to ${width}x${height}`);
-    yield* dispatch(
-      `hl.dsp.window.resize({ x = ${width}, y = ${height}, window = ${quote(`address:${address}`)} })`,
+    for (const [window, size] of sizes) {
+      const clients = yield* readClients();
+      const client = clients.find((other) => other.tags.includes(window.tag));
+
+      if (!client) continue;
+
+      const target =
+        "share" in size
+          ? shareSize(client, size.share, clients, windows, monitors)
+          : size;
+
+      if (!target) continue;
+      yield* logStep(
+        `Resizing tag '${window.tag}' (${client.address}) to ${target.width}x${target.height}`,
+      );
+      yield* dispatch(
+        `hl.dsp.window.resize({ x = ${target.width}, y = ${target.height}, window = ${quote(`address:${client.address}`)} })`,
+      );
+    }
+  });
+
+  const preselect = (side: Split["side"]) =>
+    dispatch(
+      `hl.dsp.layout(${quote(`preselect ${side === "right" ? "r" : "d"}`)})`,
+    );
+
+  // Lift the windows to the temporary workspace and split them again.
+  const rebuild = Effect.fn("workspaceSetup.rebuild")(function* (
+    workspace: Workspace,
+    root: LayoutWindow,
+    splits: readonly Split[],
+    addresses: ReadonlyMap<LayoutWindow, string>,
+  ) {
+    const address = (window: LayoutWindow) => addresses.get(window) ?? "";
+    const parked = new Set<string>();
+
+    const put = Effect.fnUntraced(function* (window: LayoutWindow) {
+      yield* move(workspace.id, address(window));
+      parked.delete(address(window));
+    });
+
+    yield* Effect.gen(function* () {
+      if (machine.onlyFixes) {
+        const listed = new Set(addresses.values());
+
+        for (const client of yield* readClients()) {
+          if (client.floating && listed.has(client.address)) {
+            yield* dispatch(
+              `hl.dsp.window.float({ action = "disable", window = ${quote(`address:${client.address}`)} })`,
+            );
+          }
+        }
+      }
+
+      for (const window of addresses.keys()) {
+        if (workspace.keepsFirst && window === root) continue;
+        parked.add(address(window));
+        yield* move(config.temporaryWorkspace, address(window));
+      }
+
+      yield* sleep(0.2);
+
+      if (!workspace.keepsFirst) yield* put(root);
+
+      for (const { window, side, of } of splits) {
+        yield* focus(address(of));
+        yield* preselect(side);
+        yield* sleep(0.1);
+        yield* put(window);
+      }
+
+      yield* sleep(0.2);
+    }).pipe(
+      // A stopped or failed run mustn't leave windows parked.
+      Effect.ensuring(
+        Effect.suspend(() =>
+          Effect.forEach(parked, (left) => move(workspace.id, left), {
+            discard: true,
+          }),
+        ),
+      ),
     );
   });
 
-  const preselect = (direction: "d" | "r") =>
-    dispatch(`hl.dsp.layout(${quote(`preselect ${direction}`)})`);
+  const layoutWorkspace = Effect.fn("workspaceSetup.layoutWorkspace")(
+    function* (
+      workspace: Workspace,
+      title: string,
+      upkeepUrl: string | undefined,
+      startupBrowser: string,
+    ) {
+      for (const tag of workspace.untag ?? []) yield* clearTag(tag);
+
+      const windows = workspace.windows.filter(
+        (window) => !window.dashboard || upkeepUrl !== undefined,
+      );
+
+      const splits = (workspace.splits ?? []).filter(
+        (split) => windows.includes(split.window) && windows.includes(split.of),
+      );
+
+      // The window nothing splits off opens first, then in the order split.
+      const roots = windows.filter(
+        (window) => !splits.some((split) => split.window === window),
+      );
+
+      const opened = new Map<LayoutWindow, string>();
+
+      for (const window of [...roots, ...splits.map((split) => split.window)]) {
+        const split = splits.find(
+          (other) => other.window === window && other.onOpen,
+        );
+
+        const beside = split && opened.get(split.of);
+
+        if (split && beside) {
+          yield* focus(beside);
+          yield* preselect(split.side);
+          yield* sleep(0.2);
+        }
+
+        const address = yield* ensureWindow(
+          withDashboard(window, upkeepUrl),
+          workspace.id,
+          window.preferFocused ? startupBrowser : "",
+        );
+
+        if (address) opened.set(window, address);
+      }
+
+      const root = roots[0];
+
+      if (!root || splits.length === 0) return;
+
+      const addresses = new Map<LayoutWindow, string>();
+
+      for (const window of windows) {
+        const address = yield* addressByTag(window.tag);
+
+        if (address) addresses.set(window, address);
+      }
+
+      const complete = addresses.size === windows.length;
+
+      if (!complete) {
+        yield* logStep(
+          `Skipping ${title} tree rebuild (missing one or more windows)`,
+        );
+      }
+
+      let arranged = false;
+
+      if (complete && machine.onlyFixes) {
+        const clients = yield* readClients();
+
+        // Opened beside another window, the laptop's Inbox rule leaves them
+        // slivers, so they're split again.
+        arranged =
+          isInPlace(clients, workspace.id, splits, addresses) &&
+          !(
+            windows.some((window) => launched.has(window.tag)) &&
+            unlisted(clients, workspace.id, addresses).length > 0
+          );
+      }
+
+      if (complete && !arranged) {
+        yield* logStep(`Rebuilding ${title} tree`);
+        yield* rebuild(workspace, root, splits, addresses);
+      }
+
+      if (workspace.sizes && (complete || workspace.sizesAnyway)) {
+        yield* logStep(`Applying ${title} layout sizes`);
+        yield* applySizes(workspace.sizes, windows);
+      }
+    },
+  );
 
   const startPitchforkDaemon = Effect.fn("workspaceSetup.startPitchforkDaemon")(
     function* (id: string) {
@@ -872,24 +1001,6 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     },
   );
 
-  const slot = (
-    tag: string,
-    pattern: string,
-    command: string,
-    workspace: number,
-    skipOpenCode: boolean,
-    excludePattern?: string,
-    classPattern?: string,
-  ): Slot => ({
-    tag,
-    pattern,
-    command,
-    workspace,
-    skipOpenCode,
-    excludePattern,
-    classPattern,
-  });
-
   if (config.startupDelay > 0) {
     const line = `[workspace-setup] Sleeping ${config.startupDelay}s before startup`;
     console.log(line);
@@ -897,298 +1008,152 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     yield* Effect.sleep(`${config.startupDelay} seconds`);
   }
 
+  const requirePrograms = Effect.fnUntraced(function* (
+    programs: readonly string[],
+  ) {
+    const missing = programs.find((program) => Bun.which(program) === null);
+
+    if (missing) {
+      return yield* new WorkspaceSetupError({
+        message: `${missing} is not available`,
+      });
+    }
+  });
+
+  const refuse = Effect.fnUntraced(function* (message: string) {
+    yield* logStep(message);
+    yield* notify("Workspace setup", message);
+
+    return yield* new WorkspaceSetupError({ message });
+  });
+
   const run = Effect.gen(function* () {
-    for (const dependency of ["hyprctl", "uwsm", "chromium", "herdr-app"]) {
-      if (Bun.which(dependency) === null)
-        return fail(`${dependency} is not available`);
+    const requested = machine.modes.find((mode) => mode.id === config.mode);
+
+    if (config.mode !== undefined && !requested) {
+      return yield* refuse(`The ${machine.name} has no ${config.mode} mode`);
     }
 
-    const clientsJson = yield* executor.run("hyprctl", ["-j", "clients"]);
+    yield* requirePrograms(["hyprctl", ...machine.requires]);
 
-    const activeWindowJson = yield* executor.run("hyprctl", [
-      "-j",
-      "activewindow",
-    ]);
+    const clients = yield* readClients();
 
-    const { clients, activeAddress } = validateWorkspaceSetupPreflight(
-      clientsJson,
-      activeWindowJson,
-      config.temporaryWorkspace,
-    );
+    const activeAddress =
+      (yield* query("activewindow", decodeActiveWindow)).address ?? "";
 
-    startFocusAddress = activeAddress;
+    if (
+      clients.some(
+        (client) => client.workspace.id === config.temporaryWorkspace,
+      )
+    ) {
+      return yield* new WorkspaceSetupError({
+        message: `Temporary workspace ${config.temporaryWorkspace} is already occupied`,
+      });
+    }
+
+    startFocusAddress = machine.keepsFocusedWindow ? activeAddress : "";
     yield* showOverlay("Setting up workspace...");
 
-    const startupBrowser = clients.some(
-      (client) =>
-        client.address === activeAddress &&
-        (client.class === "chromium" || client.initialClass === "chromium"),
-    )
-      ? activeAddress
-      : "";
+    const preferred = machine.modes
+      .flatMap((mode): readonly Workspace[] => mode.workspaces)
+      .flatMap((workspace) => workspace.windows)
+      .find((window) => window.preferFocused)?.preferFocused;
 
-    const workTime = yield* Match.value(config.mode).pipe(
-      Match.when("work", () => Effect.succeed(true)),
-      Match.when("normal", () => Effect.succeed(false)),
-      Match.orElse(() => isWorkTime(logStep)),
-    );
+    const startupBrowser =
+      preferred &&
+      clients.some(
+        (client) =>
+          client.address === activeAddress && classMatches(client, preferred),
+      )
+        ? activeAddress
+        : "";
 
-    if (workTime && Bun.which("google-chrome-stable") === null) {
-      return fail("google-chrome-stable is not available");
-    }
+    const workMode = machine.modes.find((mode) => mode.id === "work");
+
+    // Work time is only looked up on a machine with a work mode.
+    const mode =
+      requested ??
+      (workMode && (yield* isWorkTime(logStep)) ? workMode : machine.modes[0]);
+
+    yield* requirePrograms(mode.requires ?? []);
 
     yield* logStep(
       `Starting workspace setup (move-dispatcher=${config.moveDispatcher}, log-file=${logFile})`,
     );
 
-    if (startupBrowser) {
+    if (preferred) {
       yield* logStep(
-        `Startup browser detected at ${startupBrowser}; preferring it for center browser slot`,
-      );
-    } else if (activeAddress) {
-      yield* logStep(
-        `Focused startup window ${activeAddress} is not chromium; center browser slot will use normal candidate selection`,
-      );
-    } else {
-      yield* logStep(
-        "No focused startup window detected; center browser slot will use normal candidate selection",
+        startupBrowser
+          ? `Startup browser detected at ${startupBrowser}; preferring it for center browser slot`
+          : activeAddress
+            ? `Focused startup window ${activeAddress} is not chromium; center browser slot will use normal candidate selection`
+            : "No focused startup window detected; center browser slot will use normal candidate selection",
       );
     }
 
     yield* logStep(
-      config.mode === undefined
-        ? `Detected ${workTime ? "work-time" : "non-work-time"} mode`
-        : `Using ${config.mode} mode`,
+      config.mode === undefined && workMode
+        ? `Detected ${mode === workMode ? "work-time" : "non-work-time"} mode`
+        : `Using ${mode.id} mode`,
     );
+
     const upkeepUrl = yield* upkeepDashboardUrl;
-
-    const upkeepClassPattern = upkeepUrl
-      ? upkeepAppClassPattern(upkeepUrl)
-      : undefined;
-
-    const blocker = findWorkspaceSetupBlocker(clients, workTime, upkeepUrl);
+    const blocker = findBlocker(mode, clients, upkeepUrl);
 
     if (blocker) {
-      yield* logStep(blocker.message);
-      yield* notify("Workspace setup", blocker.message);
-
-      return fail(blocker.message);
+      return yield* refuse(closeFirstMessage(blocker, upkeepUrl));
     }
 
-    const personalBrowser = slot(
-      TAGS.browser,
-      PATTERN_CHROMIUM,
-      'uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8',
-      1,
-      false,
+    const windows = mode.workspaces.flatMap(
+      (workspace: Workspace) => workspace.windows,
     );
 
-    if (!upkeepUrl)
+    if (!upkeepUrl && windows.some((window) => window.dashboard)) {
       yield* logStep(
         "Skipping Upkeep (no $UPKEEP_SERVER or timmo.upkeep url setting)",
       );
-
-    const upkeep = upkeepUrl
-      ? slot(
-          TAGS.upkeep,
-          upkeepClassPattern
-            ? `${upkeepClassPattern}|${PATTERN_UPKEEP}`
-            : PATTERN_UPKEEP,
-          `uwsm app -- chromium --new-window --ozone-platform=wayland --profile-directory="Default" --force-device-scale-factor=0.8 --app=${upkeepUrl}`,
-          2,
-          false,
-          PATTERN_PLANNOTATOR,
-          PATTERN_CHROME_APP,
-        )
-      : undefined;
-
-    const herdr = slot(
-      TAGS.workspace2Terminal,
-      PATTERN_HERDR,
-      "uwsm app -- herdr-app",
-      2,
-      false,
-    );
-
-    // Herdr on the left half of workspace 2 and Upkeep on the right half.
-    const prepareWorkspace2 = Effect.fn("workspaceSetup.prepareWorkspace2")(
-      function* () {
-        yield* clearTag(TAGS.workspace2Cursor);
-        yield* ensureSlot(herdr);
-
-        if (!upkeep) return;
-        yield* ensureSlot(upkeep);
-        const terminal = yield* addressByTag(TAGS.workspace2Terminal);
-        const upkeepWindow = yield* addressByTag(TAGS.upkeep);
-
-        if (!terminal || !upkeepWindow) {
-          yield* logStep(
-            "Skipping workspace 2 tree rebuild (missing one or more windows)",
-          );
-
-          return;
-        }
-
-        yield* logStep("Rebuilding workspace 2 tree");
-        yield* move(config.temporaryWorkspace, upkeepWindow);
-        yield* sleep(0.2);
-        yield* focus(terminal);
-        yield* preselect("r");
-        yield* sleep(0.1);
-        yield* move(2, upkeepWindow);
-        yield* sleep(0.2);
-        yield* logStep("Applying workspace 2 layout sizes");
-        // Half of the 2400-wide main monitor, leaving Upkeep the other half.
-        // Resizing Upkeep itself moves the wrong edge.
-        yield* resize(TAGS.workspace2Terminal, 1200, 1326);
-      },
-    );
-
-    // Chrome takes its window class from whichever launch starts it, so every
-    // work Chrome launch passes --class, including app windows.
-    const workChrome =
-      "uwsm app -- google-chrome-stable --new-window --ozone-platform=wayland --force-device-scale-factor=0.8 --profile-directory=Profile\\ 1 --user-data-dir=$HOME/.config/google-chrome-work --class=work-browser";
-
-    const plannotator = slot(
-      TAGS.plannotator,
-      PATTERN_PLANNOTATOR,
-      "dot plannotator inbox",
-      1,
-      false,
-    );
-
-    // Before the Inbox window, so it finds pitchfork's Inbox running rather
-    // than starting one of its own.
-    yield* startPitchforkDaemon("plannotator/server");
-
-    if (workTime) {
-      yield* logStep("Preparing workspace 1 work apps");
-
-      const slackAddress = yield* ensureSlot(
-        slot(
-          TAGS.slack,
-          PATTERN_SLACK,
-          `${workChrome} --app=https://app.slack.com/client`,
-          1,
-          false,
-        ),
-      );
-
-      const browserAddress = yield* ensureSlot(personalBrowser, startupBrowser);
-
-      if (browserAddress) {
-        yield* focus(browserAddress);
-        yield* preselect("d");
-        yield* sleep(0.2);
-      }
-
-      yield* ensureSlot(plannotator);
-
-      if (slackAddress) {
-        yield* focus(slackAddress);
-        yield* preselect("r");
-        yield* sleep(0.2);
-      }
-
-      yield* ensureSlot(
-        slot(
-          TAGS.discord,
-          PATTERN_DISCORD,
-          "uwsm app -- launch-discord",
-          1,
-          false,
-        ),
-      );
-
-      const slack = yield* addressByTag(TAGS.slack);
-      const discord = yield* addressByTag(TAGS.discord);
-      const browser = yield* addressByTag(TAGS.browser);
-      const review = yield* addressByTag(TAGS.plannotator);
-
-      if (slack && discord && browser && review) {
-        yield* logStep("Rebuilding workspace 1 work tree");
-
-        for (const address of [slack, discord, browser, review]) {
-          yield* move(config.temporaryWorkspace, address);
-        }
-
-        yield* sleep(0.2);
-        yield* move(1, slack);
-        yield* focus(slack);
-        yield* preselect("d");
-        yield* sleep(0.1);
-        yield* move(1, browser);
-        yield* focus(browser);
-        yield* preselect("d");
-        yield* sleep(0.1);
-        yield* move(1, review);
-        yield* focus(slack);
-        yield* preselect("r");
-        yield* sleep(0.1);
-        yield* move(1, discord);
-        yield* sleep(0.2);
-      } else {
-        yield* logStep(
-          "Skipping workspace 1 work tree rebuild (missing one or more windows)",
-        );
-      }
-
-      yield* logStep("Applying workspace 1 work layout sizes");
-      yield* resize(TAGS.slack, 671, 660);
-      yield* resize(TAGS.discord, 671, 660);
-      yield* resize(TAGS.browser, 1348, 850);
-      yield* resize(TAGS.plannotator, 1348, 850);
-
-      if (activeAddress) yield* focus(activeAddress);
-
-      yield* logStep("Preparing workspace 2 and 3 work apps");
-      yield* prepareWorkspace2();
-      yield* ensureSlot(
-        slot(TAGS.workBrowser, PATTERN_WORK_BROWSER, workChrome, 3, false),
-      );
-    } else {
-      yield* logStep("Preparing workspace 1 non-work apps");
-      yield* clearTag(TAGS.slack);
-      yield* clearTag(TAGS.discord);
-      yield* ensureSlot(personalBrowser, startupBrowser);
-      yield* ensureSlot(plannotator);
-
-      const browser = yield* addressByTag(TAGS.browser);
-      const review = yield* addressByTag(TAGS.plannotator);
-
-      if (browser && review) {
-        yield* logStep("Rebuilding workspace 1 non-work tree");
-
-        for (const address of [browser, review]) {
-          yield* move(config.temporaryWorkspace, address);
-        }
-
-        yield* sleep(0.2);
-        yield* move(1, browser);
-        yield* focus(browser);
-        yield* preselect("d");
-        yield* sleep(0.1);
-        yield* move(1, review);
-        yield* sleep(0.2);
-      } else {
-        yield* logStep(
-          "Skipping workspace 1 non-work tree rebuild (missing one or more windows)",
-        );
-      }
-
-      yield* logStep("Applying workspace 1 non-work layout sizes");
-      yield* resize(TAGS.plannotator, 1348, 850);
-
-      if (activeAddress) yield* focus(activeAddress);
-
-      yield* logStep("Preparing workspace 2 non-work apps");
-      yield* prepareWorkspace2();
     }
 
-    yield* renameWorkspaces(workTime);
+    for (const daemon of new Set(
+      windows.flatMap((window) => window.daemon ?? []),
+    )) {
+      yield* startPitchforkDaemon(daemon);
+    }
 
-    yield* logStep("Switching to workspace 2");
-    yield* dispatch('hl.dsp.focus({ workspace = "2" })');
+    const label = mode.label ? ` ${mode.label}` : "";
+    const [first, ...rest] = mode.workspaces;
+
+    yield* logStep(`Preparing workspace ${first.id}${label} apps`);
+    yield* layoutWorkspace(
+      first,
+      `workspace ${first.id}${label}`,
+      upkeepUrl,
+      startupBrowser,
+    );
+
+    if (startFocusAddress) yield* focus(startFocusAddress);
+
+    if (rest.length > 0) {
+      yield* logStep(
+        `Preparing workspace ${rest.map((workspace) => workspace.id).join(" and ")}${label} apps`,
+      );
+    }
+
+    for (const workspace of rest) {
+      yield* layoutWorkspace(
+        workspace,
+        `workspace ${workspace.id}`,
+        upkeepUrl,
+        startupBrowser,
+      );
+    }
+
+    yield* renameWorkspaces(mode);
+
+    yield* logStep(`Switching to workspace ${mode.show}`);
+    yield* dispatch(
+      `hl.dsp.focus({ workspace = ${quote(String(mode.show))} })`,
+    );
     yield* logStep("Workspace setup complete");
     yield* logStep("Cleaning up logs older than 7 days");
     const now = yield* Clock.currentTimeMillis;
@@ -1209,10 +1174,30 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
     }
   });
 
+  // Losing the race interrupts the run, so its finalizers move parked windows
+  // back and hide the overlay.
+  const stopped = Effect.callback<never, WorkspaceSetupError>((resume) => {
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+    const stop = () =>
+      resume(
+        Effect.fail(
+          new WorkspaceSetupError({ message: "Workspace setup stopped" }),
+        ),
+      );
+
+    for (const signal of signals) process.on(signal, stop);
+
+    return Effect.sync(() => {
+      for (const signal of signals) process.off(signal, stop);
+    });
+  });
+
   yield* acquireWorkspaceMutationLock(
     (message) => new WorkspaceSetupError({ message }),
   ).pipe(
     Effect.andThen(run.pipe(Effect.ensuring(hideOverlay()))),
     Effect.scoped,
+    Effect.raceFirst(stopped),
   );
 });

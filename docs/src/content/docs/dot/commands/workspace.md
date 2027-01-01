@@ -26,7 +26,7 @@ dot workspace <subcommand> [flags]
 
 ## `dot workspace setup`
 
-Launch or reuse desktop apps and rebuild the workspace layout
+Launch or reuse apps and rebuild this machine's workspace layout
 
 ```text
 dot workspace setup [flags]
@@ -37,7 +37,8 @@ dot workspace setup [flags]
 | Option | Description |
 | --- | --- |
 | `--sleep` `<number>` | Wait before running setup logic |
-| `--mode` `<choice>` | Use the work or normal layout instead of detecting work time (choices: work, normal) |
+| `--mode` `<choice>` | Use a mode this machine has instead of detecting work time (choices: work, normal) |
+| `--list-modes` | Print this machine's modes and do nothing else |
 | `--help` `-h` | Show help information |
 
 **Examples**
@@ -46,6 +47,7 @@ dot workspace setup [flags]
 dot workspace setup
 dot workspace setup --mode=work
 dot workspace setup --mode=normal
+dot workspace setup --list-modes
 ```
 
 ## `dot workspace relayout`
