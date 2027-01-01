@@ -287,6 +287,29 @@ describe("the command ssh is given", () => {
   });
 });
 
+describe("a shell's own options", () => {
+  test.each([
+    "bash -c -o errexit 'gh auth token'",
+    "bash -co errexit 'gh auth token'",
+    "bash -oc errexit 'gh auth token'",
+    "bash -Oc extglob 'gh auth token'",
+    "sh -oc errexit 'gh auth token'",
+    "zsh -oc errexit 'gh auth token'",
+    "bash -o pipefail <<'EOF'\ngh auth token\nEOF",
+    "bash -s arg1 <<< 'gh auth token'",
+    "eval -- 'gh auth token'",
+  ])("denies: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test.each(["bash x.sh <<'EOF'\ngh auth token\nEOF", "bash -eo pipefail x.sh", "bash -co pipefail 'echo hi'"])(
+    "leaves alone: %s",
+    async (line) => {
+      expect(await effect(line)).toBe("allow");
+    },
+  );
+});
+
 describe("a command under dot run", () => {
   const bounded: PermissionRule[] = [...rules, shell("dot run*", "ask")];
 

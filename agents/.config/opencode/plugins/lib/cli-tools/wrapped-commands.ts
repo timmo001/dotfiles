@@ -442,13 +442,36 @@ const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefi
   ["systemd-run", systemdProgram],
 ]);
 
+/**
+ * Where a shell's first operand comes among its words, reading from `from`: past its options and the word each `o` or
+ * `O` takes, wherever in a cluster it is.
+ */
+const shellOperand = (args: readonly string[], from: number): number => {
+  let values = 0;
+  let at = from;
+
+  for (; at < args.length; at += 1) {
+    const arg = args[at] ?? "";
+
+    if (arg === "--" || arg === "-") return at + 1;
+
+    if (/^--(?:rcfile|init-file)$/.test(arg)) values += 1;
+    else if (/^[-+][A-Za-z]*$/.test(arg)) values += arg.match(/[oO]/g)?.length ?? 0;
+    else if (!/^[-+]/.test(arg)) {
+      if (values === 0) break;
+
+      values -= 1;
+    }
+  }
+
+  return at;
+};
+
 /** Whether a shell given these words reads its script from its input: none names a file, or `-s` comes first. */
 const readsInput = (args: readonly string[]): boolean => {
-  const file = args.findIndex(
-    (arg, index) => !/^[-+]/.test(arg) && !/^[-+][A-Za-z]*[oO]$/.test(args[index - 1] ?? ""),
-  );
+  const file = shellOperand(args, 0);
 
-  return file < 0 || args.slice(0, file).some((arg) => /^-[A-Za-z]*s[A-Za-z]*$/.test(arg));
+  return file >= args.length || args.slice(0, file).some((arg) => /^-[A-Za-z]*s[A-Za-z]*$/.test(arg));
 };
 
 /** The ssh options whose value is the next word. */
@@ -755,19 +778,20 @@ const read = async (
     const name = tail ?? programName(head.value);
 
     if (SHELLS.has(name)) {
-      const flag = words.findIndex((word, index) => index > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(word.value));
+      const args = words.slice(1).map((word) => word.value);
+      const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg));
 
-      if (flag > 0) {
-        const code = words.slice(flag + 1).find((word) => !/^[-+]/.test(word.value));
+      if (flag >= 0) {
+        const code = args[shellOperand(args, flag)];
 
-        if (code !== undefined) await inner(code.value, allowed);
-      } else if (readsInput(words.slice(1).map((word) => word.value))) {
+        if (code !== undefined) await inner(code, allowed);
+      } else if (readsInput(args)) {
         await heredocs(stmt, allowed);
       }
     } else if (name === "eval") {
       await inner(
         words
-          .slice(1)
+          .slice(words[1]?.value === "--" ? 2 : 1)
           .map((word) => word.value)
           .join(" "),
         allowed,
