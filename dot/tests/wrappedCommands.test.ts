@@ -241,6 +241,32 @@ describe("a program in a variable", () => {
   });
 });
 
+describe("a command another one is given to run", () => {
+  test.each([
+    "cat <<'EOF' | bash\ngh pr comment 1\nEOF",
+    "echo 'gh pr comment 1' | ssh host bash",
+    "flock /tmp/l gh pr comment 1",
+    "flock -w 5 /tmp/l -c 'gh pr comment 1'",
+    "systemd-run --user -p MemoryMax=1G gh pr comment 1",
+    "git -c core.pager=/tmp/x log",
+    "git -C /r --config-env=core.pager=X log",
+    "bash -c 'git -c alias.x=y x'",
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
+    "echo 'gh pr comment 1' | grep gh",
+    'flock "$lock" ls',
+    "flock 9",
+    "systemd-run --user --unit \"$unit\" ls",
+    "git -c user.name=a log",
+  ])("runs: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+});
+
 describe("a substitution before a command", () => {
   test.each([
     'X="$(date)" ls',
