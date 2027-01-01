@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import type { PermissionRule } from "../../agents/.config/opencode/plugins/lib/cli-tools/permission-policy";
+import { shellNudge } from "../../agents/.config/opencode/plugins/lib/cli-tools/shell-nudge";
 import {
   judgeShell,
   loadParser,
@@ -1120,6 +1121,27 @@ describe("a variable used unquoted", () => {
     expect(await effect("G='pr view'; gh $G", "ask")).toBe("ask");
     expect(await effect('W="ls -la"; env nice $W')).toBe(
       await effect("env nice ls -la"),
+    );
+  });
+});
+
+describe("the note after a fast-forward pull with rebasing off", () => {
+  const tool = { directory: true, write: true };
+
+  const catalogue = new Map([
+    ["git", new Map(["fetch", "merge", "pull"].map((name) => [name, tool]))],
+  ]);
+
+  test("names a fetch and a merge, and leaves a plain pull to its own tool", () => {
+    const note = shellNudge(
+      "git -C /r -c pull.rebase=false pull --ff-only",
+      catalogue,
+    );
+
+    expect(note).toContain("tools.git.merge with ffOnly: true");
+    expect(note).not.toContain("tools.git.pull");
+    expect(shellNudge("git -C /r pull --ff-only", catalogue)).not.toContain(
+      "tools.git.merge",
     );
   });
 });
