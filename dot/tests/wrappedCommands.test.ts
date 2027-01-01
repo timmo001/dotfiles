@@ -285,6 +285,32 @@ describe("a runner's options and their values", () => {
   });
 });
 
+describe("a program past the word limit", () => {
+  const many = (word: string) => `${word} `.repeat(50);
+
+  test.each([
+    `sudo ${many("-n")}gh auth token`,
+    `xargs ${many("-t")}gh auth token`,
+    `sudo env ${many("A=1")}nice gh auth token`,
+  ])("denies: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test("asks when the program's place isn't known", async () => {
+    expect(await effect(`sudo dot run ${many("--x")}-- gh auth token`)).toBe(
+      "ask",
+    );
+  });
+
+  test.each([
+    `sudo ${many("-n")}ls`,
+    `sudo ls ${many("src")}`,
+    `mise exec -- ls ${many("src")}`,
+  ])("leaves alone: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+});
+
 describe("the command ssh is given", () => {
   test.each([
     "ssh host $CMD arg1",
