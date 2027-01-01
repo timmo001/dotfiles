@@ -93,7 +93,7 @@ const OPTIONS = new Map<string, readonly [short: string, long: string]>([
     "sudo",
     [
       "ABbEeHiKklNnPSsVva:C:c:D:g:h:p:R:r:T:t:U:u:",
-      "askpass auth-type: background bell close-from: chdir: login-class: preserve-env:: edit group: set-home help host: login remove-timestamp reset-timestamp list non-interactive preserve-groups prompt: chroot: role: stdin shell command-timeout: type: other-user: user: version validate",
+      "askpass auth-type: background bell close-from: chdir: login-class: preserve-env:: edit group: set-home help host: login remove-timestamp reset-timestamp list no-update non-interactive preserve-groups prompt: chroot: role: stdin shell command-timeout: type: other-user: user: version validate",
     ],
   ],
   [
