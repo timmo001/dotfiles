@@ -167,6 +167,13 @@ if [ ! -e "$settings" ]; then
 fi
 '''
 
+# Headless Blender for agents; Printbed's opencode.json starts `ba mcp`.
+[tools."github:anomalyco/baku"]
+version = "latest"
+asset_pattern = "baku-*-linux-x64.tar.zst"
+strip_components = 1
+bin_path = "bin"
+
 [tools."github:Vysp3r/ProtonPlus"]
 version = "latest"
 asset_pattern = "ProtonPlus-*-anylinux-x86_64.AppImage"
