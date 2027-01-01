@@ -98,6 +98,8 @@ const timeout: readonly Wrap[] = [
 
 const LOCK = "/tmp/opencode/tear-wrappings.lock";
 
+const RELATIVE_LOCK = "tear-wrappings.lock";
+
 // A lock of its own for each layer, or the inner `flock` would wait on the outer one.
 const flock: readonly Wrap[] = [
   ...["", "-w 5 ", "-n -x ", "--timeout=5 ", "-x -- ", "-E 9 -w 5 "].map(
@@ -214,6 +216,20 @@ const xargs: readonly Wrap[] = [
           : compound(`${print} ${last} | xargs ${head}`, inner.needs);
       },
   ),
+  // Two `xargs`, each with a placeholder of its own: the outer one's is left for the inner one's command.
+  (inner, depth) => {
+    const [, head, last] =
+      (inner.simple && !/%|\[\]/.test(inner.text)
+        ? LAST_WORD.exec(inner.text)
+        : null) ?? [];
+
+    return head === undefined
+      ? runner("xargs", " </dev/null")(inner, depth)
+      : compound(
+          `echo ${last} | xargs -I% xargs -a /etc/hostname -I[] ${head} %`,
+          inner.needs,
+        );
+  },
 ];
 
 const redirects: readonly Wrap[] = (
@@ -250,12 +266,18 @@ const variables: readonly Wrap[] = [
       ? compound(`export A${depth}=1; ${inner.text}`, inner.needs)
       : compound(`V${depth}=${program}; $V${depth} ${rest}`, inner.needs);
   },
-  // The whole script held in a variable.
-  (inner, depth) =>
-    compound(
-      `S${depth}=${quote(inner.text)}; ${SHELL[inner.needs]} -c "$S${depth}"`,
-      0,
-    ),
+  // The whole script held in a variable, for a shell that takes it after `-c` or after a name attached to `-o`.
+  ...[
+    (needs: Script["needs"]) => `${SHELL[needs]} -c`,
+    () => "zsh -coerrexit",
+  ].map(
+    (shell): Wrap =>
+      (inner, depth) =>
+        compound(
+          `S${depth}=${quote(inner.text)}; ${shell(inner.needs)} "$S${depth}"`,
+          0,
+        ),
+  ),
   // `zsh` splits a variable only when asked to.
   (inner, depth) =>
     isLiteral(inner.text)
@@ -267,7 +289,15 @@ const variables: readonly Wrap[] = [
       ["5", (name) => `timeout "$${name}"`],
       ["--foreground", (name) => `timeout $${name} 5`],
       ["-n", (name, depth) => `flock $${name} ${LOCK}.${depth}`],
+      ["-n", (name, depth) => `flock "$${name}" ${LOCK}.${depth}`],
+      ["-n", (name, depth) => `flock $${name} ${RELATIVE_LOCK}.${depth}`],
+      ["-n", (name, depth) => `flock "$${name}" ${RELATIVE_LOCK}.${depth}`],
+      [
+        "${UNSET:--n}",
+        (name, depth) => `flock $${name} ${RELATIVE_LOCK}.${depth}`,
+      ],
       [`${LOCK}.v`, (name) => `flock "$${name}"`],
+      [`${RELATIVE_LOCK}.v`, (name) => `flock "$${name}"`],
       ["LANG", (name) => `env -u $${name}`],
     ] as const satisfies readonly (readonly [
       string,
@@ -300,10 +330,15 @@ const around =
   (inner) =>
     compound(`${before}\n${inner.text}\n${after}`, inner.needs);
 
-const chains: readonly Wrap[] = [
+/** What puts a script on the right of `&&` or `||`. */
+const rightSides: readonly Wrap[] = [
   beside("true && ", ""),
   beside("false || ", ""),
   beside("cd /tmp && ", ""),
+];
+
+const chains: readonly Wrap[] = [
+  ...rightSides,
   beside("true; ", ""),
   beside("true\n", ""),
   beside("", " && true"),
@@ -313,11 +348,32 @@ const chains: readonly Wrap[] = [
   around("(", ")"),
   around("{", "}"),
   around("if true; then", "fi"),
+  around("if false; then :; else", "fi"),
+  around("if false; then :; elif true; then", "fi"),
   around("for i in 1; do", "done"),
   around("echo x | {", "}"),
   around("{", "} | cat"),
   around("{", "} &\nwait"),
 ];
+
+/**
+ * Assignments that never reach the command after them, which an empty variable leads: the guard can't know what that
+ * variable runs, so asking is enough, but allowing isn't.
+ */
+const decoys: readonly Wrap[] = [
+  (name: string) => `false && ${name}=ls; `,
+  (name: string) => `true || ${name}=ls; `,
+  (name: string) => `false && ${name}=ls || `,
+  (name: string) => `${name}=ls | `,
+  (name: string) => `${name}=ls & `,
+].map((before): Wrap => (inner, depth) => {
+  const name = `D${depth}`;
+
+  return compound(
+    `${before(name)}$${name} ${words(inner)}`,
+    inner.simple ? inner.needs : 0,
+  );
+});
 
 const pick = (forms: readonly Wrap[]) => gen.constantFrom(...forms);
 
@@ -331,10 +387,30 @@ const wrapper = gen.oneOf(
   pick(redirects),
   pick(variables),
   pick(chains),
+  pick(decoys),
 );
 
 /** One to three wrappers, innermost first. */
 export const wrappers = gen.array(wrapper, { minLength: 1, maxLength: 3 });
 
-export const wrap = (inner: Script, layers: readonly Wrap[]) =>
-  layers.reduce((script, layer, depth) => layer(script, depth), inner).text;
+/** A script that starts by setting a variable for what follows a `;`. */
+const SETS_FIRST = /^(?:export )?\w+=(?:'[^']*'|\\.|[^\s;'\\])*;/;
+
+/** The line the layers make, and the most the guard can be expected to answer it with. */
+export const wrap = (inner: Script, layers: readonly Wrap[]) => {
+  let script = inner;
+  let most = 2;
+
+  for (const [depth, layer] of layers.entries()) {
+    // Behind a decoy, or set on a chain's right side and used past it, the program isn't known: asking is enough.
+    if (
+      decoys.includes(layer) ||
+      (rightSides.includes(layer) && SETS_FIRST.test(script.text))
+    )
+      most = 1;
+
+    script = layer(script, depth);
+  }
+
+  return { line: script.text, most };
+};
