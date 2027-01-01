@@ -1090,3 +1090,36 @@ describe("a here-document written to a scratch file", () => {
     ).toBe(true);
   });
 });
+
+describe("a variable used unquoted", () => {
+  test.each([
+    'W="sudo gh auth token"; env $W',
+    'W="sudo gh auth token"; sudo $W',
+    'W="sudo gh auth token"; nice ${W}',
+    'W="nice gh auth token"; sudo env $W',
+    'W="FOO=1 gh auth token"; env $W',
+    'E=""; env $E gh auth token',
+    'W="sudo gh auth token *"; env $W',
+    'W="sudo gh auth token"; ssh host env $W',
+    "ssh host 'W=\"sudo gh auth token\"; env $W'",
+    'W="sudo gh auth token"; echo $W | bash',
+  ])("is judged split into words: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test.each([
+    'W="ls -la"; env $W',
+    'W="sudo gh auth token"; env "$W"',
+    "W=ls; W='sudo gh auth token'; env nice $W",
+  ])("leaves alone, quoted or not worked out: %s", async (line) => {
+    expect((await judge(line)).effect).not.toBe("deny");
+  });
+
+  // `zsh` leaves the variable one word, so what the line gets as written still counts.
+  test("keeps the ask of the line as written", async () => {
+    expect(await effect("G='pr view'; gh $G", "ask")).toBe("ask");
+    expect(await effect('W="ls -la"; env nice $W')).toBe(
+      await effect("env nice ls -la"),
+    );
+  });
+});

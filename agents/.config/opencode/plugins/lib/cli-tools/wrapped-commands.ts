@@ -145,6 +145,9 @@ const SUBSTITUTION = /^(?:\$\((?!\()|`)/;
 
 const SUDO = /^(?:sudo|doas|pkexec)$/;
 
+/** A word that is one variable and no quotes, which `bash` splits. */
+const UNQUOTED_VARIABLE = /^\$(?:=?\w+|\{=?\w+\})$/;
+
 const MAX_LENGTH = 200_000;
 const MAX_SCRIPTS = 64;
 const MAX_DEPTH = 4;
@@ -209,6 +212,10 @@ interface Directory {
 }
 
 interface Found {
+  /** Whether this reading splits unquoted variables into words, as `bash` does and `zsh` doesn't. */
+  readonly splitting: boolean;
+  /** Whether any word could be split, so that the other reading says something else. */
+  splittable: boolean;
   readonly commands: Command[];
   readonly directories: Directory[];
   /** The line's own `grep`s as written, each with its text blanked out, and its other commands as written. */
@@ -226,6 +233,9 @@ interface Found {
 }
 
 const overBudget = (found: Found): boolean => found.commands.length > MAX_COMMANDS || Date.now() > found.deadline;
+
+const ruleFor = (rules: readonly PermissionRule[], command: string): PermissionRule | undefined =>
+  rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
 
 /** Adds to the commands found from `from` on what only their wrapper knows. */
 const mark = (found: Found, from: number, known: Pick<Command, "guessed" | "fed" | "input">) => {
@@ -846,13 +856,9 @@ const read = async (
     return words.map((word) => ({ raw: word, value: word, plain: PLAIN_TEXT.test(word) && !word.startsWith("~") }));
   };
 
-  /**
-   * The words a variable holds where the script uses it: only when the script sets it once, to plain text or a path
-   * `heldPath` reads, before then, and nothing else in it could change it. Text with spaces is split as the shell
-   * splits it.
-   */
-  const variable = (arg: Arg, at: number): readonly Arg[] | undefined => {
-    const name = /^\$(?:=?(\w+)|\{=?(\w+)\})$/.exec(arg.value)?.slice(1).find(Boolean);
+  /** The value of a variable where the script uses it: only when the script sets it once, before then. */
+  const assigned = (expansion: string, at: number): Arg | undefined => {
+    const name = /^\$(?:=?(\w+)|\{=?(\w+)\})$/.exec(expansion)?.slice(1).find(Boolean);
 
     if (name === undefined || overBudget(found) || rewritten()) return undefined;
 
@@ -876,20 +882,57 @@ const read = async (
 
       if (assign?.value === undefined || assign.value === null || assign.append || assign.index) continue;
 
-      const value = readWord(assign.value, source);
-      const path = heldPath(value);
-
-      if (path !== undefined) return path;
-
-      const words = value.value.split(/\s+/).filter(Boolean);
-
-      if (!value.plain || words.length === 0 || (words.length > 1 && words.some((word) => !PLAIN_TEXT.test(word))))
-        return undefined;
-
-      return words.map((word) => ({ raw: word, value: word, plain: true }));
+      return readWord(assign.value, source);
     }
 
     return undefined;
+  };
+
+  /**
+   * The words a variable holds, when its value is plain text or a path `heldPath` reads. Text with spaces is split
+   * as the shell splits it.
+   */
+  const variable = (arg: Arg, at: number): readonly Arg[] | undefined => {
+    const value = assigned(arg.value, at);
+
+    if (value === undefined) return undefined;
+
+    const path = heldPath(value);
+
+    if (path !== undefined) return path;
+
+    const words = value.value.split(/\s+/).filter(Boolean);
+
+    if (!value.plain || words.length === 0 || (words.length > 1 && words.some((word) => !PLAIN_TEXT.test(word))))
+      return undefined;
+
+    return words.map((word) => ({ raw: word, value: word, plain: true }));
+  };
+
+  /** The words `bash` makes of an unquoted `$name` whose value the script writes out, none of them for an empty one. */
+  const spread = (word: Arg, at: number): readonly Arg[] | undefined => {
+    const value = UNQUOTED_VARIABLE.test(word.raw) ? assigned(word.value, at) : undefined;
+
+    if (value === undefined) return undefined;
+
+    const apart = () =>
+      value.value
+        .split(/[ \t\n]+/)
+        .filter(Boolean)
+        .map((text) => ({ raw: text, value: text, plain: PLAIN_TEXT.test(text) }));
+
+    return heldPath(value) ?? (value.plain ? apart() : undefined);
+  };
+
+  /** A command's words, split where this reading of the line splits them, and the same ones where it splits none. */
+  const splitWords = (words: readonly Arg[], at: number): readonly Arg[] => {
+    const parts = words.map((word) => spread(word, at));
+
+    if (parts.every((part) => part === undefined)) return words;
+
+    found.splittable = true;
+
+    return found.splitting ? words.flatMap((word, index) => parts[index] ?? [word]) : words;
   };
 
   /** Whether the script can set variables in ways its words don't show. */
@@ -1044,7 +1087,7 @@ const read = async (
   const printed = (stmt: Stmt): readonly string[] => {
     if (stmt.cmd?.type !== "CallExpr") return bodies(stmt);
 
-    const [head, ...rest] = stmt.cmd.args.map((word) => readWord(word, source));
+    const [head, ...rest] = splitWords(stmt.cmd.args.map((word) => readWord(word, source)), stmt.start);
     const name = programName(head?.value ?? "");
 
     if (name !== "echo" && name !== "printf") return bodies(stmt);
@@ -1078,7 +1121,7 @@ const read = async (
 
     if (stmt.cmd?.type !== "CallExpr") return given;
 
-    const [head, ...rest] = unwrapped(stmt.cmd.args.map((word) => readWord(word, source)));
+    const [head, ...rest] = unwrapped(splitWords(stmt.cmd.args.map((word) => readWord(word, source)), stmt.start));
     const name = programName(head?.value ?? "");
 
     if (name === "find") return [...given, ...listed(rest).map((start) => ({ ...start, plain: false }))];
@@ -1506,7 +1549,8 @@ const read = async (
     }
 
     const { args } = stmt.cmd;
-    const words = args.map((word) => readWord(word, source));
+    const typed = args.map((word) => readWord(word, source));
+    const words = splitWords(typed, stmt.start);
     const head = words[0];
 
     const first = args[0];
@@ -1542,7 +1586,11 @@ const read = async (
       command,
       stmt,
       allowed,
-      (text) => depth === 0 && program === head && text === [head.raw, ...words.slice(1).map((word) => word.raw)].join(" ") &&
+      // Split words aren't what the rules read, so they've had their say only where the same rule speaks to both.
+      (text) => depth === 0 &&
+        (words === typed
+          ? program === head && text === [head.raw, ...words.slice(1).map((word) => word.raw)].join(" ")
+          : ruleFor(rules, text) === ruleFor(rules, written)) &&
         (resources.has(written) || (asWritten && resources.has(whole))),
       places.get(stmt) ?? elsewhere(start),
     );
@@ -1656,33 +1704,18 @@ export interface ShellVerdict {
   readonly listed: readonly string[];
 }
 
-/**
- * The effect of a shell request, judging each command it runs. It never turns `ask` into `allow`, except for the
- * ask the rules give `env ...` itself, which is only there because `env` hides the command, for one a
- * `grep` got only for the text it looks for, and for one a scratch file's here-document got only for what it
- * says. Anything that can't be read asks.
- */
-export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> => {
+/** The verdict on one reading of the request's line, which `found` collects. */
+const judgeReading = async (
+  request: ShellRequest,
+  parse: Parse | undefined,
+  found: Found,
+): Promise<ShellVerdict> => {
   const { resources, incoming, steer } = request;
 
   // Only the rules that can apply, as a long line has many commands to try them on.
   const rules = (request.rules ?? []).filter((rule) =>
     ["shell", LISTED_ACTION, "external_directory"].some((action) => wildcardMatch(action, rule.action)),
   );
-
-  // Loading the parser doesn't count against the time to read the line.
-  const parse = await request.parser;
-
-  const found: Found = {
-    commands: [],
-    directories: [],
-    greps: new Map(),
-    others: new Set(),
-    unreadable: false,
-    miseVariables: new Map(),
-    scripts: 0,
-    deadline: Date.now() + TIME_LIMIT,
-  };
 
   if (parse === undefined) {
     found.commands.push(...resources.map((text) => ({ ...roughly(text), text, unquoted: text, seen: true, covered: false })));
@@ -2016,4 +2049,50 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   }
 
   return { effect, listed: [...listed, ...new Set(prompts)] };
+};
+
+/** The stricter of two readings' verdicts: a refusal, then any prompt either of them makes. */
+const stricter = (written: ShellVerdict, split: ShellVerdict): ShellVerdict => {
+  if (written.effect === "deny") return written;
+
+  if (split.effect === "deny") return split;
+
+  return {
+    effect: strictest([written.effect, split.effect]),
+    // Both readings list the same commands in their own words, unless splitting turns up more.
+    listed:
+      split.listed.length > written.listed.length ? [...new Set([...written.listed, ...split.listed])] : written.listed,
+  };
+};
+
+const reading = (splitting: boolean): Found => ({
+  splitting,
+  splittable: false,
+  commands: [],
+  directories: [],
+  greps: new Map(),
+  others: new Set(),
+  unreadable: false,
+  miseVariables: new Map(),
+  scripts: 0,
+  deadline: Date.now() + TIME_LIMIT,
+});
+
+/**
+ * The effect of a shell request, judging each command it runs. It never turns `ask` into `allow`, except for the
+ * ask the rules give `env ...` itself, which is only there because `env` hides the command, for one a
+ * `grep` got only for the text it looks for, and for one a scratch file's here-document got only for what it
+ * says. Anything that can't be read asks. A line with an unquoted variable it writes the value of is also judged
+ * with that value split into words, as `bash` runs it, and gets the stricter of the two.
+ */
+export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> => {
+  // Loading the parser doesn't count against the time to read the line.
+  const parse = await request.parser;
+  const written = reading(false);
+  const verdict = await judgeReading(request, parse, written);
+
+  if (!written.splittable || verdict.effect === "deny") return verdict;
+
+  // The ask the rules gave the request as written is the first reading's to settle; the second only adds to it.
+  return stricter(verdict, await judgeReading({ ...request, incoming: "allow" }, parse, reading(true)));
 };
