@@ -11,6 +11,7 @@ import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./
 import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
 import { ownTrust, readsTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import { scratchWrites } from "./scratch-writes";
+import { elsewhere, movedTo, overSsh, type Place, placeAt, placesIn, wholeDelete } from "./whole-deletes";
 import {
   type PermissionEffect,
   type PermissionRule,
@@ -180,6 +181,10 @@ interface Command extends Call {
   readonly wraps?: boolean;
   /** For a `grep`, what the rules that ask read in place of it. */
   readonly blanked?: string;
+  /** Where it runs, when the line was read. */
+  readonly place?: Place;
+  /** The words `xargs` is given as input, when the line writes them out. */
+  readonly input?: readonly Arg[];
 }
 
 /** A directory `env -C`, or `sudo`'s `-D` or `-R`, moves to before it runs the command. */
@@ -208,7 +213,7 @@ interface Found {
 const overBudget = (found: Found): boolean => found.commands.length > MAX_COMMANDS || Date.now() > found.deadline;
 
 /** Adds to the commands found from `from` on what only their wrapper knows. */
-const mark = (found: Found, from: number, known: Pick<Command, "guessed" | "fed">) => {
+const mark = (found: Found, from: number, known: Pick<Command, "guessed" | "fed" | "input">) => {
   const marked = found.commands.slice(from).map((command) => ({ ...command, ...known }));
 
   found.commands.splice(from, marked.length, ...marked);
@@ -347,6 +352,26 @@ const sudoDirectories = (words: readonly Arg[]): readonly Directory[] => {
   }
 
   return directories;
+};
+
+/** `xargs`'s options, to tell the program it runs from a word that only follows it. */
+const XARGS_OPTIONS = [
+  "0a:d:E:e::I:i::L:l::n:oP:prs:tx",
+  "null arg-file: delimiter: eof:: replace:: max-lines:: max-args: open-tty max-procs: interactive process-slot-var: no-run-if-empty max-chars: show-limits verbose exit help version",
+] as const;
+
+const xargsProgram = (words: readonly Arg[]): number | undefined => {
+  let at = 1;
+
+  while (words[at]?.value.startsWith("-") === true && words[at]?.value !== "--") {
+    const width = optionWidth(words[at]?.value ?? "", XARGS_OPTIONS);
+
+    if (width === undefined) return undefined;
+
+    at += width;
+  }
+
+  return words[at]?.value === "--" ? at + 1 : at;
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -608,9 +633,16 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
 
   /** Every list of two commands, as `a | b` or `a && b`. */
   const pipes: BinaryCmd[] = [];
+  /** Whether `HOME` or `PWD` is set for the rest of the script, not just for one command. */
+  let movesHome = false;
 
   JSON.stringify(tree, (key, node: Node | null) => {
     if (node?.type === "Lit" && key !== "param") literals.push(node.value);
+
+    const assigns =
+      node?.type === "DeclClause" ? node.args : node?.type === "CallExpr" && node.args.length === 0 ? node.assigns : [];
+
+    movesHome ||= assigns.some((assign) => /^(?:HOME|PWD)$/.test(assign.name?.value ?? ""));
 
     if (node?.type === "Assign" && node.name?.value === TRUST_VARIABLE && node.value) trustValues.push(node.value);
 
@@ -629,7 +661,7 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
     return node;
   });
 
-  return { literals, trustValues, statements, writes, miseVariables, pipes };
+  return { literals, trustValues, statements, writes, miseVariables, pipes, movesHome };
 };
 
 /**
@@ -661,6 +693,40 @@ const runsOnlyOverSsh = async (parse: Parse, line: string): Promise<boolean> => 
   );
 };
 
+/** Where a runner's own words move what it runs. */
+const movedBy = (name: string, words: readonly Arg[], place: Place): Place => {
+  const into = (directories: readonly Directory[]) =>
+    directories.reduce((at, { path }) => movedTo(at, { raw: path, value: path }), place);
+
+  if (name === "env") return into(readEnv(words).directories);
+
+  const own = words.slice(1, pastOptions(name, words));
+
+  if (name === "sudo") {
+    // Under another root, even a path from `/` is somewhere else.
+    if (own.some((word) => /^(?:-[A-Za-z]*R|--chroot)/.test(word.value))) return { ...place, unsure: true };
+
+    if (own.some((word) => /^(?:-[ABbEeHkKnPSs]*i|--login)$/.test(word.value))) return elsewhere(place);
+
+    return into(sudoDirectories(words));
+  }
+
+  if (name === "pkexec") return own.some((word) => word.value === "--keep-cwd") ? place : elsewhere(place);
+
+  // A service starts in a folder of its own.
+  if (name === "systemd-run") {
+    return own.some((word) => /^(?:--scope|--same-dir|-[qGt]*d)$/.test(word.value)) ? place : elsewhere(place);
+  }
+
+  if (name !== "mise") return place;
+
+  const at = words.findIndex((word) => /^(?:-C|--cd)(?:=|$)/.test(word.value));
+  const attached = words[at]?.value.split("=")[1];
+  const folder = attached === undefined ? words[at + 1] : { raw: attached, value: attached };
+
+  return at < 0 || folder === undefined ? place : movedTo(place, folder);
+};
+
 /** The statements that run one after another, so also the parts of `a && b` lists. */
 const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
   stmts.flatMap((stmt) => {
@@ -676,6 +742,7 @@ const read = async (
   script: string,
   depth: number,
   covered: boolean,
+  start: Place,
   found: Found,
 ): Promise<void> => {
   found.scripts += 1;
@@ -690,7 +757,7 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
-  const { literals, trustValues, statements, writes, miseVariables, pipes } = survey(tree, source);
+  const { literals, trustValues, statements, writes, miseVariables, pipes, movesHome } = survey(tree, source);
 
   for (const [name, program] of miseVariables) found.miseVariables.set(name, program);
 
@@ -792,7 +859,15 @@ const read = async (
     return undefined;
   };
 
-  const inner = (text: string, allowed: boolean) => read(parse, rules, resources, text, depth + 1, allowed, found);
+  const places = placesIn(tree.stmts, { ...start, moved: start.moved || movesHome }, source, (word) =>
+    readWord(word, source),
+  );
+
+  // A child shell may be handed another home by any mention of it, as `env HOME=x bash -c` does.
+  const handsHome = mentions("HOME") + mentions("PWD") > 0;
+
+  const inner = (text: string, allowed: boolean, place: Place) =>
+    read(parse, rules, resources, text, depth + 1, allowed, { ...place, moved: place.moved || handsHome }, found);
 
   /** The text a pipe gives each statement after it: here-documents, and what `echo` or `printf` is to print. */
   const piped = new Map<Stmt, readonly string[]>();
@@ -820,6 +895,31 @@ const read = async (
     return [...bodies(stmt), words.join(name === "echo" ? " " : "\n").replaceAll("\\n", "\n")];
   };
 
+  /** The words a statement writes out, as `xargs` would take them. */
+  const output = (stmt: Stmt): readonly Arg[] => {
+    const split = (text: string): readonly Arg[] =>
+      text.split(/\s+/).filter(Boolean).map((word) => ({ raw: word, value: word, plain: PLAIN_TEXT.test(word) }));
+
+    const given = bodies(stmt).flatMap(split);
+
+    if (stmt.cmd?.type !== "CallExpr") return given;
+
+    const [head, ...rest] = stmt.cmd.args.map((word) => readWord(word, source));
+    const name = programName(head?.value ?? "");
+
+    if (name === "echo") return [...given, ...rest.filter((word) => !/^-[neE]+$/.test(word.value))];
+
+    if (name !== "printf") return given;
+
+    const [format, ...values] = rest.filter((word) => word.value !== "--");
+    const literal = format?.value.includes("%") === false ? split(format.value.replaceAll("\\n", "\n")) : [];
+
+    return [...given, ...literal, ...values];
+  };
+
+  /** What `xargs` is given by a pipe, for each statement after one. */
+  const fedBy = new Map<Stmt, readonly Arg[]>();
+
   for (const { opPos, x, y } of pipes) {
     if (!/^\|(?!\|)/.test(source({ start: opPos.offset, end: opPos.offset + 2 }))) continue;
 
@@ -828,12 +928,18 @@ const read = async (
 
     const texts = within(x).flatMap(printed);
 
-    for (const stmt of within(y)) piped.set(stmt, [...(piped.get(stmt) ?? []), ...texts]);
+    const last = x?.cmd?.type === "BinaryCmd" ? x.cmd.y : x;
+
+    for (const stmt of within(y)) {
+      piped.set(stmt, [...(piped.get(stmt) ?? []), ...texts]);
+
+      if (last !== null) fedBy.set(stmt, output(last));
+    }
   }
 
   /** Reads what a here-document, a here-string or a pipe gives a shell to run. */
-  const heredocs = async (stmt: Stmt, allowed: boolean) => {
-    for (const text of [...bodies(stmt), ...(piped.get(stmt) ?? [])]) await inner(text, allowed);
+  const heredocs = async (stmt: Stmt, allowed: boolean, place: Place) => {
+    for (const text of [...bodies(stmt), ...(piped.get(stmt) ?? [])]) await inner(text, allowed, place);
   };
 
   /** Records the command `words` make, then whatever it runs in turn. */
@@ -842,6 +948,7 @@ const read = async (
     stmt: Stmt,
     allowed: boolean,
     seen: (text: string) => boolean,
+    place: Place,
     guessed = false,
   ) => {
     const head = words[0];
@@ -863,7 +970,7 @@ const read = async (
 
       const args = words.slice(1);
 
-      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed });
+      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed, place });
     }
 
     const name = tail ?? programName(head.value);
@@ -878,13 +985,13 @@ const read = async (
         const near = args.slice(flag + 1).find((arg) => !/^[-+]/.test(arg));
 
         for (const code of new Set([near, args[shellOperand(args, flag)]])) {
-          if (code !== undefined) await inner(code, allowed);
+          if (code !== undefined) await inner(code, allowed, place);
         }
       } else if (readsInput(args)) {
-        await heredocs(stmt, allowed);
+        await heredocs(stmt, allowed, place);
       }
     } else if (/^(?:source|\.)$/.test(name)) {
-      if (words.slice(1).some((word) => isInput(word.value))) await heredocs(stmt, allowed);
+      if (words.slice(1).some((word) => isInput(word.value))) await heredocs(stmt, allowed, place);
     } else if (name === "eval") {
       await inner(
         words
@@ -892,14 +999,15 @@ const read = async (
           .map((word) => word.value)
           .join(" "),
         allowed,
+        place,
       );
     } else if (RUNNERS.has(name)) {
-      await runner(name, words, stmt, allowed);
+      await runner(name, words, stmt, allowed, place);
     }
   };
 
   /** The words of `env`, `mise` and `ssh` that hold a command line or move somewhere else. */
-  const ownOptions = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean) => {
+  const ownOptions = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean, place: Place) => {
     // These take `NAME=value` words, which the shell doesn't see as assignments.
     if (/^(?:env|sudo|doas|pkexec)$/.test(name)) {
       for (const word of words) {
@@ -949,8 +1057,11 @@ const read = async (
         const { unreadable, mise } = found;
         const from = found.commands.length;
 
+        // Only the reading from where the remote command starts is sure to be what runs there.
+        const there = starts ? overSsh(place) : { ...overSsh(place), unsure: true };
+
         try {
-          await inner(line, allowed);
+          await inner(line, allowed, there);
           parsed = true;
 
           // Well past the host, a word is more likely an argument than the start of the remote command.
@@ -975,7 +1086,7 @@ const read = async (
       // A remote shell with no script of its own runs what it is given.
       const last = words.findLast((word) => !word.value.startsWith("-"));
 
-      if (SHELLS.has(last?.value ?? "") || remoteReadsInput(words)) await heredocs(stmt, allowed);
+      if (SHELLS.has(last?.value ?? "") || remoteReadsInput(words)) await heredocs(stmt, allowed, overSsh(place));
     } else if (name === "sudo") {
       found.directories.push(...sudoDirectories(words));
     } else if (name === "env") {
@@ -983,13 +1094,13 @@ const read = async (
 
       found.directories.push(...env.directories);
 
-      for (const script of env.scripts) await inner(script, allowed);
+      for (const script of env.scripts) await inner(script, allowed, movedBy(name, words, place));
     } else if (name === "flock") {
       for (const [index, word] of words.entries()) {
         const option = /^(?:-[nsxuFo]*c|--command(?:=|$))/.exec(word.value);
         const script = option && (word.value.slice(option[0].length) || words[index + 1]?.value);
 
-        if (script) await inner(script, allowed);
+        if (script) await inner(script, allowed, place);
       }
     } else if (name === "mise") {
       for (const [index, word] of words.entries()) {
@@ -998,14 +1109,14 @@ const read = async (
         const option = /^(?:-c|--command(?:=|$))/.exec(word.value);
         const script = option && (word.value.slice(option[0].length) || words[index + 1]?.value);
 
-        if (script) await inner(script, allowed);
+        if (script) await inner(script, allowed, movedBy(name, words, place));
       }
     }
   };
 
   // A runner's options say where its program is, and every other word that could be one is judged as if a command
   // started there too, so a word wrongly taken for a value is still read.
-  const runner = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean) => {
+  const runner = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean, place: Place) => {
     if (name === "command" && /^-[vV]$/.test(words[1]?.value ?? "")) return;
 
     let segments: (readonly Arg[])[] = name === "ssh" ? [] : [words.slice(1)];
@@ -1031,9 +1142,28 @@ const read = async (
     let from = name === "xargs" ? found.commands.length : undefined;
     let placeholders = name === "xargs" ? xargsPlaceholders(words) : [];
 
-    await ownOptions(name, words, stmt, allowed);
+    await ownOptions(name, words, stmt, allowed, place);
 
     for (const segment of segments) {
+      const [opening] = segment;
+
+      // `-execdir` runs in the folder of what it found.
+      let moving =
+        name === "find" && opening !== undefined && words[words.indexOf(opening) - 1]?.value.endsWith("dir") === true
+          ? elsewhere(place)
+          : movedBy(name, words, place);
+
+      // Where `xargs`'s program starts.
+      const fedAt = new Set<number>();
+
+      const noteXargs = (own: readonly Arg[], from: number) => {
+        const at = xargsProgram(own);
+
+        if (at !== undefined) fedAt.add(from + at);
+      };
+
+      if (name === "xargs") noteXargs(words, -1);
+
       // A substitution where the program goes, as in `env X=1 $(which tool)`, may be the program despite its spaces.
       const programFrom = (from: number) =>
         segment.findIndex(
@@ -1078,6 +1208,16 @@ const read = async (
 
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
         const atProgram = index === first || index === start || runs.has(index);
+
+        const sure =
+          atProgram ||
+          fedAt.has(index) ||
+          (!placed &&
+            segment
+              .slice(0, index)
+              .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value))));
+
+        const running = sure ? moving : { ...moving, unsure: true };
         const held = atProgram && !word.plain ? variable(word, stmt.start) : undefined;
         const program = held?.[0] ?? word;
 
@@ -1133,9 +1273,13 @@ const read = async (
           if (found_ === "xargs") {
             from ??= found.commands.length;
             placeholders = xargsPlaceholders(own);
+            noteXargs(own, index);
           }
 
-          await ownOptions(found_, own, stmt, allowed);
+          await ownOptions(found_, own, stmt, allowed, running);
+
+          if (sure) moving = movedBy(found_, own, moving);
+
           found.commands.push({
             text: [found_, ...rest.map((item) => item.raw)].join(" "),
             unquoted: [found_, ...rest.map((item) => item.value)].join(" "),
@@ -1154,12 +1298,12 @@ const read = async (
               .slice(start ?? 0, index)
               .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value)));
 
-          await run([program, ...rest], stmt, allowed, () => false, guessed);
+          await run([program, ...rest], stmt, allowed, () => false, running, guessed);
         }
       }
     }
 
-    if (from !== undefined) mark(found, from, { fed: placeholders });
+    if (from !== undefined) mark(found, from, { fed: placeholders, input: fedBy.get(stmt) ?? output(stmt) });
   };
 
   // Before the assignments are left behind: each statement is judged without them.
@@ -1219,6 +1363,7 @@ const read = async (
       allowed,
       (text) => depth === 0 && program === head && text === [head.raw, ...words.slice(1).map((word) => word.raw)].join(" ") &&
         (resources.has(written) || (asWritten && resources.has(whole))),
+      places.get(stmt) ?? elsewhere(start),
     );
 
     // The statement's own command comes first. Only the line's own `grep`, `jq` or `git` counts, not one a wrapper
@@ -1366,7 +1511,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
     try {
       for (const script of request.line === undefined ? resources : [request.line]) {
-        await read(parse, rules, seen, script, 0, false, found);
+        await read(parse, rules, seen, script, 0, false, placeAt(request.directory), found);
       }
     } catch {
       found.unreadable = true;
@@ -1529,6 +1674,10 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   }
 
   if (worktreeRefusal !== undefined) return { effect: "deny", message: worktreeRefusal, listed: [] };
+
+  const deletion = found.commands.map(wholeDelete).find((refusal) => refusal !== undefined);
+
+  if (deletion !== undefined) return { effect: "deny", message: deletion, listed: [] };
 
   // `ha-bridge` takes its domain and subcommand written out, so one that can't be read is refused, not asked.
   const hidden = commands.some(
