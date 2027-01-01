@@ -263,6 +263,30 @@ describe("a runner's options and their values", () => {
   });
 });
 
+describe("the command ssh is given", () => {
+  test.each([
+    "ssh host $CMD arg1",
+    "ssh -o BatchMode=yes host $CMD arg1",
+    "ssh -T -B eth0 host $CMD arg1",
+    "ssh host -t $CMD 'a b'",
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    'ssh host "gh" auth token',
+    'ssh -o BatchMode=yes host "gh" auth token',
+    "ssh host -t <<'EOF'\ngh auth token\nEOF",
+    "ssh -T host <<'EOF'\ngh auth token\nEOF",
+  ])("denies: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test('leaves alone: ssh -o BatchMode=yes "$HOST" uptime', async () => {
+    expect(await effect('ssh -o BatchMode=yes "$HOST" uptime')).toBe("allow");
+  });
+});
+
 describe("a command under dot run", () => {
   const bounded: PermissionRule[] = [...rules, shell("dot run*", "ask")];
 

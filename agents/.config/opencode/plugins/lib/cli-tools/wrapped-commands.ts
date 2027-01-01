@@ -452,17 +452,42 @@ const readsInput = (args: readonly string[]): boolean => {
 };
 
 /** The ssh options whose value is the next word. */
-const SSH_VALUED = /^-[^bcDEeFIiJLlmOoPpQRSWw]*[bcDEeFIiJLlmOoPpQRSWw]$/;
+const SSH_VALUED = /^-[^BbcDEeFIiJLlmOoPpQRSWw]*[BbcDEeFIiJLlmOoPpQRSWw]$/;
+
+/**
+ * Where `ssh`'s host and the command for it come among its words, each past the last word when there's none. Its
+ * options may come before the host and after it.
+ */
+const sshOperands = (words: readonly Arg[]) => {
+  let host = words.length;
+  let at = 1;
+
+  while (at < words.length) {
+    const value = words[at]?.value ?? "";
+
+    if (value === "--") {
+      at += 1;
+
+      if (host === words.length) host = at++;
+
+      break;
+    }
+
+    if (value.startsWith("-")) at += SSH_VALUED.test(value) ? 2 : 1;
+    else if (host === words.length) host = at++;
+    else break;
+  }
+
+  return { host: Math.min(host, words.length), command: Math.min(at, words.length) };
+};
 
 /** Whether what `ssh` runs takes its script from its input: nothing follows the host, or a shell naming no file. */
 const remoteReadsInput = (words: readonly Arg[]): boolean => {
-  let host = 1;
-
-  while (words[host]?.value.startsWith("-")) host += SSH_VALUED.test(words[host]?.value ?? "") ? 2 : 1;
+  const { host, command } = sshOperands(words);
 
   if (words[host] === undefined) return false;
 
-  const remote = words.slice(host + 1).flatMap((word) => word.value.split(/\s+/).filter(Boolean));
+  const remote = words.slice(command).flatMap((word) => word.value.split(/\s+/).filter(Boolean));
 
   if (remote.length === 0) return true;
 
@@ -776,18 +801,22 @@ const read = async (
       );
 
       const limit = (operand < 0 ? words.length : operand) + 11;
+      const { command } = sshOperands(words);
 
       for (const [index, word] of words.entries()) {
-        if (index < 2 || word.value.startsWith("-") || (index >= limit && !/\s/.test(word.value))) continue;
+        // The word the remote command starts at is read however it is written, as it is the program there.
+        const starts = index === command;
+
+        if (!starts && (index < 2 || word.value.startsWith("-") || (index >= limit && !/\s/.test(word.value)))) continue;
 
         // `-o Name=value` is an option's argument, before the host or ahead of another option: what follows it isn't
         // a command.
         const option = words[index - 1]?.raw === "-o" && index < operand;
 
-        if (/^\w+=\S*$/.test(word.value) && (option || words[index + 1]?.value.startsWith("-"))) continue;
+        if (!starts && /^\w+=\S*$/.test(word.value) && (option || words[index + 1]?.value.startsWith("-"))) continue;
 
         // A quoted, globbed or variable word is an argument or the host, unless it is the whole script, as `"$CMD"`.
-        const script = index === words.length - 1 && /^\$|`/.test(word.value);
+        const script = starts || (index === words.length - 1 && /^\$|`/.test(word.value));
 
         if ((!word.plain || word.raw !== word.value) && !/\s/.test(word.value) && !script) continue;
 
@@ -804,7 +833,7 @@ const read = async (
           parsed = true;
 
           // Well past the host, a word is more likely an argument than the start of the remote command.
-          if (operand >= 0 && index > operand + 1) {
+          if (!starts && operand >= 0 && index > operand + 1) {
             if (!/\s/.test(word.value)) mark(found, from, { guessed: true });
 
             found.mise = mise;
@@ -817,7 +846,7 @@ const read = async (
         }
 
         // Before a quoted script, a variable it sets can't be followed from here, and its own reading says enough.
-        if (quoted && !/\s/.test(word.value)) found.unreadable = unreadable;
+        if (quoted && !starts && !/\s/.test(word.value)) found.unreadable = unreadable;
       }
 
       if (failed && !parsed) found.unreadable = true;
@@ -1287,7 +1316,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     ({ program, args }) =>
       program === "source" ||
       program === "." ||
-      (program === "ssh" && args.filter((arg) => !arg.value.startsWith("-")).length === 1) ||
+      (program === "ssh" && remoteReadsInput([{ raw: program, value: program, plain: true }, ...args])) ||
       (SHELLS.has(program) && !args.some((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg.value))),
   );
 
