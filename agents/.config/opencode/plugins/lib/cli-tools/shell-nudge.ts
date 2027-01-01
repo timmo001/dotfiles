@@ -314,7 +314,8 @@ export const shellNudge = (
       `cli-tools: Code Mode covers this command (${tools.map((tool) => tool.path).join(", ")}${
         directory === undefined ? "" : ` with directory: ${JSON.stringify(directory)}`
       }). Call it through execute instead of the shell next time, even when a skill or prompt quotes the CLI.`,
-    catalogue.get("git")?.has("merge") === true &&
+    catalogue.get("git")?.has("fetch") === true &&
+      catalogue.get("git")?.has("merge") === true &&
       stages.some(isFastForwardPull) &&
       "cli-tools: Code Mode covers this pull: next time, call tools.git.fetch, then tools.git.merge with ffOnly: true, both through execute with directory set to the repository.",
     hints.length > 0 && `cli-tools: next time, ${hints.join("; ")}.`,

@@ -668,17 +668,20 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
       parser,
     });
 
-  test.each([
-    ["C=restart; ha core $C", "ha core $C"],
+  test.each<[string, string, ...string[]]>([
+    ["C=restart; ha core $C", "ha core $C", "ha core restart"],
     ["ha core re$(true)start", "ha core re$(true)start"],
-    ["S=reboot; ha host $S", "ha host $S"],
-    ["ssh root@box 'C=restart; ha core $C'", "ha core $C"],
-  ])("is prompted for under shell.listed: %s", async (line, command) => {
-    expect(await unread(line)).toMatchObject({
-      effect: "allow",
-      listed: [`unread-subcommand: ${command}`],
-    });
-  });
+    ["S=reboot; ha host $S", "ha host $S", "ha host reboot"],
+    ["ssh root@box 'C=restart; ha core $C'", "ha core $C", "ha core restart"],
+  ])(
+    "is prompted for under shell.listed: %s",
+    async (line, command, ...workedOut) => {
+      expect(await unread(line)).toMatchObject({
+        effect: "allow",
+        listed: [`unread-subcommand: ${command}`, ...workedOut],
+      });
+    },
+  );
 
   test("asks an ordinary way where only a rule for everything matches the prompt", async () => {
     const after: PermissionRule[] = [
@@ -1122,6 +1125,13 @@ describe("a variable used unquoted", () => {
     expect(await effect('W="ls -la"; env nice $W')).toBe(
       await effect("env nice ls -la"),
     );
+  });
+
+  test("prompts for a listed command as written and as split", async () => {
+    expect((await judge('W="a b"; op read $W')).listed).toEqual([
+      "op read $W",
+      "op read a b",
+    ]);
   });
 });
 

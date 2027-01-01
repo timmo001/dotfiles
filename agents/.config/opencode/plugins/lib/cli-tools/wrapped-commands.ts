@@ -2059,9 +2059,8 @@ const stricter = (written: ShellVerdict, split: ShellVerdict): ShellVerdict => {
 
   return {
     effect: strictest([written.effect, split.effect]),
-    // Both readings list the same commands in their own words, unless splitting turns up more.
-    listed:
-      split.listed.length > written.listed.length ? [...new Set([...written.listed, ...split.listed])] : written.listed,
+    // Each reading can list a command the other doesn't, so the prompt shows both.
+    listed: [...new Set([...written.listed, ...split.listed])],
   };
 };
 
