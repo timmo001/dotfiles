@@ -326,6 +326,15 @@ describe("mise trust in the user's own repositories", () => {
     expect(await judge("mise trust", at("own"), [{ action: "shell", resource: "*", effect: "ask" }])).toStartWith("asks");
   });
 
+  test("runs what only reads, and keeps the answer under a redirect", async () => {
+    expect(await judge("mise trust --help", at("theirs"))).toBe("runs");
+    expect(await judge("mise trust --show 2>&1", at("theirs"))).toBe("runs");
+    expect(await judge("mise trust 2>&1", at("own"))).toBe("runs");
+    expect(await judge("mise trust -- --help", at("theirs"))).toStartWith("asks");
+    expect(await judge("mise trust -C --help", at("theirs"))).toStartWith("asks");
+    expect(await judge("mise trust 2>&1", at("theirs"))).toStartWith("asks");
+  });
+
   test("asks with no owners set", async () => {
     await writeFile(at("home/.gitconfig"), "[dot]\n\towner =\n");
     expect(await judge("mise trust", at("own"))).toStartWith("asks");

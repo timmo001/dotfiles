@@ -419,6 +419,33 @@ const gitThatFails = async (question: string, instead: string) => {
   process.env.PATH = `${bin}:${process.env.PATH}`;
 };
 
+const untrust = async (line: string, directory: string) => {
+  const ask = (action: string) => ({ action, resource: "mise trust *", effect: "ask" }) as const;
+  const verdict = await judgeShell({
+    resources: [line],
+    line,
+    directory,
+    incoming: "ask",
+    rules: [{ action: "*", resource: "*", effect: "allow" }, ask("shell"), ask("shell.listed")],
+    parser: loadParser(),
+  });
+
+  return verdict.effect === "ask" || verdict.listed.length > 0 ? "asks" : "runs";
+};
+
+test("an untrust runs only at the top of a marked worktree with settings of its own", async () => {
+  const marked = add(join(scratch, "marked"));
+  const bare = add(join(scratch, "bare"));
+  await writeFile(join(marked, "mise.toml"), "");
+  await writeFile(join(theirs, "mise.toml"), "");
+
+  expect(await untrust("mise trust --untrust", marked)).toBe("runs");
+  expect(await untrust("mise trust --untrust", bare)).toBe("asks");
+  expect(await untrust("mise trust --untrust", theirs)).toBe("asks");
+  expect(await untrust(`mise trust --untrust ${theirs}`, marked)).toBe("asks");
+  expect(await untrust(`MISE_CD=${theirs} mise trust --untrust`, marked)).toBe("asks");
+});
+
 const judgeRemoval = async (line: string) =>
   (
     await judgeShell({

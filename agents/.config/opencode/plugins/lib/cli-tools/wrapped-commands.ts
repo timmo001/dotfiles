@@ -8,8 +8,8 @@ import type { File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
-import { changesWorktrees, worktreeChange } from "./agent-worktrees";
-import { ownTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
+import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
+import { ownTrust, readsTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import { scratchWrites } from "./scratch-writes";
 import {
   type PermissionEffect,
@@ -925,6 +925,24 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   // Only a line that runs it once: the same words further on could run somewhere else.
   const owned = found.commands.filter((command) => command.text === trust).length === 1 ? trust : undefined;
 
+  // Nothing on the line may move elsewhere or point mise elsewhere first, and only one written on the line itself
+  // counts.
+  const untrusts = found.commands.filter(
+    ({ program, args }) => program === "mise" && args.some((word) => word.value === "--untrust"),
+  );
+
+  const untrust =
+    request.line !== undefined &&
+    request.directory !== undefined &&
+    untrusts.length === 1 &&
+    untrusts[0]?.seen === true &&
+    !found.unreadable &&
+    !/\b(?:MISE_\w*|HOME|XDG_\w+)\b/.test(request.line) &&
+    !found.commands.some(({ program }) => /^(?:cd|chdir|pushd|popd|source|\.|eval|alias)$/.test(program)) &&
+    untrustsOwn(untrusts[0].args, request.directory)
+      ? untrusts[0]
+      : undefined;
+
   // A shell with no script of its own may run what a `grep` prints, so then its text counts. So does it
   // without the line, which alone shows where the output goes.
   const runsInput = found.commands.some(
@@ -959,7 +977,8 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   };
 
   const commands = found.commands.map((command) => {
-    const ownsTrust = command.text === owned;
+    const reads = readsTrust(command.program, command.args) || command === untrust;
+    const ownsTrust = reads || command.text === owned;
     const applying = heeded(command.blanked);
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
@@ -973,6 +992,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
         ownsTrust && asksForForm(command.text, TRUST_RULE)
           ? ("allow" as const)
           : evaluateRules(applying, "shell", command.text),
+      reads,
       listed: listed.effect,
       listedAs: listed.as,
     };
@@ -1061,8 +1081,20 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === spaced(owned) &&
       asksForForm(resource, TRUST_RULE);
 
+    // A redirect to nowhere doesn't change what a `mise trust` trusts.
+    const unredirected = resource.trim().replace(TRAILING_REDIRECTS, "");
+
+    const trusts =
+      asksForForm(resource, TRUST_RULE) &&
+      (passes(unredirected) || commands.some((command) => command.reads && spaced(command.text) === spaced(unredirected)));
+
     return (
-      asksForForm(resource, /^env\b/) || prompted.has(spaced(bare)) || owns || onlyText(resource) || onlyBody(resource)
+      asksForForm(resource, /^env\b/) ||
+      prompted.has(spaced(bare)) ||
+      owns ||
+      trusts ||
+      onlyText(resource) ||
+      onlyBody(resource)
     );
   };
 
