@@ -126,6 +126,14 @@ local user_input = moment(1500)
 local agent_activated = moment(500)
 local popups = {}
 
+-- The popups the rule is on for, until each opens, goes away or runs out of time
+local awaited = {}
+
+local function stop_awaiting(address)
+  awaited[address] = nil
+  agent_popups:set_enabled(next(awaited) ~= nil)
+end
+
 -- Enter, keypad Enter and both Super keys, by XKB keycode: what launches a
 -- browser from elsewhere. Other typing only counts inside their own Chromium
 local launch_keys = { [36] = true, [104] = true, [133] = true, [134] = true }
@@ -141,6 +149,11 @@ hl.on("input.keyboard.key", function(keycode)
 end)
 
 hl.bind("mouse:272", function()
+  -- Super + click moves a window and never reaches the page
+  if hl.is_key_down("Super_L") or hl.is_key_down("Super_R") then
+    return
+  end
+
   user_input.set(true)
   user_clicked.clear()
 
@@ -155,7 +168,7 @@ hl.bind("mouse:272", function()
   then
     user_clicked.set(window.address)
   end
-end, { non_consuming = true })
+end, { non_consuming = true, ignore_mods = true })
 
 local function clicked_window()
   local focused = hl.get_active_window()
@@ -190,15 +203,25 @@ hl.on("window.urgent", function(window)
 
   -- With no agent windows there's no agent page to have opened it
   if has_agent_window() and not clicked_window() and (agent_activated.get() or not user_input.get()) then
+    local address, mine = window.address, {}
+    awaited[address] = mine
     agent_popups:set_enabled(true)
     hl.timer(function()
-      agent_popups:set_enabled(false)
+      if awaited[address] == mine then
+        stop_awaiting(address)
+      end
     end, { timeout = 1000, type = "oneshot" })
   end
 end)
 
+-- A window can go away before it opens
+hl.on("window.destroy", function(window)
+  popups[window.address] = nil
+  stop_awaiting(window.address)
+end)
+
 hl.on("window.open", function(window)
-  agent_popups:set_enabled(false)
+  stop_awaiting(window.address)
   local popup = popups[window.address]
   popups[window.address] = nil
 
