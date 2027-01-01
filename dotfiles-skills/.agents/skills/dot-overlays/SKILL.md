@@ -41,7 +41,9 @@ tool call.
   closes.
 - `overlay_view` and `overlay_place` change how and where it shows. Use them
   only when the user asks: they're the user's layout. `hidden` hides
-  everything there without closing it; closing removes your window.
+  everything there without closing it; closing removes your window. The `tile`
+  view is a window of the shell's, titled Media screen, which stays where they
+  put it: leave it there.
 
 Leave `dot overlay move`, `toggle`, `size`, `opacity` and `padding`, and
 `dot agent screen take`, to the user: they act on the user's focused window,

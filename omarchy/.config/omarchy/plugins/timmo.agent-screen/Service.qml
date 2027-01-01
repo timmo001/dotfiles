@@ -24,7 +24,9 @@
 //               shows its controls when the pointer reaches it. Its step
 //               aside button sends it to the opposite place until the
 //               pointer leaves the area it covered.
-//   tile        nothing here: dot runs a tiled wl-mirror window of it.
+//   tile        a window of this plugin's, which Hyprland tiles and which
+//               stays where you put it, with the corner's controls but those
+//               that only place the corner view.
 //   fullscreen  it fills the focused monitor, with its controls, until
 //               Escape.
 //   hidden      nothing, until Super + Alt + O.
@@ -791,11 +793,21 @@ Item {
     }
   }
 
-  onMediaScreenChanged: {
-    if (root.mediaScreen === null) {
-      root.mediaView = "corner"
-      root.endAside()
-    }
+  onMediaScreenChanged: Qt.callLater(root.settleMedia)
+
+  // The media screen's tile is a window of this plugin's. It stays open, and
+  // so where you put it, whatever it shows, until the view changes, you close
+  // it, or nothing is left for it
+  property bool tileClosed: false
+  readonly property bool mediaTiled: root.mediaView === "tile" && !root.tileClosed
+
+  // Back to the corner once there's nothing to show. A copied workspace keeps
+  // the tile, which says where it is while you have it. Called later, so a
+  // copy ending and the screen changing are seen as one change
+  function settleMedia() {
+    if (root.mediaScreen !== null || (root.mediaView === "tile" && root.copied !== null)) return
+    root.mediaView = "corner"
+    root.endAside()
   }
 
   // The hidden screens that had windows when last settled
@@ -842,6 +854,7 @@ Item {
   // The media screen emptied while a copy kept it from being turned off
   property bool emptiedUnderCopy: false
   onCopiedChanged: {
+    Qt.callLater(root.settleMedia)
     if (root.copied || !root.emptiedUnderCopy) return
     root.emptiedUnderCopy = false
     if (!root.windowCounts[root.overlayName]) Quickshell.execDetached(["dot", "overlay", "close"])
@@ -860,6 +873,7 @@ Item {
   function setMediaView(next) {
     var value = String(next || "")
     if (value !== "corner" && value !== "fullscreen" && value !== "tile" && value !== "hidden") return "unknown view: " + value
+    root.tileClosed = false
     root.mediaView = value
     return "ok"
   }

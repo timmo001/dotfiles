@@ -20,9 +20,11 @@ hl.workspace_rule({ workspace = "4", default_name = "Apps", monitor = "HDMI-A-2"
 hl.workspace_rule({ workspace = "5", monitor = "HDMI-A-2" })
 hl.workspace_rule({ workspace = "6", monitor = "HDMI-A-2" })
 
--- Open new browser, web app and tiled overlay mirror windows on whichever
+-- Open new browser and web app windows, and tiled overlay views, on whichever
 -- workspace the right monitor shows, so they don't squeeze workspace 1's tiles
 -- on the portrait one. Workspace rules in looknfeel.lua (Slack, Discord, the
 -- work browser) still win, and workspace setup moves its own windows to
 -- workspace 1.
 o.window("(chromium|google-chrome|chrome-.+|at\\.yrlf\\.wl_mirror)", { monitor = "HDMI-A-2" })
+-- The media screen's tile, a window of the Omarchy shell's
+o.window({ class = "^org\\.quickshell$", title = "^Media screen$" }, { monitor = "HDMI-A-2" })

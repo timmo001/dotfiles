@@ -61,17 +61,10 @@ export type OverlayView = (typeof OVERLAY_VIEWS)[number];
 /** The views Super + Alt + V steps through; hidden is the toggle's. */
 const STEPPED: readonly OverlayView[] = ["corner", "tile", "fullscreen"];
 
-/**
- * The user unit running the media screen's tiled wl-mirror window. Its name
- * stays clear of the agent screens' agent-screen-mirror-* units, which dot
- * agent screen view stops all at once.
- */
-const MIRROR_UNIT = "dot-overlay-mirror.service";
-
 const VIEW_MESSAGES: Record<OverlayView, string> = {
   corner:
     "Showing the media screen in its corner, where it stays put and shows its controls when the pointer reaches it.",
-  tile: "Showing the media screen in a tiled wl-mirror window.",
+  tile: "Showing the media screen in a tile, which stays where you put it.",
   fullscreen:
     "Showing the media screen full screen. Escape goes back to the corner.",
   hidden: "Hiding the media screen. Super + Alt + O shows it again.",
@@ -249,8 +242,8 @@ const copyInFront = Effect.gen(function* () {
 }).pipe(Effect.withSpan("Overlay.copyInFront"));
 
 /**
- * Whether you're on the copied workspace with no window on the media screen, so
- * a tile would be of an empty screen.
+ * Whether you're on the copied workspace with no window on the media screen. A
+ * tile opened then would land on that workspace, and leave with it.
  */
 const nothingToTile = Effect.gen(function* () {
   const copied = yield* readCopied;
@@ -310,12 +303,6 @@ export const currentView = Effect.gen(function* () {
   return isOverlayView(view) ? view : "hidden";
 }).pipe(Effect.withSpan("Overlay.currentView"));
 
-const stopMirror = Effect.gen(function* () {
-  const executor = yield* CommandExecutor;
-
-  yield* executor.exitCode("systemctl", ["--user", "stop", MIRROR_UNIT]);
-}).pipe(Effect.withSpan("Overlay.stopMirror"));
-
 /**
  * The view to go back to while a window copy has the media screen hidden.
  * Asking for any view removes it, so your own choice stays.
@@ -323,43 +310,15 @@ const stopMirror = Effect.gen(function* () {
 export const awayFile = () =>
   join(process.env.XDG_RUNTIME_DIR ?? "/tmp", "dot-overlay-away");
 
-/** Show the media screen one way, starting or stopping its mirror window. */
+/** Show the media screen one way. */
 export const showView = Effect.fn("Overlay.showView")(function* (
   view: OverlayView,
 ) {
   const executor = yield* CommandExecutor;
 
-  // Restarted for the tile, in case what's in front has changed
-  yield* stopMirror;
-
   yield* executor.run("omarchy-shell", [SHELL_TARGET, "media", view], {
     env: SHELL_ENV,
   });
-
-  if (view !== "tile") return;
-
-  const source = (yield* copyInFront) ? COPY : MEDIA;
-
-  // You can be back on the copied workspace by now, where a mirror of the empty
-  // media screen would open. Not left as a tile, which would show nothing once
-  // you leave again
-  if (source === MEDIA && (yield* nothingToTile)) {
-    yield* executor.run("omarchy-shell", [SHELL_TARGET, "media", "corner"], {
-      env: SHELL_ENV,
-    });
-
-    return;
-  }
-
-  yield* executor.run("uwsm-app", [
-    "-t",
-    "service",
-    "-u",
-    MIRROR_UNIT,
-    "--",
-    "wl-mirror",
-    source,
-  ]);
 });
 
 /** Show the media screen as you've asked. */
@@ -913,7 +872,6 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
         .join(", ")}`,
     );
 
-  yield* stopMirror;
   yield* removeOutputs([MEDIA]);
   yield* writeOpened({});
   yield* say("The media screen is off.");
@@ -985,13 +943,6 @@ export const putWorkspaceBack = Effect.gen(function* () {
   const front = on.find((window) => window.fullscreen > 0) ?? on.at(-1);
 
   if (front) yield* fillScreen(front.address, "fullscreen");
-
-  // A tiled mirror may be of the hidden screen that's just gone. With no media
-  // screen left there's nothing to mirror
-  if ((yield* currentView) === "tile")
-    yield* showView(
-      Option.isNone(yield* findOutput(MEDIA)) ? "corner" : "tile",
-    );
 }).pipe(Effect.withSpan("Overlay.putWorkspaceBack"));
 
 /**
@@ -1966,8 +1917,6 @@ const stepWindow = Effect.fn("Overlay.stepWindow")(function* (
 
   if (target) yield* fillScreen(target.address, "fullscreen");
   else yield* writeFront("workspace");
-
-  if ((yield* currentView) === "tile") yield* showView("tile");
 
   yield* say(`${target?.title ?? "The copied workspace"} is in front.`);
 });

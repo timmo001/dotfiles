@@ -391,9 +391,13 @@ const open = Effect.fn("OverlayWindowCopy.open")(function* (
   const media = Option.isSome(yield* findOutput(MEDIA));
   const wasHidden = media && view === "hidden" && !marked;
 
-  if (!marked) writeFileAtomic(awayFile(), view === "hidden" ? "corner" : view);
+  // A tile stays where you put it, and shows the copy as it lands
+  if (view !== "tile") {
+    if (!marked)
+      writeFileAtomic(awayFile(), view === "hidden" ? "corner" : view);
 
-  if (view !== "hidden") yield* showView("hidden");
+    if (view !== "hidden") yield* showView("hidden");
+  }
 
   const landed = yield* land(launch, {
     by: "you",
@@ -685,8 +689,9 @@ const mutePage = Effect.fn("OverlayWindowCopy.mutePage")(function* (
 });
 
 /**
- * `dot overlay copy follow`: keep the media screen hidden while the original
- * shows, until the copy goes. Run by the dot-overlay-window-copy unit.
+ * `dot overlay copy follow`: keep the media screen's corner and full screen
+ * views hidden while the original shows, until the copy goes. A tile stays.
+ * Run by the dot-overlay-window-copy unit.
  */
 export const overlayWindowCopyFollow = Effect.gen(function* () {
   const changed = yield* Queue.unbounded<string>();
@@ -736,7 +741,8 @@ export const overlayWindowCopyFollow = Effect.gen(function* () {
       if (away) {
         const view = yield* currentView;
 
-        if (view !== "hidden") {
+        // Only the corner and full screen views step aside
+        if (view !== "hidden" && view !== "tile") {
           writeFileAtomic(awayFile(), view);
           yield* showView("hidden");
         }

@@ -1,7 +1,8 @@
 // timmo.agent-screen overlay: draws what Service.qml says shows where. Each
 // of the eight places gets a window while views sit there, holding the media
 // view nearest the edge and the agent views stacked beside it; the full
-// screen and takeover views each get their own.
+// screen and takeover views each get their own, as does the media screen's
+// tile.
 import QtQuick
 import QtQuick.Controls
 import Quickshell
@@ -42,12 +43,24 @@ Item {
     readonly property int borderWidth: root.service ? root.service.borderOf(view.kind) : Style.normalBorderWidth
 
     ScreencopyView {
+      id: capture
+      readonly property bool wanted: view.shown && !(root.service && root.service.released[view.screenName])
+      property bool retaking: false
+
       anchors.fill: parent
       // Not while dot reshapes the screen: see Service.qml's released
-      captureSource: view.shown && !(root.service && root.service.released[view.screenName])
-        ? view.screen : null
+      captureSource: capture.wanted && !capture.retaking ? view.screen : null
       live: true
       paintCursor: view.paintCursor
+
+      // A capture can end up with no picture for good, such as one open in the
+      // tile as a copied workspace is put back, so it's taken again
+      Timer {
+        interval: capture.retaking ? 50 : 1000
+        running: capture.wanted && (capture.retaking || !capture.hasContent)
+        repeat: true
+        onTriggered: capture.retaking = !capture.retaking
+      }
     }
 
     Rectangle {
@@ -239,7 +252,9 @@ Item {
   component ActionPill: Item {
     id: actions
 
-    property bool corner: true
+    // The view it's on: corner, tile or fullscreen, and doesn't offer
+    property string view: "corner"
+    readonly property bool corner: actions.view === "corner"
     property real button: Style.space(26)
     readonly property int count: 4 + (root.service && root.service.mediaBusy ? 1 : 0) + (root.service && root.service.panelHost !== null ? 1 : 0)
 
@@ -265,13 +280,14 @@ Item {
         size: actions.button
         icon: "󰕰"
         tooltip: "Tile it as a window"
+        shown: actions.view !== "tile"
         onClicked: root.service.run(["overlay", "view", "tile"])
       }
       ControlButton {
         size: actions.button
         icon: "󰊓"
         tooltip: "Full screen"
-        shown: actions.corner
+        shown: actions.view !== "fullscreen"
         onClicked: root.service.run(["overlay", "view", "fullscreen"])
       }
       ControlButton {
@@ -458,16 +474,21 @@ Item {
     id: media
 
     required property bool shown
-    property bool corner: true
+    // corner, tile or fullscreen
+    property string view: "corner"
+    readonly property bool corner: media.view === "corner"
     property bool showControls: hover.hovered
     // Only the corner view lets what's behind show through, and never its
     // controls
     readonly property real pictureOpacity: media.corner && root.service ? root.service.opacityOf("media") : 1
 
-    // All of the screen, or only a copied window's part of it
+    // All of the screen, or only a copied window's part of it, all of it
+    // showing whatever shape the view is
     Item {
       id: picture
-      anchors.fill: parent
+      anchors.centerIn: parent
+      width: Math.min(media.width, media.height / root.mediaAspect)
+      height: Math.min(media.height, media.width * root.mediaAspect)
       clip: true
       visible: root.service ? root.service.mediaBusy : false
       readonly property var part: root.service && root.service.copyRect ? root.service.copyRect : [0, 0, 1, 1]
@@ -497,7 +518,12 @@ Item {
         width: parent.width - Style.space(24)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
-        text: "Nothing here yet. Super + O moves a window here."
+        // A tile stays while a copied workspace is back on your monitors, and
+        // says so rather than showing a black or frozen picture
+        readonly property var copy: root.service ? root.service.copied : null
+        text: !copy ? "Nothing here yet. Super + O moves a window here."
+          : copy.window ? "The copied window is on workspace " + copy.name + "."
+          : "Workspace " + copy.name + " is on your screen."
         color: Commons.Color.popups.text
         font.pixelSize: Style.font.body
         visible: !media.showControls
@@ -547,7 +573,7 @@ Item {
         margins: media.inset
         bottomMargin: media.labelRoom
       }
-      corner: media.corner
+      view: media.view
       button: media.button
       visible: media.showControls
     }
@@ -816,8 +842,29 @@ Item {
         width: mediaFull.viewWidth
         height: mediaFull.viewWidth * root.mediaAspect
         shown: mediaFull.visible
-        corner: false
+        view: "fullscreen"
         showControls: true
+      }
+    }
+  }
+
+  // The media screen's tile, a window Hyprland tiles like any other. It only
+  // goes when Service.qml says, so it stays where you put it
+  LazyLoader {
+    active: root.service ? root.service.mediaTiled : false
+
+    FloatingWindow {
+      // hypr/hosts/desktop/monitors.lua matches it by this
+      title: "Media screen"
+      color: "black"
+      implicitWidth: 640
+      implicitHeight: 360
+      onClosed: root.service.tileClosed = true
+
+      MediaView {
+        anchors.fill: parent
+        shown: true
+        view: "tile"
       }
     }
   }
