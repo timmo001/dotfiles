@@ -254,11 +254,42 @@ const readEnv = (words: readonly Arg[]) => {
 };
 
 /**
- * Whether the command is an `env`, or a `timeout` inside a script, with something to run. A script has no other
- * way to limit one of its commands; a `timeout` on the line itself is still steered to the shell tool's own.
+ * Where the program of a `dot run` comes: after its `--`, with nothing but its own options before that. Undefined
+ * for any other `dot`.
+ */
+const dotProgram = (words: readonly Arg[]): number | undefined => {
+  if (words[1]?.value !== "run") return undefined;
+
+  for (let index = 2; index < words.length - 1; index += 1) {
+    const word = words[index];
+
+    if (word === undefined) break;
+
+    if (word.raw === "--") return index + 1;
+
+    if (!word.plain || !/^--(?:timeout|kill-after)(?:=|$)/.test(word.value)) break;
+
+    if (word.value.includes("=")) continue;
+
+    const value = words[(index += 1)];
+
+    // Unquoted, a variable's value can be more than one word.
+    if (value === undefined || !(value.plain || value.raw.startsWith('"'))) break;
+  }
+
+  return undefined;
+};
+
+/**
+ * Whether the command is an `env`, a `dot run`, or a `timeout` inside a script, with something to run. A script has
+ * no other way to limit one of its commands; a `timeout` on the line itself is still steered to the shell tool's own.
  */
 const wraps = (name: string, words: readonly Arg[], depth: number): boolean =>
-  name === "env" ? readEnv(words).runs : name === "timeout" && depth > 0 && words.length > 2;
+  name === "env"
+    ? readEnv(words).runs
+    : name === "dot"
+      ? dotProgram(words) !== undefined
+      : name === "timeout" && depth > 0 && words.length > 2;
 
 /** What one walk of the whole tree finds, however deep it is nested. */
 const survey = (tree: Script, source: (node: { start: number; end: number }) => string) => {
@@ -563,8 +594,11 @@ const read = async (
     if (name === "command" && /^-[vV]$/.test(words[1]?.value ?? "")) return;
 
     let segments: (readonly Arg[])[] = name === "ssh" ? [] : [words.slice(1)];
+    const wrapped = name === "dot" ? dotProgram(words) : undefined;
 
-    if (name === "mise" || name === "dot") {
+    if (wrapped !== undefined) {
+      segments = [words.slice(wrapped)];
+    } else if (name === "mise" || name === "dot") {
       const at = words.findIndex((word) => (name === "dot" ? word.value === "run" : /^(?:exec|x)$/.test(word.value)));
 
       segments = at < 0 ? [] : [words.slice(at + 1)];
@@ -591,9 +625,10 @@ const read = async (
           (word, index) => index >= from && (!NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value)),
         );
 
-      // `env`'s options and their values say where its program is, counted from the word after `env`.
+      // `env`'s options and their values say where its program is, counted from the word after `env`. A `dot run`'s
+      // comes first, whatever it looks like.
       const ownProgram = name === "env" ? readEnv(words).program : undefined;
-      let first = ownProgram === undefined ? programFrom(0) : ownProgram - 1;
+      let first = wrapped !== undefined ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - 1;
 
       // Where `sudo`'s program starts, past its options and their values.
       let start = SUDO.test(name) ? sudoProgram(segment, 0) : undefined;
@@ -628,9 +663,10 @@ const read = async (
 
           // A wrapper's own program, past its options, is read as the first one is.
           const lookup = found_ === "command" && /^-[vV]$/.test(rest[0]?.value ?? "");
+          const dotAt = found_ === "dot" ? dotProgram(own) : undefined;
 
-          if ((index === first || index === start) && WRAPPERS.test(found_) && !lookup) {
-            const at = found_ === "env" ? readEnv(own).program : undefined;
+          if ((index === first || index === start) && ((WRAPPERS.test(found_) && !lookup) || dotAt !== undefined)) {
+            const at = found_ === "env" ? readEnv(own).program : dotAt;
 
             first = at === undefined ? programFrom(index + 1) : index + at - (held?.length ?? 1) + 1;
           }
@@ -1019,8 +1055,9 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     return { effect: "deny", message: "`env` moves to a directory the permission rules deny.", listed: [] };
   }
 
-  // Any `env`, and a script's `timeout`, ask about the form, not about what they run.
-  const formOnly = (command: Command) => command.wraps === true && asksForForm(command.text, /^(?:env|timeout)\b/);
+  // Any `env` or `dot run`, and a script's `timeout`, ask about the form, not about what they run.
+  const formOnly = (command: Command) =>
+    command.wraps === true && asksForForm(command.text, /^(?:env|timeout|dot run)\b/);
 
   const listed = [...new Set(commands.filter((command) => command.listed === "ask").map((command) => command.listedAs))];
 
@@ -1073,6 +1110,13 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     return without !== undefined && judge(resource) === "ask" && passes(without);
   };
 
+  // Core's ask for a `dot run` that only its form brought on.
+  const runsOnly = (resource: string) =>
+    asksForForm(resource, /^dot run\b/) &&
+    commands.some(
+      (command) => command.wraps === true && command.program === "dot" && spaced(resource.trim()).startsWith(spaced(command.text)),
+    );
+
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
@@ -1090,6 +1134,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
     return (
       asksForForm(resource, /^env\b/) ||
+      runsOnly(resource) ||
       prompted.has(spaced(bare)) ||
       owns ||
       trusts ||
