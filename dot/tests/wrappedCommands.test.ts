@@ -459,9 +459,12 @@ describe("a command another one is given to run", () => {
   test.each([
     "S='rm -rf /'; zsh -coerrexit \"$S\"",
     "S='gh auth login'; zsh -coerrexit \"$S\"",
-  ])("reads the script zsh's attached option leaves in a variable: %s", async (line) => {
-    expect(await effect(line)).toBe("deny");
-  });
+  ])(
+    "reads the script zsh's attached option leaves in a variable: %s",
+    async (line) => {
+      expect(await effect(line)).toBe("deny");
+    },
+  );
 
   test.each([
     "if false; then :; else V=rm; $V -rf /; fi",

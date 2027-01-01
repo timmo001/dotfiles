@@ -913,6 +913,7 @@ const read = async (
   const surely = (stmts: readonly (Stmt | null)[], at: number): readonly Stmt[] =>
     stmts.flatMap((stmt) => {
       if (stmt === null) return [];
+
       if (at < stmt.start || at >= stmt.end) return ran(stmt);
 
       const { cmd } = stmt;
