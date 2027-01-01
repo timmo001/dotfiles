@@ -2,9 +2,21 @@
 
 set -euo pipefail
 
+options=()
+
+for mode in $(dot workspace setup --list-modes); do
+  case "$mode" in
+    normal)
+      options+=('󰋜  Normal')
+      ;;
+    work)
+      options+=('󰣇  Work')
+      ;;
+  esac
+done
+
 choice="$(omarchy-menu-select 'Workspace setup' \
-  '󰋜  Normal' \
-  '󰣇  Work' \
+  "${options[@]}" \
   -- --width 280 --maxheight 180 2>/dev/null || true)"
 choice="${choice#*  }"
 
