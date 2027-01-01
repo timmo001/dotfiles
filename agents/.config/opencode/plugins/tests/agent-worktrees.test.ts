@@ -421,6 +421,7 @@ const gitThatFails = async (question: string, instead: string) => {
 
 const untrust = async (line: string, directory: string) => {
   const ask = (action: string) => ({ action, resource: "mise trust *", effect: "ask" }) as const;
+
   const verdict = await judgeShell({
     resources: [line],
     line,

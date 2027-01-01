@@ -69,11 +69,13 @@ export const withoutSettings = (args: readonly Word[], text: boolean): string | 
   if (!command?.plain) return undefined;
 
   const runsNone = RUNS_NO_WORD.has(command.value);
+
   const kept = [
     ...options.filter(([option]) => option?.value !== "-c").flat(),
     command,
     ...(runsNone ? rest.filter((word) => word.value !== "-c") : rest),
   ];
+
   const isSearched = (word: Word) => text && runsNone && word.plain && rest.includes(word) && SEARCHED.test(word.value);
 
   if (kept.length === args.length && !kept.some(isSearched)) return undefined;
