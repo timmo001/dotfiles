@@ -322,7 +322,15 @@ export const changesWorktrees = (
 
   const sub = args[index + 1];
 
-  return args[index]?.value === "worktree" && sub !== undefined && (!sub.plain || /^(?:remove|move|repair)$/.test(sub.value));
+  // One in a variable could be `worktree` too.
+  const command = args[index];
+
+  return (
+    command !== undefined &&
+    sub !== undefined &&
+    (command.value === "worktree" || !command.plain) &&
+    ((command.plain && !sub.plain) || /^(?:remove|move|repair)$/.test(sub.value))
+  );
 };
 
 const TOOL = "the worktree_remove tool (`tools.git.worktree_remove` through execute)";
