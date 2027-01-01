@@ -540,6 +540,15 @@ const ioniceProgram = (words: readonly Arg[]): number | undefined => {
 const handedOn = (name: string, words: readonly Arg[]): readonly number[] => {
   if (name === "find") return words.flatMap((word, at) => (FIND_RUNS.test(word.value) ? [at + 1] : []));
 
+  if (name === "flock") {
+    // An unquoted variable before a path may be `flock`'s options, and that path its lock file.
+    const file = pastOptions("flock", words);
+    const optionsFirst =
+      file !== undefined && UNQUOTED_VARIABLE.test(words[file]?.raw ?? "") && /^[~.]?\//.test(words[file + 1]?.value ?? "");
+
+    return optionsFirst ? [file + 2] : [];
+  }
+
   if (name !== "mise") return [];
 
   const exec = words.findIndex((word) => /^(?:exec|x)$/.test(word.value));
@@ -1409,9 +1418,11 @@ const read = async (
       // Where `sudo`'s program starts, past its options and their values.
       let start = SUDO.test(name) ? first : undefined;
 
-      // Where each command a wrapped `find` or `mise exec` hands on starts.
+      // Where each command a wrapped `find`, `mise exec` or `flock` hands on starts.
       const runs = new Set(
-        name === "mise" ? handedOn(name, words).map((at) => at - (words.length - segment.length)) : [],
+        name === "mise" || name === "flock"
+          ? handedOn(name, words).map((at) => at - (words.length - segment.length))
+          : [],
       );
 
       for (const [index, word] of segment.entries()) {
