@@ -422,7 +422,9 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
 
   const desk = held
     ? Number(held[0].slice(HOLD.length + 1))
-    : (numbers.find((desk) => !desks[deskOutput(desk)]) ?? numbers.find(empty));
+    : (numbers.find((desk) => !desks[deskOutput(desk)] && empty(desk)) ??
+      numbers.find(empty) ??
+      numbers.find((desk) => !desks[deskOutput(desk)]));
 
   if (desk === undefined)
     return yield* fail(
