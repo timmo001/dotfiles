@@ -7,7 +7,7 @@ import { userInfo } from "node:os";
 import { dirname, join, posix } from "node:path";
 import type { IfClause, Node, Stmt, Word } from "sh-syntax";
 import { agentMade, lands } from "./agent-worktrees";
-import { home } from "./own-trust";
+import { home } from "./agent-worktrees";
 
 /** What's known of where a command runs. */
 export interface Place {
