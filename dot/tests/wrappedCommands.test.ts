@@ -76,12 +76,9 @@ describe("a wrapped shell command", () => {
     "B=echo; eval 'B=gh'; $B pr comment 1",
     "B=echo; printf -vB gh; $B pr comment 1",
     "B=echo; read B; $B pr comment 1",
-    "G=$(which gh); $G pr comment 1",
     "bash -c '((gh pr comment 1) && (true))'",
     "bash -c 'echo \"'",
     "env -C relative ls",
-    "env X=1 $(which gh) pr comment 1",
-    "nohup `which gh` pr comment 1",
     'g="gh pr"; $=g comment 1',
     "bash -c 'timeout 5 gh pr comment 1'",
     "ssh host $CMD",
@@ -94,6 +91,14 @@ describe("a wrapped shell command", () => {
     "pkexec bash -c 'gh pr comment 1'",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "G=$(which gh); $G pr comment 1",
+    "env X=1 $(which gh) pr comment 1",
+    "nohup `which gh` pr comment 1",
+  ])("is refused: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
   });
 
   test.each([
