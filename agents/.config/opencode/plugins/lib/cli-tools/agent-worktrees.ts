@@ -328,9 +328,14 @@ export const changesWorktrees = (
 const TOOL = "the worktree_remove tool (`tools.git.worktree_remove` through execute)";
 const FORCED = `A forced \`git worktree remove\` copies nothing first. Use ${TOOL}, which does.`;
 const LOOSE = `This worktree has commits that no branch, tag or remote holds, and git would drop them. Use ${TOOL}, which keeps them for 30 days.`;
+
+/** Why a removal that would lose work no agent made is refused. */
 export const THEIRS = (paths: readonly string[]) =>
   `Nothing was removed: ${paths.join(" and ")} would lose work that no agent made. Leave it where it is and say so in your report. Don't delete it another way.`;
+
+/** Why a removal git didn't answer about in time is refused. */
 export const UNANSWERED = `Nothing was removed: git took too long to say what this would lose. Try again in a minute, or use ${TOOL}.`;
+
 const UNREADABLE = `Which worktree this changes can't be read. Run it on its own as \`git -C <repository> worktree remove <path>\` (or \`move\`, \`repair\`), with each path written out and no \`..\` in a removal, or remove it with ${TOOL}.`;
 
 const STEP = new RegExp(`^((?:${WORD})(?:[ \\t]+(?:${WORD}))*)(?:${REDIRECT.source})*$`);
