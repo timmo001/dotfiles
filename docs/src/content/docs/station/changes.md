@@ -65,12 +65,13 @@ None.
 
 ## Changed files
 
-97 files in both branches with different contents.
+98 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
 | `.agents/skills/dotfiles-docs/SKILL.md` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-47821917f2c4eefca26148d8a12cddfca6e0c99a8c341748c49f0778c56a4a26), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/.agents/skills/dotfiles-docs/SKILL.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.agents/skills/dotfiles-docs/SKILL.md) |
 | `.dot-public-packages` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-8941c748d0c207bc289849fdae5a1451fa1f5f4a34f1600a2e5ed38d164a6f32), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/.dot-public-packages), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-public-packages) |
+| `.github/workflows/lint.yml` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-107e910e9f2ebfb9a741fa10b2aa7100cc1fc4f5f3aca2dfe78b905cbd73c0d2), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/.github/workflows/lint.yml), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.github/workflows/lint.yml) |
 | `.github/workflows/tests.yml` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-1db27d93186e46d3b441ece35801b244db8ee144ff1405ca27a163bfe878957f), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/.github/workflows/tests.yml), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.github/workflows/tests.yml) |
 | `.stowrc` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-c683a06385785fe8ccba263b2d8c397072d5a7713f0ca9d152c7b115b9753e02), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/.stowrc), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.stowrc) |
 | `AGENTS.md` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-a54ff182c7e8acf56acfd6e4b9c3ff41e2c41a31c9b211b2deb9df75d9a478f9), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/AGENTS.md), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/AGENTS.md) |
@@ -169,7 +170,7 @@ None.
 
 ## Added files
 
-95 files only on this branch.
+96 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -180,6 +181,7 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/build-output.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/build-output.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/git-settings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-settings.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts)
