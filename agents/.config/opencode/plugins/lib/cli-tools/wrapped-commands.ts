@@ -511,11 +511,17 @@ const shellOperand = (args: readonly string[], from: number): number => {
   return at;
 };
 
-/** Whether a shell given these words reads its script from its input: none names a file, or `-s` comes first. */
+/** Whether a file is the command's own input, by one of the names the system gives it. */
+const isInput = (path: string): boolean =>
+  /^(?:\/dev\/(?:stdin|fd\/0)|\/proc\/(?:thread-)?self\/fd\/0)$/.test(posix.normalize(path));
+
+/** Whether a shell given these words reads its script from its input: none names another file, or `-s` comes first. */
 const readsInput = (args: readonly string[]): boolean => {
   const file = shellOperand(args, 0);
 
-  return file >= args.length || args.slice(0, file).some((arg) => /^-[A-Za-z]*s[A-Za-z]*$/.test(arg));
+  return (
+    file >= args.length || isInput(args[file] ?? "") || args.slice(0, file).some((arg) => /^-[A-Za-z]*s[A-Za-z]*$/.test(arg))
+  );
 };
 
 /** The ssh options whose value is the next word. */
@@ -559,8 +565,10 @@ const remoteReadsInput = (words: readonly Arg[]): boolean => {
   if (remote.length === 0) return true;
 
   const shell = remote.findIndex((word) => !/^(?:sudo|exec|-.*)$/.test(word));
+  const program = programName(remote[shell] ?? "");
+  const args = remote.slice(shell + 1);
 
-  return SHELLS.has(programName(remote[shell] ?? "")) && readsInput(remote.slice(shell + 1));
+  return /^(?:source|\.)$/.test(program) ? args.some(isInput) : SHELLS.has(program) && readsInput(args);
 };
 
 /**
@@ -836,6 +844,8 @@ const read = async (
       } else if (readsInput(args)) {
         await heredocs(stmt, allowed);
       }
+    } else if (/^(?:source|\.)$/.test(name)) {
+      if (words.slice(1).some((word) => isInput(word.value))) await heredocs(stmt, allowed);
     } else if (name === "eval") {
       await inner(
         words
