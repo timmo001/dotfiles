@@ -8,7 +8,7 @@ import type { BinaryCmd, File as Script, ForClause, IfClause, Node, Redirect, St
 import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
-import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
+import { changesWorktrees, THEIRS, UNANSWERED, untrustsOwn, worktreeChange } from "./agent-worktrees";
 import { ownTrust, readsTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import { scratchVideo } from "./scratch-video";
 import { scratchWrites } from "./scratch-writes";
@@ -1855,7 +1855,6 @@ const judgeReading = async (
 
   // What a removal would lose matters only here, so a line over ssh, whose worktrees are another machine's, is
   // left to the rules.
-  let losesWork = false;
   let worktreeRefusal: string | undefined;
 
   if (
@@ -1869,14 +1868,17 @@ const judgeReading = async (
     );
 
     if ("refusal" in change) worktreeRefusal = change.refusal;
-    else
-      losesWork =
-        change.unjudged === true ||
-        change.losing.some(
-          // Judged as the tool's own request for losing it, so the two agree.
-          (path) =>
-            evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
-        );
+    else {
+      const lost = change.losing.filter(
+        // Judged as the tool's own request for losing it, so the two agree.
+        (path) =>
+          evaluateRules(request.rules ?? [], "git.write discard", `git_discard worktree_remove other ${path}`) !== "allow",
+      );
+
+      // Never a question: the user wants none about worktrees.
+      if (lost.length > 0) worktreeRefusal = THEIRS(lost);
+      else if (change.unjudged === true) worktreeRefusal = UNANSWERED;
+    }
   }
 
   // Only a line that runs it once: the same words further on could run somewhere else.
@@ -2160,7 +2162,7 @@ const judgeReading = async (
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
-    losesWork || setsGit ? "ask" : "allow",
+    setsGit ? "ask" : "allow",
     found.unreadable || prompts.length < unread.length || asks.some((command) => command.listed !== "ask")
       ? "ask"
       : "allow",
