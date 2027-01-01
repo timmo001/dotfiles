@@ -177,6 +177,9 @@ test("a shell removal only asks when something would be lost", async () => {
   expect(await judge(`git worktree remove ${theirs}`)).toBe("allow");
   expect(await judge(`ssh host git worktree remove -f ${theirs}`)).toBe("allow");
   expect(await judge(`ssh host true && git worktree remove -f ${theirs}`)).toBe("deny");
+  // A here-document is the remote command's input, unless what is in it runs here.
+  expect(await judge("ssh host 'bash -s' <<'EOF'\ncd ~/repo\ngit worktree remove ~/wt\nEOF")).toBe("allow");
+  expect(await judge("ssh host 'bash -s' <<EOF\n$(git worktree remove -f ~/wt)\nEOF")).toBe("deny");
 
   await writeFile(join(theirs, "a.db"), "data");
   expect(await judge(`git worktree remove ${theirs}`)).toBe("ask");

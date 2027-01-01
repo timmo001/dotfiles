@@ -622,6 +622,35 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
   return { literals, trustValues, statements, writes, miseVariables, pipes };
 };
 
+/**
+ * Whether the line is one `ssh` command and runs nothing here: no second command, pipe, assignment or substitution,
+ * and no option that names a command of this machine's.
+ */
+const runsOnlyOverSsh = async (parse: Parse, line: string): Promise<boolean> => {
+  const tree = await parse(line).catch(() => undefined);
+  const [stmt, ...others] = tree?.stmts ?? [];
+
+  if (others.length > 0 || stmt?.cmd?.type !== "CallExpr" || stmt.cmd.assigns.length > 0) return false;
+
+  const bytes = Buffer.from(line);
+  const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
+  const [program, ...words] = stmt.cmd.args;
+  let substitutes = false;
+
+  JSON.stringify(stmt, (_key, node: Node | null) => {
+    substitutes ||= node?.type === "CmdSubst" || node?.type === "ProcSubst";
+
+    return node;
+  });
+
+  return (
+    program !== undefined &&
+    source(program) === "ssh" &&
+    !substitutes &&
+    !words.some((word) => /(?:proxy|local|knownhosts)command|match\s+.*exec/i.test(readWord(word, source).value))
+  );
+};
+
 /** The statements that run one after another, so also the parts of `a && b` lists. */
 const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
   stmts.flatMap((stmt) => {
@@ -1355,15 +1384,13 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
   // What a removal would lose matters only here, so a line over ssh, whose worktrees are another machine's, is
   // left to the rules.
-  const remote =
-    request.line !== undefined &&
-    /^\s*ssh\s/.test(request.line) &&
-    !/[;&|\n`]|\$\(/.test(request.line.replace(/'[^']*'|"[^"$`\\]*"/g, ""));
-
   let losesWork = false;
   let worktreeRefusal: string | undefined;
 
-  if (!remote && found.commands.some(({ program, args }) => changesWorktrees(program, args))) {
+  if (
+    found.commands.some(({ program, args }) => changesWorktrees(program, args)) &&
+    !(parse !== undefined && request.line !== undefined && (await runsOnlyOverSsh(parse, request.line)))
+  ) {
     const change = await worktreeChange(
       request.line ?? resources.join("\n"),
       request.directory,
