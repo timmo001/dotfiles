@@ -596,9 +596,9 @@ const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefi
 
 /**
  * Where a shell's first operand comes among its words, reading from `from`: past its options and the word each `o` or
- * `O` takes, wherever in a cluster it is.
+ * `O` takes, wherever in a cluster it is, or only at a cluster's end when `zsh` may have attached a name to the rest.
  */
-const shellOperand = (args: readonly string[], from: number): number => {
+const shellOperand = (args: readonly string[], from: number, attached = false): number => {
   let values = 0;
   let at = from;
 
@@ -608,7 +608,7 @@ const shellOperand = (args: readonly string[], from: number): number => {
     if (arg === "--" || arg === "-") return at + 1;
 
     if (/^--(?:rcfile|init-file)$/.test(arg)) values += 1;
-    else if (/^[-+][A-Za-z]*$/.test(arg)) values += arg.match(/[oO]/g)?.length ?? 0;
+    else if (/^[-+][A-Za-z]*$/.test(arg)) values += arg.match(attached ? /[oO]$/g : /[oO]/g)?.length ?? 0;
     else if (!/^[-+]/.test(arg)) {
       if (values === 0) break;
 
@@ -1287,16 +1287,16 @@ const read = async (
       const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg));
 
       if (flag >= 0) {
-        // The first word that isn't an option, and the one past the values `o` and `O` take. Both are read, as `zsh`
+        // The first word that isn't an option, and the one past the values `o` and `O` take. All are read, as `zsh`
         // may attach a name to its `o` instead.
         const near = args.slice(flag + 1).find((arg) => !/^[-+]/.test(arg));
 
-        const operand = args[shellOperand(args, flag)];
+        const operands = [near, args[shellOperand(args, flag)], args[shellOperand(args, flag, true)]];
 
         // A script held in a variable is read too, beside the word that holds it.
-        const held = [near, operand].map((word) => assigned(word ?? "", stmt.start)?.value);
+        const held = operands.map((word) => assigned(word ?? "", stmt.start)?.value);
 
-        for (const code of new Set([near, operand, ...held])) {
+        for (const code of new Set([...operands, ...held])) {
           if (code !== undefined) await inner(code, allowed, place);
         }
       } else if (readsInput(args)) {

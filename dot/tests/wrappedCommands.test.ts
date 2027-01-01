@@ -461,6 +461,8 @@ describe("a command another one is given to run", () => {
   test.each([
     "S='rm -rf /'; zsh -coerrexit \"$S\"",
     "S='gh auth login'; zsh -coerrexit \"$S\"",
+    "S='rm -rf /'; zsh -coerrexit -o pipefail \"$S\"",
+    "zsh -c -oerrexit -o pipefail 'rm -rf /'",
   ])(
     "reads the script zsh's attached option leaves in a variable: %s",
     async (line) => {
