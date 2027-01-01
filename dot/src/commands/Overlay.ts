@@ -915,10 +915,6 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
 
   yield* stopMirror;
   yield* removeOutputs([MEDIA]);
-  // It comes back at hypr/monitors.lua's own shape
-  yield* (yield* FileSystem.FileSystem)
-    .remove(modeFile(), { force: true })
-    .pipe(Effect.ignore);
   yield* writeOpened({});
   yield* say("The media screen is off.");
 });

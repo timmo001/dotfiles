@@ -107,7 +107,28 @@ local function write()
   end
 end
 
-local function shape()
+-- Whether the shell may be capturing the hidden screen: it has had a workspace
+local shown = false
+
+-- Quickshell dies when a screen it's capturing changes size, so a new size
+-- waits for the shell to let go of the hidden screen, then asks for it back
+local function shape(released)
+  local output = hl.get_monitor(OUTPUT)
+  local width, height = copy.mode:match("^(%d+)x(%d+)")
+  if
+    shown
+    and not released
+    and output
+    and (output.width ~= tonumber(width) or output.height ~= tonumber(height) or output.transform ~= copy.transform)
+  then
+    local shell = "omarchy-shell timmo.agent-screen "
+    hl.exec_cmd(
+      shell .. "letGo " .. OUTPUT
+        .. " && hyprctl eval 'media_workspace.shape()'; sleep 0.3; "
+        .. shell .. "takeBack " .. OUTPUT
+    )
+    return
+  end
   hl.monitor({
     output = OUTPUT,
     mode = copy.mode,
@@ -191,6 +212,7 @@ local function leave()
     hl.dispatch(hl.dsp.workspace.move({ workspace = selector(), monitor = OUTPUT }))
     output:set_workspace(selector())
   end)
+  shown = true
 end
 
 -- Back to one of your monitors, without showing or focusing it there
@@ -328,6 +350,14 @@ function M.go(target)
 end
 
 -- dot agent screen take and give: while you have it, focus stays on the hidden screen
+-- The second half of shape(), once the shell has let go
+function M.shape()
+  if copy then
+    shape(true)
+    later(settle)
+  end
+end
+
 function M.take(on)
   taken = on
 end
@@ -411,6 +441,8 @@ local function load()
     return
   end
   copy = found
+  -- From before this Lua state, so the shell may be capturing it
+  shown = true
   -- A reload forgets the screen's shape, which would resize every window. A
   -- value Hyprland won't take leaves its config error up, so ask your monitor.
   if shapes(copy) then
@@ -475,6 +507,9 @@ end)
 
 -- The hidden screen or one of your monitors has gone
 hl.on("monitor.removed", function(monitor)
+  if monitor and monitor.name == OUTPUT then
+    shown = false
+  end
   if copy and monitor and (monitor.name == OUTPUT or not hidden(monitor.name)) then
     later(end_it)
   end
