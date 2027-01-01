@@ -203,6 +203,10 @@ describe("a runner's options and their values", () => {
     "mise exec node@22 -- $CMD",
     "sudo find . -exec $CMD {} \\;",
     "env X=1 find . -execdir $CMD {} +",
+    "env ${CMD:=gh} auth token",
+    "env --env0-from /tmp/f $CMD",
+    "env -- A=1 $CMD",
+    "env --frobnicate x ls",
     "sudo --frobnicate root ls",
     "xargs -Z ls",
   ])("asks: %s", async (line) => {
@@ -213,6 +217,7 @@ describe("a runner's options and their values", () => {
     "xargs --max-lines gh auth token",
     "sudo -u root xargs --max-lines gh auth token",
     "sudo find . -exec gh auth token \\;",
+    "env -S 'gh auth' token",
   ])("denies: %s", async (line) => {
     expect(await effect(line)).toBe("deny");
   });
@@ -230,6 +235,8 @@ describe("a runner's options and their values", () => {
     "xargs -0rn1 --max-procs=4 ls",
     "nice -10 ls",
     "sudo -iu root ls",
+    "env -S 'echo hi' \"foo\"",
+    "env -i -C /tmp --env0-from=/tmp/f ls",
   ])("leaves alone: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });
