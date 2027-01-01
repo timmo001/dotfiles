@@ -1262,7 +1262,9 @@ const read = async (
         const operand = args[shellOperand(args, flag)];
 
         // A script held in a variable is read too, beside the word that holds it.
-        for (const code of new Set([near, operand, assigned(operand ?? "", stmt.start)?.value])) {
+        const held = [near, operand].map((word) => assigned(word ?? "", stmt.start)?.value);
+
+        for (const code of new Set([near, operand, ...held])) {
           if (code !== undefined) await inner(code, allowed, place);
         }
       } else if (readsInput(args)) {
