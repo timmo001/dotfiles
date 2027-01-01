@@ -66,7 +66,8 @@ const commands = gen.constantFrom(
 
 propTest(
   "wrapping a command never loosens the guard's answer",
-  { seed: 1, maxRuns: 2000, timeout: 30_000 },
+  // No saved failures: a stale one changes which cases the seed draws, so runs would differ between checkouts.
+  { seed: 1, maxRuns: 2000, timeout: 30_000, failureDir: "none" },
   property(commands, wrappers, async (text, layers) => {
     const line = wrap(command(text), layers);
 
