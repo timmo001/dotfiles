@@ -116,23 +116,35 @@ Item {
   readonly property var mediaScreen: root.copied && !root.copyFront && !root.windowCounts[root.overlayName]
     ? null : root.screenNamed(root.mediaName)
 
-  // How many windows each output has, by name
-  readonly property var windowCounts: {
+  function countWindows(counted) {
     var counts = {}
     var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : []
     for (var i = 0; i < toplevels.length; i++) {
       var workspace = toplevels[i].workspace
       var monitor = workspace ? workspace.monitor : null
-      if (!monitor) continue
+      if (!monitor || !counted(toplevels[i])) continue
       var name = String(monitor.name || "")
       counts[name] = (counts[name] || 0) + 1
     }
     return counts
   }
 
-  // The agent screens with windows on them, the holding screen first
+  // browse leaves Chromium's New Tab page behind so Chromium doesn't quit
+  function isNewTab(toplevel) {
+    return !!toplevel.wayland && String(toplevel.wayland.appId) === "chromium"
+      && String(toplevel.title).toLowerCase() === "new tab - chromium"
+  }
+
+  // How many windows each output has, by name
+  readonly property var windowCounts: root.countWindows(function() { return true })
+  readonly property var newTabCounts: root.countWindows(root.isNewTab)
+
+  // The agent screens with something to show, the holding screen first
   readonly property var busyScreens: root.agentScreens
-    .filter(function(screen) { return (root.windowCounts[String(screen.name || "")] || 0) > 0 })
+    .filter(function(screen) {
+      var name = String(screen.name || "")
+      return (root.windowCounts[name] || 0) > (root.newTabCounts[name] || 0)
+    })
     .sort(function(a, b) {
       return String(a.name).localeCompare(String(b.name), "en", { numeric: true })
     })
@@ -810,7 +822,7 @@ Item {
     root.endAside()
   }
 
-  // The hidden screens that had windows when last settled
+  // The hidden screens that had something to show when last settled
   property var settledBusy: []
 
   readonly property var busyNames: {
@@ -819,7 +831,12 @@ Item {
     return names
   }
 
-  onBusyNamesChanged: settleTimer.restart()
+  // A string, so a page changing its title doesn't keep restarting the timer.
+  // The taken over screen counts until its last window goes, New Tab or not
+  readonly property string settleKey: root.busyNames.join()
+    + (root.windowCounts[root.takenName] ? " held" : "")
+
+  onSettleKeyChanged: settleTimer.restart()
 
   // A claim moves a window from AGENT to a new desk, which can leave nothing
   // busy for a moment, so only act once the screens have settled
@@ -831,7 +848,7 @@ Item {
       for (var i = 0; i < root.settledBusy.length; i++) {
         var name = root.settledBusy[i]
         if (busy.indexOf(name) !== -1) continue
-        // Its last window went: turn it off, which gives it back first when
+        // Nothing left to show: turn it off, which gives it back first when
         // it's taken over
         // Closing everything would end a copied workspace too
         if (name === root.overlayName) {
@@ -845,8 +862,9 @@ Item {
       // Nothing left on a flagged desk, so nothing waits there any more
       root.flagged = root.flagged.filter(function(name) { return busy.indexOf(name) !== -1 })
       if (root.busyScreens.length === 0 && (root.mode === "tile" || root.mode === "fullscreen")) root.mode = "overlay"
-      // Nothing left to do on a taken over desk, so give the pointer back
-      if (root.mode === "takeover" && root.takenName !== root.overlayName && root.takenName !== root.copyName && busy.indexOf(root.takenName) === -1)
+      // Nothing left to do on a taken over desk, so give the pointer back. A
+      // New Tab page keeps it, as you may have just opened one there
+      if (root.mode === "takeover" && root.takenName !== root.overlayName && root.takenName !== root.copyName && !root.windowCounts[root.takenName])
         Quickshell.execDetached(["dot", "agent", "screen", "give"])
     }
   }

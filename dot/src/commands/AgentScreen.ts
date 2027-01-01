@@ -939,10 +939,13 @@ const applyMode = Effect.fn("AgentScreen.applyMode")(function* (
   const windows = yield* clients;
   const running = yield* runningMirrors;
 
-  // One window per screen with something on it, as services, so this
+  // One window per screen with something to show, as services, so this
   // returns while they stay open
   for (const output of yield* agentOutputs) {
-    if (!windows.some((window) => window.monitor === output.id)) continue;
+    if (
+      windows.filter((window) => window.monitor === output.id).every(isNewTab)
+    )
+      continue;
 
     if (running.includes(mirrorUnit(output.name))) continue;
 
@@ -1475,8 +1478,13 @@ export const agentScreenTake = Effect.fn("AgentScreen.take")(function* (
     .filter((monitor) => isHiddenOutput(monitor.name))
     .toSorted(byTakeOrder(inFront === "workspace" ? COPY : MEDIA));
 
+  // An agent screen with only New Tab pages has nothing to take over for
   const busy = outputs.filter((output) =>
-    windows.some((window) => window.monitor === output.id),
+    windows.some(
+      (window) =>
+        window.monitor === output.id &&
+        !(isAgentOutput(output.name) && isNewTab(window)),
+    ),
   );
 
   const focused = all.find((monitor) => monitor.focused);
