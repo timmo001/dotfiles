@@ -5,6 +5,7 @@
  */
 import { posix } from "node:path";
 import type { File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
+import { withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, worktreeChange } from "./agent-worktrees";
@@ -697,17 +698,25 @@ const read = async (
         (resources.has(written) || (asWritten && resources.has(whole))),
     );
 
-    // The statement's own command comes first. Only the line's own `grep` counts, not one a wrapper or shell
-    // runs, not one on a line that may set where it is looked up, and not one whose output goes to a file.
+    // The statement's own command comes first. Only the line's own `grep`, `jq` or `git` counts, not one a wrapper
+    // or shell runs, and not one on a line that may set where it is looked up. Nor is text only text when the
+    // output goes to a file.
     const own = found.commands[from];
 
     if (own === undefined || depth > 0) continue;
 
     const setsPath = mentions("PATH") + mentions("path") > 0;
+    const redirected = writes.some((outer) => outer.start <= stmt.start && stmt.end <= outer.end);
 
-    if (own.program === "grep" && !setsPath && !writes.some((outer) => outer.start <= stmt.start && stmt.end <= outer.end)) {
-      const blanked = withoutText(own.args);
+    const blanked = setsPath
+      ? undefined
+      : own.program === "git"
+        ? withoutSettings(own.args, !redirected)
+        : /^(?:grep|jq)$/.test(own.program) && !redirected
+          ? withoutText(own.program, own.args)
+          : undefined;
 
+    if (blanked !== undefined) {
       found.commands[from] = { ...own, blanked };
       found.greps.set(written, blanked);
       found.greps.set(whole, blanked);
@@ -903,18 +912,35 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
   const textOnly = request.line !== undefined && !runsInput;
 
-  // What a `grep` is judged by: every rule, less the asks only its text matches. One that names `grep` stays.
-  const heeded = (blanked: string | undefined) =>
-    blanked === undefined || !textOnly
-      ? rules
-      : rules.filter(
-          (rule) => rule.effect !== "ask" || rule.resource.startsWith("grep") || wildcardMatch(blanked, rule.resource),
-        );
+  // What a `grep` or `jq` is judged by: every rule, less the asks only its text matches. One that names it stays.
+  // A `git` is judged by every rule.
+  const heeded = (blanked: string | undefined) => {
+    if (blanked === undefined || blanked.startsWith("git ") || !textOnly) return rules;
+
+    const [program = ""] = blanked.split(" ", 1);
+
+    return rules.filter(
+      (rule) => rule.effect !== "ask" || rule.resource.startsWith(program) || wildcardMatch(blanked, rule.resource),
+    );
+  };
+
+  // Whether the rules let this run, and list nothing of it for a prompt.
+  const passes = (command: string) => {
+    const rule = rules.findLast(
+      (rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(command, rule.resource),
+    );
+
+    return judge(command) === "allow" && (rule === undefined || rule.action === "*" || rule.effect === "allow");
+  };
 
   const commands = found.commands.map((command) => {
     const ownsTrust = command.text === owned;
     const applying = heeded(command.blanked);
-    const listed = listing(applying, command, ownsTrust);
+    // A `git` that runs without its harmless settings and what it looks for is listed for neither.
+    const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
+    const listed = plainGit
+      ? { effect: "allow" as const, as: command.text }
+      : listing(applying, command, ownsTrust);
 
     return {
       ...command,
@@ -959,16 +985,19 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const spaced = (command: string) => command.replace(/\s+/g, " ");
   const prompted = new Set(listed.map(spaced));
 
-  // Core's ask for a line's `grep` that only its text brought on.
+  // Core's ask for a line's `grep` or `jq` that only its text brought on, or for a `git` that only its harmless
+  // settings or what it looks for did.
   const onlyText = (resource: string) => {
     const text = resource.trim();
     const bare = text.replace(ASSIGNMENTS, "").replace(TRAILING_REDIRECTS, "");
     const known = [text, bare].find((form) => found.greps.has(form));
     const blanked = known === undefined || found.others.has(known) ? undefined : found.greps.get(known);
 
-    return (
-      blanked !== undefined && judge(resource) === "ask" && evaluateRules(heeded(blanked), "shell", resource) === "allow"
-    );
+    if (blanked === undefined || judge(resource) !== "ask") return false;
+
+    return blanked.startsWith("git ")
+      ? textOnly && passes(blanked)
+      : evaluateRules(heeded(blanked), "shell", resource) === "allow";
   };
 
   const scratch =
@@ -996,13 +1025,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   const onlyBody = (resource: string) => {
     const without = bodies?.get(resource.trim());
 
-    if (without === undefined || judge(resource) !== "ask" || judge(without) !== "allow") return false;
-
-    const rule = rules.findLast(
-      (rule) => wildcardMatch(LISTED_ACTION, rule.action) && wildcardMatch(without, rule.resource),
-    );
-
-    return rule === undefined || rule.action === "*" || rule.effect === "allow";
+    return without !== undefined && judge(resource) === "ask" && passes(without);
   };
 
   const settles = (resource: string) => {
