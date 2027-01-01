@@ -33,6 +33,7 @@ jobs:
           filters: |
             dot:
               - 'dot/**'
+              - 'agents/.config/opencode/plugins/**'
               - 'mise.toml'
               - '.github/actions/setup-mise/**'
               - 'package.json'
@@ -59,6 +60,10 @@ jobs:
 
       - name: Type check
         run: mise run dot:typecheck
+
+      - name: Type check OpenCode plugins
+        working-directory: agents/.config/opencode/plugins
+        run: bun run typecheck
 
   oxlint:
     runs-on: ubuntu-latest
