@@ -205,7 +205,7 @@ describe("a command under dot run", () => {
   test.each([
     "dot run --timeout '5 minutes' -- bun x.ts",
     "env X=1 dot run --timeout 5s -- bun x.ts",
-  ])("runs: %s", async (line) => {
+  ])("reads through: %s", async (line) => {
     expect(await under(line)).toBe("allow");
   });
 
@@ -225,7 +225,7 @@ describe("a program in a variable", () => {
     'A="$HOME/sdk/adb -s x"; ${=A} shell ls',
     "ssh -o BatchMode=yes 192.168.1.$h hostname",
     "mise exec -- which bun gh",
-  ])("runs: %s", async (line) => {
+  ])("reads through: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });
 
@@ -268,7 +268,7 @@ describe("a command another one is given to run", () => {
     "flock 9",
     'systemd-run --user --unit "$unit" ls',
     "git -c user.name=a log",
-  ])("runs: %s", async (line) => {
+  ])("reads through: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });
 });
@@ -598,7 +598,7 @@ describe("a git's settings and what it only looks for", () => {
     'git -C /r log --grep "a -c b"',
     "git -C /r log -S'ha core restart'",
     "jq 'test(\"ha core restart\")' f",
-  ])("runs: %s", async (line) => {
+  ])("reads through: %s", async (line) => {
     expect(await judgeLine(line)).toMatchObject({
       effect: "allow",
       listed: [],
