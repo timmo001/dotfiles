@@ -240,7 +240,15 @@ const ruleFor = (rules: readonly PermissionRule[], command: string): PermissionR
 
 /** Adds to the commands found from `from` on what only their wrapper knows. */
 const mark = (found: Found, from: number, known: Pick<Command, "guessed" | "fed" | "input">) => {
-  const marked = found.commands.slice(from).map((command) => ({ ...command, ...known }));
+  const marked = found.commands.slice(from).map((command) => {
+    const fills = (placeholders: readonly string[] = []) =>
+      placeholders.some((item) => command.args.some((word) => word.value.includes(item)));
+
+    // An `xargs` inside a script already says what its command is given, unless the outer one fills a word of it.
+    const own = command.input?.length && (command.fed?.length === 0 || fills(command.fed)) && !fills(known.fed);
+
+    return own ? { ...command, ...known, fed: command.fed, input: command.input } : { ...command, ...known };
+  });
 
   found.commands.splice(from, marked.length, ...marked);
 };
