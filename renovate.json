@@ -50,12 +50,6 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "Hold global Python on 3.14 until pyyaml publishes Python 3.15 wheels for yamllint.",
-      "matchFileNames": ["mise/.config/mise/config.toml"],
-      "matchDepNames": ["python"],
-      "allowedVersions": "<3.15"
-    },
-    {
       "description": "Hold the docs Cloudflare adapter on 14.x until Blume and docs-kit read 15.x's build output, which no longer writes dist/server/wrangler.json.",
       "matchFileNames": ["docs/package.json"],
       "matchPackageNames": ["@astrojs/cloudflare"],
