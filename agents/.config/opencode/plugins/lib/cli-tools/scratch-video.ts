@@ -74,8 +74,8 @@ const output = (args: readonly string[], home: string): string | undefined => {
     const attached = word === "-o" ? undefined : (longValue ?? short);
     const value = attached ?? args[(index += 1)];
 
-    // The shell leaves a `~` further into a word as it is.
-    if (value === undefined || value.startsWith(attached === undefined ? "-" : "~")) return undefined;
+    // The shell leaves a `~` further into a word as it is, and clap reads a separate `-` word as a flag.
+    if (value === undefined || (attached === undefined ? /^["']?-/.test(value) : value.startsWith("~"))) return undefined;
 
     if (flag === "--out") {
       const path = fixedPath(value, home);
