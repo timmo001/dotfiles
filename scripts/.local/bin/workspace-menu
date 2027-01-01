@@ -2,9 +2,10 @@
 
 set -euo pipefail
 
+modes="$(dot workspace setup --list-modes)"
 options=()
 
-for mode in $(dot workspace setup --list-modes); do
+for mode in $modes; do
   case "$mode" in
     normal)
       options+=('󰋜  Normal')
