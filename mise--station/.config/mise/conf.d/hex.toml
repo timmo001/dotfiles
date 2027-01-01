@@ -1,0 +1,8 @@
+# Hex's command only, so agents here can read Hex Annotate captures: no service,
+# launcher or login entry. The other machines have it from pacman. Bump the
+# version, url and checksum together, from https://anoma.ly/release/hex/desktop/stable.json.
+[tools."http:hex"]
+version = "3.9.1"
+url = "https://anoma.ly/release/hex/files/c954afdfa9cc596fe56c4b8cd4f7c48a72544ff62c453c1ab85669a2d8a5889e/hex"
+checksum = "sha256:c954afdfa9cc596fe56c4b8cd4f7c48a72544ff62c453c1ab85669a2d8a5889e"
+bin = "hex"
