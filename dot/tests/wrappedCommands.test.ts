@@ -484,6 +484,12 @@ describe("a command another one is given to run", () => {
     expect(await effect(line)).toBe("deny");
   });
 
+  test("fills an outer xargs's placeholder under one with none", async () => {
+    expect(
+      await effect("echo restart | xargs -I% xargs -a /etc/hostname ha core %"),
+    ).toBe("ask");
+  });
+
   test.each([
     "false && V=ls; $V rm -rf /",
     "true || V=ls; $V gh auth login",

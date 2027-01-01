@@ -1586,11 +1586,12 @@ const read = async (
 
           if (found_ === "xargs") {
             // An earlier `xargs` with no placeholder still adds its words to the end, whatever a later one fills.
-            // Where both name one, a word may hold either.
+            // Where both name one, a word may hold either. An outer one still fills a later command that names it.
             const mine = ownPlaceholders(own);
             const appended = from !== undefined && placeholders.length === 0;
+            const named = own.slice(at ?? own.length).some((item) => placeholders.some((p) => item.value.includes(p)));
 
-            placeholders = appended || mine.length === 0 ? [] : [...placeholders, ...mine];
+            placeholders = appended || (mine.length === 0 && !named) ? [] : [...placeholders, ...mine];
             from ??= found.commands.length;
             noteXargs(own, index);
           }
