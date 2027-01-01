@@ -271,7 +271,9 @@ const variables: readonly Wrap[] = [
         ? compound(`export A${depth}=1; ${inner.text}`, inner.needs)
         : compound(`V${depth}=${program}; $V${depth} ${rest}`, inner.needs);
 
-    return branch === undefined ? held : around(branch[0], branch[1])(held, depth);
+    return branch === undefined
+      ? held
+      : around(branch[0], branch[1])(held, depth);
   }),
   // The whole script held in a variable, for a shell that takes it after `-c` or after a name attached to `-o`.
   ...[
