@@ -77,7 +77,7 @@ hl.window_rule({
 })
 
 -- A popup opened at an address of its own misses that rule. This one holds it,
--- and is only on for the moment such a popup opens.
+-- and is only on for the moment such a window opens.
 local agent_popups = hl.window_rule({
   name = "agent-browser-popups",
   match = { class = "^(chromium)$" },
@@ -133,6 +133,25 @@ local function stop_awaiting(address)
   awaited[address] = nil
   agent_popups:set_enabled(next(awaited) ~= nil)
 end
+
+local function await(address)
+  local mine = {}
+  awaited[address] = mine
+  agent_popups:set_enabled(true)
+  hl.timer(function()
+    if awaited[address] == mine then
+      stop_awaiting(address)
+    end
+  end, { timeout = 1000, type = "oneshot" })
+end
+
+-- A browse page can load before its window opens, so it opens under the page's
+-- title and the first rule misses it. It's still about:blank until then
+hl.on("window.title", function(window)
+  if not window.mapped and window.class == "chromium" and window.title == "about:blank - Chromium" then
+    await(window.address)
+  end
+end)
 
 -- Enter, keypad Enter and both Super keys, by XKB keycode: what launches a
 -- browser from elsewhere. Other typing only counts inside their own Chromium
@@ -201,16 +220,12 @@ hl.on("window.urgent", function(window)
 
   popups[window.address] = true
 
-  -- With no agent windows there's no agent page to have opened it
+  -- With no agent windows there's no agent page to have opened it. Any other
+  -- popup is let go again, as a blank one was about:blank above
   if has_agent_window() and not clicked_window() and (agent_activated.get() or not user_input.get()) then
-    local address, mine = window.address, {}
-    awaited[address] = mine
-    agent_popups:set_enabled(true)
-    hl.timer(function()
-      if awaited[address] == mine then
-        stop_awaiting(address)
-      end
-    end, { timeout = 1000, type = "oneshot" })
+    await(window.address)
+  else
+    stop_awaiting(window.address)
   end
 end)
 
