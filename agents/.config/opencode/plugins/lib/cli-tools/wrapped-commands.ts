@@ -464,8 +464,13 @@ const flockProgram = (words: readonly Arg[]): number | undefined => {
 
   if (file === undefined) return undefined;
 
+  const next = words[file + 1]?.value ?? "";
+
   // `-c` takes a script, which is read as one.
-  return words[file + 1]?.value.startsWith("-") ? words.length : file + 1;
+  if (next === "-c" || next === "--command") return words.length;
+
+  // `flock` would run any other word with a dash there, `--` too, so what runs isn't known.
+  return next.startsWith("-") ? undefined : file + 1;
 };
 
 /**
