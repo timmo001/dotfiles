@@ -282,7 +282,7 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
     }
   };
 
-  const value = word.parts.map((part) => text(part, false)).join("");
+  const value = word.parts.map((part) => text(part, heredoc)).join("");
   const raw = source(word);
 
   // `$=name` and the like expand in zsh, though they read as text.
