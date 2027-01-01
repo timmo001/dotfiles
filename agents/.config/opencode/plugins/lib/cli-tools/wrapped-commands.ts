@@ -47,8 +47,8 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 
 /** Programs that run another one named somewhere after them. */
 const RUNNERS = new Set([
-  "builtin", "command", "doas", "dot", "env", "exec", "find", "flock", "mise", "nice", "nocorrect", "noglob", "nohup",
-  "pkexec", "setsid", "ssh", "stdbuf", "sudo", "systemd-run", "time", "timeout", "xargs",
+  "builtin", "command", "doas", "dot", "env", "exec", "find", "flock", "ionice", "mise", "nice", "nocorrect", "noglob",
+  "nohup", "pkexec", "setsid", "ssh", "stdbuf", "sudo", "systemd-run", "time", "timeout", "xargs",
 ]);
 
 const USUAL_FOLDERS = /^(?:\/usr(?:\/local)?)?\/s?bin\//;
@@ -83,6 +83,7 @@ const OPTIONS = new Map<string, readonly [short: string, long: string]>([
       "shared exclusive unlock nonblock nonblocking nb timeout: wait: conflict-exit-code: close no-fork verbose fcntl start: length: help version",
     ],
   ],
+  ["ionice", ["c:n:p:P:u:thV", "class: classdata: pid: pgid: uid: ignore help version"]],
   ["nice", ["0123456789n:", "adjustment: help version"]],
   ["nocorrect", ["", ""]],
   ["noglob", ["", ""]],
@@ -143,7 +144,7 @@ const TIME_LIMIT = 1000;
 
 /** What, without the parser, may be running a command the rules can't see. */
 const MAY_WRAP =
-  /^\s*(?:[<>!&]|\S*[=$`\\'"]|(?:\S*\/)?(?:(?:env|bash|sh|zsh|dash|eval|xargs|timeout|nice|setsid|stdbuf|time|command|exec|nohup|builtin|noglob|nocorrect|sudo|pkexec|doas|flock|systemd-run)(?![\w.-])|find\s[\s\S]*-(?:exec|ok)|mise\s[\s\S]*?\b(?:exec|x)\b|dot\s+run\b|ssh\s+\S+\s+\S))/;
+  /^\s*(?:[<>!&]|\S*[=$`\\'"]|(?:\S*\/)?(?:(?:env|bash|sh|zsh|dash|eval|xargs|timeout|nice|ionice|setsid|stdbuf|time|command|exec|nohup|builtin|noglob|nocorrect|sudo|pkexec|doas|flock|systemd-run)(?![\w.-])|find\s[\s\S]*-(?:exec|ok)|mise\s[\s\S]*?\b(?:exec|x)\b|dot\s+run\b|ssh\s+\S+\s+\S))/;
 
 export type Parse = (source: string) => Promise<Script>;
 
@@ -498,6 +499,15 @@ const flockProgram = (words: readonly Arg[]): number | undefined => {
   return next.startsWith("-") ? undefined : file + 1;
 };
 
+/** Where `ionice`'s program comes: past its options, or past the last word when one of them names a process. */
+const ioniceProgram = (words: readonly Arg[]): number | undefined => {
+  const at = pastOptions("ionice", words);
+
+  return at !== undefined && words.slice(1, at).some((word) => /^(?:-t*[pPu]|--(?:pid|pgid|uid)(?:=|$))/.test(word.value))
+    ? words.length
+    : at;
+};
+
 /**
  * Where the commands a `find`'s `-exec`, or a `mise exec`'s `--`, hands on start among its words, beside whatever the
  * other words say.
@@ -519,6 +529,7 @@ const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefi
   ["env", (words) => readEnv(words).program],
   ["dot", dotProgram],
   ["flock", flockProgram],
+  ["ionice", ioniceProgram],
 ]);
 
 /**
