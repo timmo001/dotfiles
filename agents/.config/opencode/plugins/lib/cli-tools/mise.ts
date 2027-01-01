@@ -19,7 +19,7 @@ const cwd = (input: { readonly directory?: string }, context: { readonly directo
 const mise = (
   args: readonly string[],
   dir: string,
-  options: { json?: boolean; timeout?: Duration.Input; mergeStderr?: boolean; scoped?: boolean } = {},
+  options: { json?: boolean; timeout?: Duration.Input; mergeStderr?: boolean; scoped?: { readonly sessionID: string } } = {},
 ) =>
   runCliOutput("mise", ["--yes", ...args], {
     cwd: dir,
@@ -123,7 +123,7 @@ export const miseNamespace: ClientNamespace = {
         mise(
           ["run", ...input.tasks.flatMap((task, index) => [...(index > 0 ? [":::"] : []), task.name, ...(task.args ?? [])])],
           cwd(input, context),
-          { timeout: "30 minutes", mergeStderr: true, scoped: true },
+          { timeout: "30 minutes", mergeStderr: true, scoped: context },
         ),
     }),
     tool({
