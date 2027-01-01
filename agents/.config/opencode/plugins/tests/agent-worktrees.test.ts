@@ -1,5 +1,5 @@
 // oxlint-disable timmo-effect/prefer-platform-services -- these drive real git repositories and files directly
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -463,6 +463,20 @@ const judgeRemoval = async (line: string) =>
     })
   ).effect;
 
+/** Runs `checks` with every wait a twentieth as long, so one that waits git out doesn't take the full 30 seconds. */
+const hurried = async (checks: () => Promise<void>) => {
+  const wait = globalThis.setTimeout;
+  const sooner = (run: () => void, ms = 0) => wait(run, ms / 20);
+
+  const spy = spyOn(globalThis, "setTimeout").mockImplementation(Object.assign(sooner, wait));
+
+  try {
+    await checks();
+  } finally {
+    spy.mockRestore();
+  }
+};
+
 for (const [how, instead] of [
   ["fails", "exit 1"],
   ["is too slow", "exec sleep 3"],
@@ -471,16 +485,20 @@ for (const [how, instead] of [
   test(`a removal or move by short name is refused when git's list of worktrees ${how}`, async () => {
     await gitThatFails("worktree list", instead);
 
-    expect(await change("git worktree remove theirs")).toHaveProperty("refusal");
-    expect(await change(`git worktree move theirs ${scratch}/x`)).toHaveProperty("refusal");
-    expect(await judgeRemoval("git worktree remove theirs")).toBe("deny");
+    await hurried(async () => {
+      expect(await change("git worktree remove theirs")).toHaveProperty("refusal");
+      expect(await change(`git worktree move theirs ${scratch}/x`)).toHaveProperty("refusal");
+      expect(await judgeRemoval("git worktree remove theirs")).toBe("deny");
+    });
   }, 20_000);
 
   test(`a removal asks when git's answer about its commits ${how}`, async () => {
     await gitThatFails("log -g", instead);
 
-    expect(await change(`git worktree remove ${theirs}`)).toEqual({ ...nothing, unjudged: true });
-    expect(await judgeRemoval(`git worktree remove ${theirs}`)).toBe("ask");
+    await hurried(async () => {
+      expect(await change(`git worktree remove ${theirs}`)).toEqual({ ...nothing, unjudged: true });
+      expect(await judgeRemoval(`git worktree remove ${theirs}`)).toBe("ask");
+    });
   }, 20_000);
 }
 
