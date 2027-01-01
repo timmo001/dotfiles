@@ -201,6 +201,8 @@ describe("a runner's options and their values", () => {
     "/usr/bin/time -o out.txt $CMD",
     "bash -c 'timeout -s KILL 5 $CMD'",
     "mise exec node@22 -- $CMD",
+    "env X=1 mise exec node@22 -- $CMD",
+    'mise exec "$TOOL" -- ls',
     "sudo find . -exec $CMD {} \\;",
     "env X=1 find . -execdir $CMD {} +",
     "env ${CMD:=gh} auth token",

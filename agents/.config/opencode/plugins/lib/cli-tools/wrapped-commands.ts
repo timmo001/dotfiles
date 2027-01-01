@@ -428,19 +428,25 @@ const systemdProgram = (words: readonly Arg[]): number => {
   return at;
 };
 
-/** Where the program of a `mise exec` or `mise x` comes: after its `--`. */
-const miseProgram = (words: readonly Arg[]): number | undefined => {
+/**
+ * Where the commands a `find`'s `-exec`, or a `mise exec`'s `--`, hands on start among its words, beside whatever the
+ * other words say.
+ */
+const handedOn = (name: string, words: readonly Arg[]): readonly number[] => {
+  if (name === "find") return words.flatMap((word, at) => (FIND_RUNS.test(word.value) ? [at + 1] : []));
+
+  if (name !== "mise") return [];
+
   const exec = words.findIndex((word) => /^(?:exec|x)$/.test(word.value));
   const dash = words.findIndex((word, index) => index > exec && word.raw === "--");
 
-  return exec > 0 && dash > 0 ? dash + 1 : undefined;
+  return exec > 0 && dash > 0 ? [dash + 1] : [];
 };
 
 /** Where a runner's own words say its program is, by the runners whose words do. */
 const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefined>([
   ...[...OPTIONS.keys()].map((name) => [name, (words: readonly Arg[]) => pastOptions(name, words)] as const),
   ["env", (words) => readEnv(words).program],
-  ["mise", miseProgram],
   ["dot", dotProgram],
   ["flock", flockProgram],
   ["systemd-run", systemdProgram],
@@ -963,13 +969,15 @@ const read = async (
       // Where `sudo`'s program starts, past its options and their values.
       let start = SUDO.test(name) ? first : undefined;
 
-      // Where each command a wrapped `find` runs starts.
-      const runs = new Set<number>();
+      // Where each command a wrapped `find` or `mise exec` hands on starts.
+      const runs = new Set(
+        name === "mise" ? handedOn(name, words).map((at) => at - (words.length - segment.length)) : [],
+      );
 
       for (const [index, word] of segment.entries()) {
         if (overBudget(found)) break;
 
-        // No program comes this far into a runner's words, bar one a `find` runs.
+        // No program comes this far into a runner's words, bar one that is handed on.
         if (index >= MAX_WORDS && !runs.has(index)) continue;
 
         // What follows `mise exec -- which` is what it looks up, not what it runs.
@@ -985,7 +993,7 @@ const read = async (
         // A quoted or escaped name where a runner's program goes is refused, as it is at the start of a line.
         if (
           atProgram &&
-          placed &&
+          (placed || runs.has(index)) &&
           program === word &&
           word.plain &&
           word.raw !== word.value &&
@@ -1025,10 +1033,8 @@ const read = async (
             }
           }
 
-          if (atProgram && found_ === "find") {
-            for (const [ownIndex, item] of own.entries()) {
-              if (FIND_RUNS.test(item.value)) runs.add(inSegment(ownIndex + 1));
-            }
+          if (atProgram) {
+            for (const ownIndex of handedOn(found_, own)) runs.add(inSegment(ownIndex));
           }
 
           if (found_ === "xargs") {
