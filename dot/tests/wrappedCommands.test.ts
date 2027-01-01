@@ -431,6 +431,11 @@ describe("a command another one is given to run", () => {
     "git -c core.pager=/tmp/x log",
     "git -C /r --config-env=core.pager=X log",
     "bash -c 'git -c alias.x=y x'",
+    "bash /dev/stdin <<'EOF'\ngh pr comment 1\nEOF",
+    "cat <<'EOF' | zsh /proc/self/fd/0\ngh pr comment 1\nEOF",
+    ". /dev/fd/0 <<'EOF'\ngh pr comment 1\nEOF",
+    "echo 'gh pr comment 1' | source /dev/stdin",
+    "echo 'gh pr comment 1' | ssh host bash /dev/stdin",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -440,6 +445,7 @@ describe("a command another one is given to run", () => {
     "echo 'gh pr comment 1' | grep gh",
     "flock /tmp/l timeout 60 ls",
     "echo 'gh pr comment 1' | bash script.sh -s",
+    "source ./env.sh <<'EOF'\ngh pr comment 1\nEOF",
     "cat <<'EOF' | ssh -o BatchMode=yes box 'cat > notes'\ngh pr comment 1\nEOF",
     'flock "$lock" ls',
     "flock 9",
