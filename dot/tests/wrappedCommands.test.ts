@@ -447,6 +447,15 @@ describe("a command another one is given to run", () => {
   });
 
   test.each([
+    'O=-n; flock "$O" /tmp/opencode/a.lock rm -rf /',
+    "O=${O:--n}; flock $O a.lock rm -rf /",
+    'O=-n; W=-x; flock "$O" "$W" a.lock rm -rf /',
+    'O=-n; env flock "$O" a.lock rm -rf /',
+  ])("reads a flock variable as an option too: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test.each([
     "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | grep gh",
     "flock /tmp/l timeout 60 ls",
@@ -454,6 +463,10 @@ describe("a command another one is given to run", () => {
     "source ./env.sh <<'EOF'\ngh pr comment 1\nEOF",
     "cat <<'EOF' | ssh -o BatchMode=yes box 'cat > notes'\ngh pr comment 1\nEOF",
     'flock "$lock" ls',
+    'flock "$DIR/x.lock" bun test',
+    'flock "$lock" ls "$dir"',
+    'flock "$lock" grep "rm" notes.md',
+    'flock "$lock" grep "gh auth login" notes.md',
     "flock 9",
     'systemd-run --user --unit "$unit" ls',
     "git -c user.name=a log",
