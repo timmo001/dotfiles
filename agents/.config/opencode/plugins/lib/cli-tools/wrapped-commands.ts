@@ -18,7 +18,14 @@ import {
   strictest,
   wildcardMatch,
 } from "./permission-policy";
-import { DISGUISED_MESSAGE, lookedUp, miseWhichMessage, SECRETS_MESSAGE, shellGuidance } from "./shell-steer";
+import {
+  DISGUISED_MESSAGE,
+  lookedUp,
+  miseWhichMessage,
+  SECRETS_MESSAGE,
+  shellGuidance,
+  UNREAD_BRIDGE_MESSAGE,
+} from "./shell-steer";
 
 /** The action whose `ask` rules name the commands that get a prompt of their own. */
 export const LISTED_ACTION = "shell.listed";
@@ -1170,6 +1177,13 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   }
 
   if (worktreeRefusal !== undefined) return { effect: "deny", message: worktreeRefusal, listed: [] };
+
+  // `ha-bridge` takes its domain and subcommand written out, so one that can't be read is refused, not asked.
+  const hidden = commands.some(
+    (command) => !command.guessed && posix.basename(command.program) === "ha-bridge" && hidesSubcommand(command),
+  );
+
+  if (hidden) return { effect: "deny", message: UNREAD_BRIDGE_MESSAGE, listed: [] };
 
   if (directories.includes("deny")) {
     return { effect: "deny", message: "`env` moves to a directory the permission rules deny.", listed: [] };
