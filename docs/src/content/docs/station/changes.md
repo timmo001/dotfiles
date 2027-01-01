@@ -65,7 +65,7 @@ None.
 
 ## Changed files
 
-104 files in both branches with different contents.
+106 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -79,7 +79,9 @@ None.
 | `agents/.config/opencode/plugins/cli-tools.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-11fc461e58a5399f99eb9bc8e49fbbb20a17e79cf85eb5635f2fb4db084f2666), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/cli-tools.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/cli-tools.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/denial-message.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-3c7104f7f7c9530f54304a8837e5baf9f2e440ef7cdb9d8855b1cda59bb00a28), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/denial-message.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/denial-message.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/git.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-f312e20832f2d84576703f1fc2ff4146cf568f50c413cb160afc03c9da5f5ee2), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/git.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git.ts) |
+| `agents/.config/opencode/plugins/lib/cli-tools/jobs.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-3b9fc9d7cae9139ef7a55567ad564d86d0d0968a841d1873e2f343e2f3f99c72), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/jobs.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/jobs.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/mise.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-e4cb2a5c880e204e6ef36014fe49a49741312a1b2d2f0f102f5f1d2eef6b7ceb), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/mise.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/mise.ts) |
+| `agents/.config/opencode/plugins/lib/cli-tools/package-managers.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-c35de1cfd502d584b77fae13a63d09fcff18c24303b2f70ccd035ce7993bfa82), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/package-managers.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/package-managers.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/permission-policy.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-cefadf11f51fbe207effd337f3ad15cd36d657be05e4bd954bd8dcd1f066ca6c), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/permission-policy.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/permission-policy.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/shell-nudge.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-df849f2f495080c62a413ac73fd24be79e997b08a342c70e2b4744530a7cad7d), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/shell-nudge.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/shell-nudge.ts) |
 | `agents/.config/opencode/plugins/lib/cli-tools/shell-steer.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-92676460a90d5cccaf9f3682d9696c321b479252a94a5e9e2d53dbc9ee9f53d4), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/agents/.config/opencode/plugins/lib/cli-tools/shell-steer.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/shell-steer.ts) |
@@ -176,7 +178,7 @@ None.
 
 ## Added files
 
-106 files only on this branch.
+107 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -199,6 +201,7 @@ None.
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/mise-which.test.ts)
 - [`agents/.config/opencode/plugins/tests/own-trust.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/own-trust.test.ts)
+- [`agents/.config/opencode/plugins/tests/unit-description.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/unit-description.test.ts)
 - [`agents/.config/opencode/plugins/tests/whole-deletes.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/whole-deletes.test.ts)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/scripts/generate-distro-diff.ts)
