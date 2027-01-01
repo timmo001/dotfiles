@@ -1874,10 +1874,15 @@ const judgeReading = async (
       : undefined;
 
   // As for a `mise trust`, only a line that runs it once.
+  const videos =
+    video === undefined ? [] : found.commands.filter((command) => spaced(command.text) === spaced(video.command));
+
+  // Quotes don't hide it from a rule that names more of it.
   const exported =
     video !== undefined &&
     writable(video.out) &&
-    found.commands.filter((command) => spaced(command.text) === spaced(video.command)).length === 1
+    videos.length === 1 &&
+    videos.every(({ text, unquoted }) => asksForForm(text, VIDEO_RULE) && asksForForm(unquoted, VIDEO_RULE))
       ? spaced(video.command)
       : undefined;
 
@@ -1886,10 +1891,7 @@ const judgeReading = async (
     const ownsTrust = reads || command.text === owned;
     const applying = heeded(command.blanked);
 
-    const exports =
-      spaced(command.text) === exported &&
-      asksForForm(command.text, VIDEO_RULE) &&
-      shellEffect(applying, command) !== "deny";
+    const exports = spaced(command.text) === exported && shellEffect(applying, command) !== "deny";
 
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
