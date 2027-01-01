@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# mise postinstall for the Bloodshot and blood-sound sources: add the Blood each one
+# pins (and Bloodshot's wgpu-native), so a blood-studio copy builds as it is.
+set -euo pipefail
+
+prefix=${MISE_TOOL_INSTALL_PATH:?MISE_TOOL_INSTALL_PATH is not set}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+case ${1-} in
+bloodshot)
+  # Upstream checks Blood and its packages against checksums it carries.
+  "$prefix/scripts/install-toolchain.sh"
+
+  # The version Bloodshot 0.1.x builds against, and GitHub's digest for the asset.
+  wgpu=29.0.1.1
+  digest=95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
+  archive='wgpu-linux-x86_64-release.zip'
+  curl -fL --progress-bar -o "$tmp/$archive" \
+    "https://github.com/gfx-rs/wgpu-native/releases/download/v$wgpu/$archive"
+  echo "$digest  $tmp/$archive" | sha256sum -c --quiet -
+  mkdir -p "$prefix/.toolchain/wgpu"
+  bsdtar -xf "$tmp/$archive" -C "$prefix/.toolchain/wgpu"
+
+  # With Blood in place, setup only checks the system libraries a film links against.
+  WGPU_HOME=$prefix/.toolchain/wgpu "$prefix/scripts/bloodshot" setup ||
+    echo "Bloodshot films won't build until what's listed above is installed" >&2
+  rm -rf "$prefix/target"
+  ;;
+blood-sound)
+  pin=$(sed -n 's/^ *toolchain: *"\([0-9.]*\)".*/\1/p' "$prefix/workspace.blood")
+  [[ -n $pin ]] || {
+    echo "no Blood pin in $prefix/workspace.blood" >&2
+    exit 1
+  }
+  archive=blood-$pin-linux-x86_64.tar.gz
+  base=https://github.com/anomalyco/blood/releases/download/v$pin
+  curl -fsSL -o "$tmp/SHA256SUMS.txt" "$base/SHA256SUMS.txt"
+  curl -fL --progress-bar -o "$tmp/$archive" "$base/$archive"
+  (cd "$tmp" && grep " $archive\$" SHA256SUMS.txt | sha256sum -c --quiet -)
+  mkdir -p "$prefix/.toolchain/blood-$pin"
+  tar -xzf "$tmp/$archive" -C "$prefix/.toolchain/blood-$pin"
+  ;;
+*)
+  echo "usage: blood-source-postinstall bloodshot|blood-sound" >&2
+  exit 2
+  ;;
+esac
