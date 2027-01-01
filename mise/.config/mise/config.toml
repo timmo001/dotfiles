@@ -69,6 +69,8 @@ ollama = { version = "latest", minimum_release_age = "0s" }
 # Blood, a pre-alpha language; the blood skill drives it. Needs Clang 16+.
 "github:anomalyco/blood" = { version = "latest", minimum_release_age = "0s" }
 "github:anomalyco/opentunnel" = { version = "latest", minimum_release_age = "0s" }
+# Compares two commands' speed, for benchmarks; npm's unscoped "strobe" is something else.
+"npm:@hona/strobe" = "latest"
 uv = { version = "latest", minimum_release_age = "0s" }
 # OpenCode is an AI tool like the rest: always the latest. Renovate bumps the plugin packages
 # straight away and the anomalyco/opencode tooling drift review keeps the plugins compliant.
