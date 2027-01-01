@@ -223,6 +223,27 @@ describe("a runner's options and their values", () => {
   });
 
   test.each([
+    "env X=1 'gh' auth token",
+    "env X=1 \\gh auth token",
+    "sudo 'gh' auth token",
+    "nice 'gh' auth token",
+    "xargs -I{} 'gh' auth token",
+    "sudo find . -exec 'gh' auth token \\;",
+    "gh 'auth' token",
+    "env X=1 gh 'auth' token",
+  ])("refuses a quoted name or word as it does a plain one: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test("asks about quoted words a rule asks about plainly", async () => {
+    const pushes = [...rules, shell("git push*", "ask")];
+    const line = "git 'push' origin main";
+    const verdict = await judgeShell({ resources: [line], line, incoming: "allow", rules: pushes, parser });
+
+    expect(verdict.effect).toBe("ask");
+  });
+
+  test.each([
     'sudo find "$DIR" -type f',
     'sudo find "src" -type f',
     'env LC_ALL=C find "docs" -name "*.md"',

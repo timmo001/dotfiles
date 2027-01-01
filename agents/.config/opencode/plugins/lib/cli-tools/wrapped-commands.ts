@@ -896,6 +896,9 @@ const read = async (
       let first =
         name === "find" ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - (words.length - segment.length);
 
+      // Whether that's from the runner's words, rather than a guess at which word could be a program.
+      const placed = name === "find" || ownProgram !== undefined;
+
       // Where `sudo`'s program starts, past its options and their values.
       let start = SUDO.test(name) ? first : undefined;
 
@@ -917,6 +920,19 @@ const read = async (
         const program = held?.[0] ?? word;
 
         if (index === start) spot(program);
+
+        // A quoted or escaped name where a runner's program goes is refused, as it is at the start of a line.
+        if (
+          atProgram &&
+          placed &&
+          program === word &&
+          word.plain &&
+          word.raw !== word.value &&
+          !word.value.includes("/") &&
+          !NOT_A_PROGRAM.test(word.value)
+        ) {
+          found.denied ??= DISGUISED_MESSAGE;
+        }
 
         if (!atProgram && NOT_A_PROGRAM.test(program.value)) continue;
 
@@ -1298,6 +1314,20 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     return judge(command) === "allow" && (rule === undefined || rule.action === "*" || rule.effect === "allow");
   };
 
+  // A command with quoted or escaped words is also judged as if typed plainly. A rule that names it as written keeps
+  // its allow, but a deny of the plain form stands.
+  const shellEffect = (applying: readonly PermissionRule[], command: Command): PermissionEffect => {
+    const raw = evaluateRules(applying, "shell", command.text);
+
+    if (command.unquoted === command.text) return raw;
+
+    const plain = evaluateRules(applying, "shell", command.unquoted);
+
+    if (plain === "deny") return "deny";
+
+    return raw === "allow" && namedAllow(applying, command.text) ? raw : strictest([raw, plain]);
+  };
+
   const commands = found.commands.map((command) => {
     const reads = readsTrust(command.program, command.args) || command === untrust;
     const ownsTrust = reads || command.text === owned;
@@ -1314,7 +1344,9 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
       shell:
         ownsTrust && asksForForm(command.text, TRUST_RULE)
           ? ("allow" as const)
-          : evaluateRules(applying, "shell", command.text),
+          : shellEffect(applying, command),
+      // What core was asked about: the command as written.
+      written: evaluateRules(applying, "shell", command.text),
       reads,
       listed: listed.effect,
       listedAs: listed.as,
@@ -1327,9 +1359,11 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   if (found.denied !== undefined) return { effect: "deny", message: found.denied, listed: [] };
 
   if (denied !== undefined) {
-    const guidance = shellGuidance(denied.text);
+    const guidance = shellGuidance(denied.text) ?? shellGuidance(denied.unquoted);
+    // Core refuses one of the line's own commands by itself, unless only its plain form is denied.
+    const refused = denied.seen && (denied.unquoted === denied.text || denied.written === "deny");
 
-    const message = denied.seen
+    const message = refused
       ? undefined
       : `The command it wraps, \`${denied.text}\`, is denied by the permission rules.${guidance === undefined ? "" : ` ${guidance}`}`;
 
@@ -1444,7 +1478,10 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
 
   const asks = commands.filter(
     (command) =>
-      !command.seen && !command.covered && command.shell === "ask" && !formOnly(command),
+      (!command.seen || (command.unquoted !== command.text && command.written === "allow")) &&
+      !command.covered &&
+      command.shell === "ask" &&
+      !formOnly(command),
   );
 
   // A subcommand that can't be read could be any of the listed ones, so it goes where they go: a prompt under
