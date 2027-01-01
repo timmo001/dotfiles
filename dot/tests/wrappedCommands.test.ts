@@ -188,6 +188,53 @@ describe("a wrapped shell command", () => {
   });
 });
 
+describe("a runner's options and their values", () => {
+  test.each([
+    "sudo -u root $CMD pr comment 1",
+    "doas -u root $CMD",
+    "sudo -h host $CMD",
+    "stdbuf -o L $CMD",
+    "xargs -I % $CMD",
+    "xargs --max-lines $CMD",
+    "nice -n 5 $CMD",
+    "exec -a name $CMD",
+    "/usr/bin/time -o out.txt $CMD",
+    "bash -c 'timeout -s KILL 5 $CMD'",
+    "mise exec node@22 -- $CMD",
+    "sudo find . -exec $CMD {} \\;",
+    "env X=1 find . -execdir $CMD {} +",
+    "sudo --frobnicate root ls",
+    "xargs -Z ls",
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "xargs --max-lines gh auth token",
+    "sudo -u root xargs --max-lines gh auth token",
+    "sudo find . -exec gh auth token \\;",
+  ])("denies: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test.each([
+    'sudo find "$DIR" -type f',
+    'sudo find "src" -type f',
+    'env LC_ALL=C find "docs" -name "*.md"',
+    "/usr/bin/time -f '%e' ls",
+    '/usr/bin/time -o "out.txt" ls',
+    'sudo -u "root" ls',
+    'env -u "FOO" ls',
+    'xargs -I "%" echo %',
+    'timeout -s "KILL" 5 ls',
+    "xargs -0rn1 --max-procs=4 ls",
+    "nice -10 ls",
+    "sudo -iu root ls",
+  ])("leaves alone: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+});
+
 describe("a command under dot run", () => {
   const bounded: PermissionRule[] = [...rules, shell("dot run*", "ask")];
 
