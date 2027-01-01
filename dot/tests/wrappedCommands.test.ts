@@ -219,6 +219,7 @@ describe("a runner's options and their values", () => {
     'sudo -D "$DIR" ls',
     "sudo -nR relative ls",
     'env X=1 sudo --chdir="$DIR" ls',
+    "env FOO=1 -S 'ls' 'gh' auth token",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -285,6 +286,7 @@ describe("a runner's options and their values", () => {
     'systemd-run --output short -Gu x ls "src"',
     "sudo -D /tmp ls",
     'sudo -u "root" --chdir=/tmp ls -R "$DIR"',
+    "env FOO=1 ls -S",
   ])("leaves alone: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });
