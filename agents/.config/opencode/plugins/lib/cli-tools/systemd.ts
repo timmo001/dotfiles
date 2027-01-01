@@ -1,5 +1,7 @@
+import { join } from "node:path";
 import { Tool } from "@opencode/schema/tool";
 import { Effect, Layer, Schema } from "effect";
+import { startedBy } from "./own-units";
 import {
   type ClientNamespace,
   clientTools,
@@ -65,6 +67,18 @@ const Timers = Schema.Array(
   }),
 );
 
+/** A unit to stop, as `own <unit>` when it has no file and holds only what the calling session started. */
+const stopping = (name: string, sessionID: string) =>
+  systemctl(["show", "--property=Transient,ControlGroup", "--", name]).pipe(
+    Effect.map(properties),
+    Effect.map(({ Transient, ControlGroup }) =>
+      Transient === "yes" && ControlGroup && startedBy(join("/sys/fs/cgroup", ControlGroup), sessionID)
+        ? `own ${name}`
+        : name,
+    ),
+    Effect.orElseSucceed(() => name),
+  );
+
 const control = (verb: "start" | "stop" | "restart") =>
   tool({
     name: `unit_${verb}`,
@@ -73,6 +87,13 @@ const control = (verb: "start" | "stop" | "restart") =>
     timeout: "5 minutes",
     input: Schema.Struct({ unit }),
     resource: (input) => input.unit,
+    plan: (input, context) =>
+      verb === "stop"
+        ? Effect.map(stopping(input.unit, context.sessionID), (resource) => ({
+            resource,
+            run: systemctl([verb, input.unit]),
+          }))
+        : Effect.succeed(undefined),
     summary: (input) => `systemctl --user ${verb} ${input.unit}`,
     run: (input) => systemctl([verb, input.unit]),
   });
