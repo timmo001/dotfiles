@@ -102,6 +102,8 @@ const OPTIONS = new Map<string, readonly [short: string, long: string]>([
 /** The words of `find` that are followed by a command it runs. */
 const FIND_RUNS = /^-(?:exec|ok)(?:dir)?$/;
 
+const DURATION = /^\d+(?:\.\d+)?[smhd]?$/;
+
 /** Arguments of a runner that can't be the program it runs. */
 const NOT_A_PROGRAM = /^-|=|\s|^\d+(?:\.\d+)?[smhd]?$|^\{\}$|^$/;
 
@@ -290,8 +292,10 @@ const pastOptions = (name: string, words: readonly Arg[]): number | undefined =>
     } else break;
   }
 
-  // `timeout`'s duration comes before its program.
-  return name === "timeout" ? at + 1 : at;
+  if (name !== "timeout") return at;
+
+  // `timeout`'s duration comes before its program. A duration after that word means it was a variable's options.
+  return DURATION.test(words[at + 1]?.value ?? "") ? undefined : at + 1;
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -782,9 +786,13 @@ const read = async (
       const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg));
 
       if (flag >= 0) {
-        const code = args[shellOperand(args, flag)];
+        // The first word that isn't an option, and the one past the values `o` and `O` take. Both are read, as `zsh`
+        // may attach a name to its `o` instead.
+        const near = args.slice(flag + 1).find((arg) => !/^[-+]/.test(arg));
 
-        if (code !== undefined) await inner(code, allowed);
+        for (const code of new Set([near, args[shellOperand(args, flag)]])) {
+          if (code !== undefined) await inner(code, allowed);
+        }
       } else if (readsInput(args)) {
         await heredocs(stmt, allowed);
       }

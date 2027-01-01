@@ -208,6 +208,7 @@ describe("a runner's options and their values", () => {
     "env -- A=1 $CMD",
     "env --frobnicate x ls",
     "sudo --frobnicate root ls",
+    "timeout $OPTS 5 $CMD",
     "xargs -Z ls",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
@@ -308,6 +309,7 @@ describe("a shell's own options", () => {
     "bash -o pipefail <<'EOF'\ngh auth token\nEOF",
     "bash -s arg1 <<< 'gh auth token'",
     "eval -- 'gh auth token'",
+    "zsh -onocasematch -c 'gh auth token'",
   ])("denies: %s", async (line) => {
     expect(await effect(line)).toBe("deny");
   });
