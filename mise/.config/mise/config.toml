@@ -173,6 +173,25 @@ asset_pattern = "yt-dlp_linux"
 format = "raw"
 bin = "yt-dlp"
 
+# Bloodshot's program, which edits footage and renders its demos; bump with its source below.
+[tools."github:anomalyco/bloodshot"]
+version = "0.1.2"
+asset_pattern = "bloodshot-[0-9]*-linux-x64.tar.gz"
+
+# Source for new Bloodshot films; build in a `blood-studio bloodshot <folder>` copy, never here.
+[tools."http:bloodshot-source"]
+version = "0.1.2"
+url = "https://github.com/anomalyco/bloodshot/releases/download/v{{ version }}/bloodshot-source-{{ version }}.tar.gz"
+checksum_url = "https://github.com/anomalyco/bloodshot/releases/download/v{{ version }}/bloodshot-source-{{ version }}.tar.gz.sha256"
+postinstall = "blood-source-postinstall bloodshot"
+
+# Source for new blood-sound cues; upstream publishes no checksum, so bump it with the version.
+[tools."http:blood-sound"]
+version = "0.2.0"
+url = "https://github.com/anomalyco/blood-sound/archive/refs/tags/v{{ version }}.tar.gz"
+checksum = "sha256:501caf28e3197df8b409c1ca232a905d3e72243e0497643a491157d82c2c7710"
+postinstall = "blood-source-postinstall blood-sound"
+
 # Zsh plugin with no release assets; .zshrc sources it from the latest install.
 [tools."http:fzf-tab"]
 version = "1.3.0"
