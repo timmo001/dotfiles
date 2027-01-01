@@ -1,5 +1,4 @@
 import { Effect, FileSystem, Option, Schema } from "effect";
-import { hostname } from "os";
 import { dirname, join } from "path";
 import { pushBranch } from "../git/committer.js";
 import { CommandExecutor } from "../services/CommandExecutor.js";
@@ -7,14 +6,18 @@ import { normalizeGitHubSlug } from "../services/GitConfig.js";
 import { OutputLog } from "../services/OutputLog.js";
 import {
   APP_WRITTEN_VOLATILE_FILE,
-  countSettingsChange,
   describeSettingsChange,
   diffSettings,
   normaliseSettings,
   parseVolatileList,
-  type SettingsChange,
+  settingsChangeBetween,
 } from "./appWrittenSettings.js";
 import { settleRebaseConflicts } from "./appWrittenResolve.js";
+import {
+  churnSubject,
+  commitSubject,
+  machineName,
+} from "./appWrittenSubjects.js";
 import { readTextOrNull } from "./fsProbe.js";
 import {
   gitExitCode,
@@ -22,7 +25,6 @@ import {
   gitRemoteOutput,
   markedAppWrittenFiles,
 } from "./git.js";
-import { currentOmarchyHost } from "./omarchyHost.js";
 import { DOT_BIN, STATE_DIR } from "./paths.js";
 import { formatCause } from "./schema.js";
 
@@ -46,16 +48,6 @@ interface PendingPush {
   readonly lines: readonly PendingLine[];
   /** `<local head>@<upstream head>` of the conflict asked about, if any. */
   readonly asked: string | null;
-}
-
-/** The machine's name as the Inbox line says it, such as `Station` or `Desktop`. */
-function machineName(): string {
-  const raw =
-    currentOmarchyHost() ?? hostname().split(".")[0] ?? "this machine";
-
-  const name = raw.replace(/^arch-/, "");
-
-  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /**
@@ -119,38 +111,6 @@ const writePending = Effect.fn("AppWritten.writePending")(function* (
     `${JSON.stringify(pending === null ? rest : { ...rest, [repoPath]: pending })}\n`,
   );
 });
-
-/** The name of the app a file belongs to: its top-level directory, without a machine suffix such as `--desktop`. */
-const appName = (file: string) =>
-  (file.includes("/") ? (file.split("/")[0] ?? file) : file).replace(
-    /--.*$/,
-    "",
-  );
-
-/** Where a subject should stay under, as dot git commit warns above it. */
-const SUBJECT_AIM = 60;
-
-/**
- * The commit subject for one file's change: its summary when that fits, else
- * how many settings changed, and never ending in a full stop (the gateway
- * refuses one). The full list goes in the Inbox line.
- */
-function commitSubject(file: string, change: SettingsChange): string {
-  const head = `Save ${machineName()}'s ${appName(file)}: `;
-  const summary = describeSettingsChange(change).replace(/[.\s]+$/, "");
-  const count = countSettingsChange(change);
-
-  return head.length + summary.length <= SUBJECT_AIM
-    ? `${head}${summary}`
-    : `${head}${count} ${count === 1 ? "setting" : "settings"} changed`;
-}
-
-/**
- * The commit subject for a file that only changed in its volatile fields.
- * GitHub skips CI for a whole push when the newest commit says `[skip ci]`.
- */
-const churnSubject = (file: string) =>
-  `Save ${machineName()}'s ${appName(file)} sync state [skip ci]`;
 
 /** The one question a conflicting push may ask: both sides are kept until it's answered. */
 function conflictQuestion(lines: readonly PendingLine[]): string {
@@ -223,6 +183,48 @@ const upstreamChanges = Effect.fn("AppWritten.upstreamChanges")(function* (
   }
 
   return changes;
+});
+
+/**
+ * The Inbox's `<file>: <what changed>` for what a push really took upstream:
+ * each waiting line's file, compared between `onto`, the upstream the push went
+ * on top of, and HEAD. A file with no real difference is left out, and one
+ * whose copies can't be read keeps its waiting lines.
+ */
+export const pushedChanges = Effect.fn("AppWritten.pushedChanges")(function* (
+  repoPath: string,
+  list: Readonly<Record<string, readonly string[]>>,
+  carried: readonly PendingLine[],
+  onto: string,
+) {
+  const opts = { cwd: repoPath };
+
+  const copy = (revision: string, file: string) =>
+    gitOutput(["show", `${revision}:${file}`], opts).pipe(
+      Effect.orElseSucceed((): string | null => null),
+    );
+
+  const pushed: string[] = [];
+
+  for (const file of new Set(carried.map((line) => line.file))) {
+    const now = yield* copy("HEAD", file);
+    // An empty revision would read the index instead
+    const was = onto === "" ? null : yield* copy(onto, file);
+
+    const change =
+      now === null || was === null
+        ? undefined
+        : settingsChangeBetween(was, now, list[file] ?? [], file);
+
+    if (change === undefined)
+      pushed.push(
+        ...carried.flatMap((line) => (line.file === file ? [line.text] : [])),
+      );
+    else if (change !== null)
+      pushed.push(`${file}: ${describeSettingsChange(change)}`);
+  }
+
+  return pushed;
 });
 
 /** What `upkeep held hold` prints for the item it holds. */
@@ -481,27 +483,14 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
         return upstreamBefore;
       }
 
-      // A conflict someone settled by dropping this machine's commit leaves a
-      // pending line for a change that never went upstream, so only report the
-      // files whose settings now differ from what upstream had before the push
-      const reached: PendingLine[] = [];
-
-      for (const line of carried) {
-        const volatile = list[line.file] ?? [];
-
-        const settings = (revision: string) =>
-          gitOutput(["show", `${revision}:${line.file}`], opts).pipe(
-            Effect.map((text) => normaliseSettings(text, volatile, line.file)),
-            Effect.orElseSucceed((): string | null => null),
-          );
-
-        const [now, was] = [
-          yield* settings("HEAD"),
-          upstreamBefore === "" ? null : yield* settings(upstreamBefore),
-        ];
-
-        if (now === null || was === null || now !== was) reached.push(line);
-      }
+      // A waiting line can name a change upstream already holds, or one whose
+      // commit was dropped to settle a conflict, so report what the push changed
+      const reached = yield* pushedChanges(
+        repoPath,
+        list,
+        carried,
+        pushed.onto || upstreamBefore,
+      );
 
       if (reached.length === 0) {
         yield* log.info(
@@ -511,7 +500,7 @@ export const pushAppWrittenChanges = Effect.fn("AppWritten.push")(
         return upstreamBefore;
       }
 
-      const text = reached.map((line) => line.text).join("; ");
+      const text = reached.join("; ");
 
       yield* log.success(`Pushed this machine's settings: ${text}`);
       yield* tellInbox(repoPath, `${machineName()}: ${text}`);

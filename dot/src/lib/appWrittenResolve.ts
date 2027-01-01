@@ -4,11 +4,21 @@ import {
   APP_WRITTEN_VOLATILE_FILE,
   mergeSettings,
   parseVolatileList,
+  settingsChangeBetween,
 } from "./appWrittenSettings.js";
+import { churnSubject, commitSubject } from "./appWrittenSubjects.js";
 import { gitExitCode, gitOutput, rebaseInProgress } from "./git.js";
 
 /** Volatile fields per app-written file, as {@link parseVolatileList} reads them. */
 export type VolatileList = Readonly<Record<string, readonly string[]>>;
+
+/** How building the final copies' commits went (see {@link commitFinalCopies}). */
+type FinalCopies =
+  | { readonly kind: "commit"; readonly sha: string }
+  | { readonly kind: "clash" }
+  | { readonly kind: "failed" };
+
+const CLASH: FinalCopies = { kind: "clash" };
 
 const lines = (output: string) => output.split("\n").filter(Boolean);
 
@@ -84,7 +94,8 @@ const MAX_REPLAYED_COMMITS = 50;
  * again; `clash`, with the rebase aborted and the commits as they were, when
  * two real changes to an app-written file clash, so the caller can ask; and
  * `failed` when the rebase couldn't run, stopped for anything but a conflict
- * (a lock or a hook, say) or stopped on a file that isn't app-written, so the
+ * (a lock or a hook, say) or stopped on a file that isn't app-written, or git
+ * couldn't build the final copies' commits (a signing failure, say), so the
  * caller leaves it and tries again later. Either
  * way the working tree is left as it was, with no autostash kept (see
  * {@link restoreLeftAutostash}).
@@ -181,10 +192,11 @@ const replayOntoUpstream = Effect.fn("AppWritten.replayOntoUpstream")(
 
 /**
  * The commits that put this machine's final copies on top of `upstream`, one
- * per file that still differs, made without touching the working tree or the
- * index. Gives the newest (`upstream` itself when it holds everything), or null
- * when a waiting commit is a merge or holds a file that isn't app-written, a
- * copy is missing, the settings clash or git fails.
+ * per file that still differs, each named for what it changes there, made
+ * without touching the working tree or the index. `commit` gives the newest
+ * (`upstream` itself when it holds everything); `clash` when a waiting commit
+ * is a merge or holds a file that isn't app-written, a copy is missing or the
+ * settings clash; and `failed` when git or the filesystem fails.
  */
 const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
   function* (
@@ -195,7 +207,16 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
   ) {
     const opts = { cwd: repoPath };
     const waiting = `${upstream}..${head}`;
-    const fork = yield* gitValue(["merge-base", head, upstream], repoPath);
+
+    // Exit 1 is two histories with nothing in common; anything else is git failing
+    if ((yield* gitExitCode(["merge-base", head, upstream], opts)) === 1)
+      return CLASH;
+
+    const fork = (yield* gitOutput(
+      ["merge-base", head, upstream],
+      opts,
+    )).trim();
+
     const merges = yield* gitOutput(["rev-list", "--merges", waiting], opts);
 
     const touched = new Set(
@@ -207,7 +228,7 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
       ),
     );
 
-    if (fork === "" || merges.trim() !== "") return null;
+    if (merges.trim() !== "") return CLASH;
 
     const fs = yield* FileSystem.FileSystem;
 
@@ -225,7 +246,16 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
     for (const file of touched) {
       const volatile = list[file];
 
-      if (volatile === undefined) return null;
+      if (volatile === undefined) return CLASH;
+
+      // `ls-tree` prints nothing for a file a commit doesn't have, where `show`
+      // would fail as it does when git can't read one
+      const entries = yield* Effect.forEach(
+        [fork, upstream, head],
+        (revision) => gitOutput(["ls-tree", revision, "--", file], opts),
+      );
+
+      if (entries.includes("")) return CLASH;
 
       const [base, ours, theirs] = yield* Effect.forEach(
         [fork, upstream, head],
@@ -233,7 +263,7 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
       );
 
       if (base === undefined || ours === undefined || theirs === undefined)
-        return null;
+        return CLASH;
 
       // A file upstream left alone keeps this machine's copy byte for byte
       const merged =
@@ -241,7 +271,7 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
           ? theirs
           : mergeSettings({ base, ours, theirs, volatile, file });
 
-      if (merged === null) return null;
+      if (merged === null) return CLASH;
 
       if (merged === ours) continue;
 
@@ -254,24 +284,19 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
         opts,
       );
 
-      const [mode] = (yield* gitOutput(
-        ["ls-tree", upstream, "--", file],
-        opts,
-      )).split(" ");
+      const [mode] = (entries[1] ?? "").split(" ");
+      const change = settingsChangeBetween(ours, merged, volatile, file);
 
-      const messages = (yield* gitOutput(
-        ["log", "--format=%B%x00", waiting, "--", file],
-        opts,
-      ))
-        .split("\0")
-        .map((message) => message.trim())
-        .filter(Boolean);
-
-      // The newest real change names the commit, rather than any churn after it
+      // Copies that can't be read as settings keep the newest waiting message
       const message =
-        messages.find((text) => !text.includes("[skip ci]")) ?? messages[0];
-
-      if (message === undefined) return null;
+        change === undefined
+          ? (yield* gitOutput(
+              ["log", "-1", "--format=%B", waiting, "--", file],
+              opts,
+            )).trim()
+          : change === null
+            ? churnSubject(file)
+            : commitSubject(file, change);
 
       changes.push({ entry: `${mode},${blob.trim()},${file}`, message });
     }
@@ -283,12 +308,13 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
         Number(!second.message.includes("[skip ci]")),
     );
 
-    // commit-tree, unlike commit and rebase, ignores commit.gpgsign
+    // commit-tree, unlike commit and rebase, ignores commit.gpgsign. The default
+    // makes an unset one succeed, so a config git can't read doesn't go unsigned
     const sign =
-      (yield* gitValue(
-        ["config", "--type=bool", "commit.gpgsign"],
-        repoPath,
-      )) === "true"
+      (yield* gitOutput(
+        ["config", "--type=bool", "--default=false", "commit.gpgsign"],
+        opts,
+      )).trim() === "true"
         ? ["-S"]
         : [];
 
@@ -307,10 +333,10 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
       )).trim();
     }
 
-    return parent;
+    return { kind: "commit", sha: parent } satisfies FinalCopies;
   },
   Effect.scoped,
-  Effect.orElseSucceed((): string | null => null),
+  Effect.orElseSucceed((): FinalCopies => ({ kind: "failed" })),
 );
 
 /**
@@ -319,7 +345,8 @@ const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
  * upstream already holds. The branch moves onto {@link commitFinalCopies} by a
  * rebase of no commits, so uncommitted edits are autostashed as usual and the
  * files only ever go from one whole copy to another. `clash`, with everything
- * as it was, when the final copies can't be settled either.
+ * as it was, when the final copies can't be settled either, and `failed`, to be
+ * tried again, when git couldn't do it.
  */
 const settleFinalCopies = Effect.fn("AppWritten.settleFinalCopies")(function* (
   repoPath: string,
@@ -327,19 +354,20 @@ const settleFinalCopies = Effect.fn("AppWritten.settleFinalCopies")(function* (
 ) {
   const opts = { cwd: repoPath };
 
-  if (yield* rebaseInProgress(repoPath)) return "clash" as const;
+  // The clashing replay wouldn't abort
+  if (yield* rebaseInProgress(repoPath)) return "failed" as const;
 
   const head = yield* gitValue(["rev-parse", "HEAD"], repoPath);
   const upstream = yield* gitValue(["rev-parse", "@{u}"], repoPath);
-  const commit = yield* commitFinalCopies(repoPath, list, head, upstream);
+  const final = yield* commitFinalCopies(repoPath, list, head, upstream);
 
-  if (commit === null) return "clash" as const;
+  if (final.kind !== "commit") return final.kind;
 
   const stashBefore = yield* stashHead(repoPath);
 
   // Naming `head` replays anything committed since it was read
   yield* gitExitCode(
-    [...NO_RERERE, "rebase", "--autostash", "--onto", commit, head],
+    [...NO_RERERE, "rebase", "--autostash", "--onto", final.sha, head],
     opts,
   );
 
@@ -348,7 +376,7 @@ const settleFinalCopies = Effect.fn("AppWritten.settleFinalCopies")(function* (
 
   if (
     (yield* gitExitCode(
-      ["merge-base", "--is-ancestor", commit, "HEAD"],
+      ["merge-base", "--is-ancestor", final.sha, "HEAD"],
       opts,
     )) !== 0
   ) {

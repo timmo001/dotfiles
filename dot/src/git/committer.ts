@@ -512,6 +512,8 @@ export interface PushOutcome {
   readonly error?: string;
   /** Whether the failure was a rebase conflict, which left the local commit unpushed; a pull that couldn't reach the remote isn't. */
   readonly rebaseFailed?: boolean;
+  /** The upstream commit a push to the upstream went on top of, else empty. */
+  readonly onto?: string;
 }
 
 /**
@@ -736,6 +738,8 @@ export function pushBranch(
     if (plan.kind === "refused")
       return { ok: false, message: "", error: plan.error };
 
+    let onto = "";
+
     // Only an upstream rebase sets `rebaseFailed`: callers settle it against
     // `@{upstream}`, which would rewrite commits pushed to another branch
     if (
@@ -756,6 +760,10 @@ export function pushBranch(
           error: rebased.error,
           rebaseFailed: plan.kind === "upstream" && rebased.conflict === true,
         };
+
+      // Read after the pull, which may take in more than the caller fetched
+      if (plan.kind === "upstream")
+        onto = yield* readGitIn(cwd, ["rev-parse", "@{upstream}"]);
     }
 
     const lease = amend ? ["--force-with-lease"] : [];
@@ -770,6 +778,7 @@ export function pushBranch(
       ? {
           ok: true,
           message: `${amend ? "Force-pushed (with lease)" : "Pushed"} to ${planTarget(plan, branch)}`,
+          onto,
         }
       : { ok: false, message: "", error: pushed.error };
   });
