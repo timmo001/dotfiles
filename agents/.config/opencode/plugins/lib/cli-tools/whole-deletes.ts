@@ -671,6 +671,8 @@ interface Refusal {
   readonly path: string;
   /** What to do for a worktree, which has a way of its own. */
   readonly worktree?: boolean;
+  /** Whether it's directly in a home folder, where agents shouldn't keep folders of their own. */
+  readonly inHome?: boolean;
 }
 
 /** What the folder at `path` is, by its `.git`: a folder in a checkout, and a file in a linked worktree. */
@@ -731,7 +733,7 @@ const local = ({ path, followed }: Target): Refusal | undefined => {
 
   if (!isDirectory(at)) return undefined;
 
-  if (homes.includes(dirname(at))) return { what: "a folder directly in the home folder", path: at };
+  if (homes.includes(dirname(at))) return { what: "a folder directly in the home folder", path: at, inHome: true };
 
   const inHome = homes.some((own) => at.startsWith(`${own}/`));
   const caches = homes.map((own) => lands("/", join(own, ".cache")));
@@ -760,7 +762,9 @@ const remote = ({ path }: Target): Refusal | undefined => {
 
   const own = /^(?:\/home\/[^/]+|\/root)\/(.+)$/.exec(at)?.[1];
 
-  if (own !== undefined && !own.includes("/")) return { what: "a folder directly in the home folder", path: shown };
+  if (own !== undefined && !own.includes("/")) {
+    return { what: "a folder directly in the home folder", path: shown, inHome: true };
+  }
 
   if (own?.startsWith(".cache/") === true || at.startsWith("/tmp/")) return undefined;
 
@@ -771,12 +775,16 @@ const remote = ({ path }: Target): Refusal | undefined => {
   return undefined;
 };
 
-const message = ({ what, path, worktree }: Refusal, place: Place) => {
+const message = ({ what, path, worktree, inHome }: Refusal, place: Place) => {
   const instead = worktree
     ? "Remove the worktree with `tools.git.worktree_remove`, or ask the user to delete it themselves."
     : `Name the files or folders inside it that need to go${place.remote ? " (a file goes without `-r`)" : ""}, or ask the user to delete it themselves if all of it should go.`;
 
-  return `Refused: this would delete ${what}, \`${path}\`${place.remote ? " on the other machine" : ""}. ${instead}`;
+  const nextTime = inHome
+    ? " Next time, make throwaway folders of your own in `~/.cache/agent-scratch` or `/tmp/opencode`, where clearing up isn't refused."
+    : "";
+
+  return `Refused: this would delete ${what}, \`${path}\`${place.remote ? " on the other machine" : ""}. ${instead}${nextTime}`;
 };
 
 /** Why a command is refused for what it deletes, or undefined when it isn't. */
