@@ -802,6 +802,12 @@ const read = async (
           }
 
           await ownOptions(found_, own, stmt, allowed);
+
+          // A `timeout` behind `flock` or `systemd-run` isn't the line's own.
+          const behind = [name, ...segment.slice(0, index).map((item) => programName(item.value))].some((item) =>
+            /^(?:flock|systemd-run)$/.test(item),
+          );
+
           found.commands.push({
             text: [found_, ...rest.map((item) => item.raw)].join(" "),
             unquoted: [found_, ...rest.map((item) => item.value)].join(" "),
@@ -809,7 +815,7 @@ const read = async (
             args: rest,
             seen: false,
             covered: allowed,
-            wraps: wraps(found_, own, depth),
+            wraps: wraps(found_, own, behind ? depth + 1 : depth),
           });
         } else {
           // Words that are `sudo`'s own aren't its program, and those before it don't make `ha` an argument.

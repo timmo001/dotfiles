@@ -258,6 +258,7 @@ describe("a command another one is given to run", () => {
   test.each([
     "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | grep gh",
+    "flock /tmp/l timeout 60 ls",
     'flock "$lock" ls',
     "flock 9",
     "systemd-run --user --unit \"$unit\" ls",
