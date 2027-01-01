@@ -212,6 +212,10 @@ describe("a runner's options and their values", () => {
     "sudo --frobnicate root ls",
     "timeout $OPTS 5 $CMD",
     "xargs -Z ls",
+    "flock --wait 5 /tmp/l $CMD",
+    "flock --frobnicate /tmp/l ls",
+    "systemd-run -Gu x $CMD",
+    "systemd-run --frobnicate ls",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -234,6 +238,9 @@ describe("a runner's options and their values", () => {
     "sudo find . -exec 'gh' auth token \\;",
     "gh 'auth' token",
     "env X=1 gh 'auth' token",
+    "flock -xw 5 /tmp/l 'gh' auth token",
+    "flock --wait 5 /tmp/l 'gh' auth token",
+    "systemd-run --output short 'gh' auth token",
   ])(
     "refuses a quoted name or word as it does a plain one: %s",
     async (line) => {
@@ -271,6 +278,8 @@ describe("a runner's options and their values", () => {
     "sudo -iu root ls",
     "env -S 'echo hi' \"foo\"",
     "env -i -C /tmp --env0-from=/tmp/f ls",
+    'flock -xw 5 "$lock" ls',
+    'systemd-run --output short -Gu x ls "src"',
   ])("leaves alone: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });

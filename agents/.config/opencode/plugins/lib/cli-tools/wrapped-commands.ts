@@ -74,6 +74,14 @@ const OPTIONS = new Map<string, readonly [short: string, long: string]>([
     ],
   ],
   ["exec", ["cla:", ""]],
+  // `-c` isn't one: `flock` takes it only after its lock file.
+  [
+    "flock",
+    [
+      "sexunow:E:FhV",
+      "shared exclusive unlock nonblock nonblocking nb timeout: wait: conflict-exit-code: close no-fork verbose fcntl start: length: help version",
+    ],
+  ],
   ["nice", ["0123456789n:", "adjustment: help version"]],
   ["nocorrect", ["", ""]],
   ["noglob", ["", ""]],
@@ -86,6 +94,13 @@ const OPTIONS = new Map<string, readonly [short: string, long: string]>([
     [
       "ABbEeHiKklNnPSsVva:C:c:D:g:h:p:R:r:T:t:U:u:",
       "askpass auth-type: background bell close-from: chdir: login-class: preserve-env:: edit group: set-home help host: login remove-timestamp reset-timestamp list non-interactive preserve-groups prompt: chroot: role: stdin shell command-timeout: type: other-user: user: version validate",
+    ],
+  ],
+  [
+    "systemd-run",
+    [
+      "hH:M:C:u:p:rdRE:tTPqvGS",
+      "help version no-ask-password user system host: machine: capsule: scope unit: property: description: slice: slice-inherit expand-environment: no-block remain-after-exit wait send-sighup service-type: uid: gid: nice: working-directory: same-dir root-directory: same-root-dir setenv: pty pty-late pipe quiet verbose output: json: collect shell job-mode: ignore-failure background: no-pager path-property: socket-property: on-active: on-boot: on-startup: on-unit-active: on-unit-inactive: on-calendar: on-timezone-change on-clock-change timer-property:",
     ],
   ],
   ["time", ["apqvVhf:o:", "append format: output: portability quiet verbose help version"]],
@@ -399,33 +414,17 @@ const dotProgram = (words: readonly Arg[]): number | undefined => {
   return undefined;
 };
 
-/** `flock`'s and `systemd-run`'s options that take the next word. */
-const FLOCK_VALUED = /^(?:-[wE]|--(?:timeout|conflict-exit-code))$/;
+/**
+ * Where `flock`'s program comes: past its options and its lock file, or past the last word when what follows the
+ * file isn't one. Undefined when an option isn't known.
+ */
+const flockProgram = (words: readonly Arg[]): number | undefined => {
+  const file = pastOptions("flock", words);
 
-const SYSTEMD_VALUED =
-  /^(?:-[pEuMHC]|--(?:property|setenv|unit|slice|description|uid|gid|nice|working-directory|machine|host|capsule|service-type|on-active|on-boot|on-startup|on-calendar|on-unit-active|on-unit-inactive|timer-property|path-property|socket-property))$/;
-
-/** Where the word after `flock`'s options and lock file is, past the last word when that isn't a program. */
-const flockProgram = (words: readonly Arg[]): number => {
-  let at = 1;
-
-  while (words[at]?.value.startsWith("-")) at += FLOCK_VALUED.test(words[at]?.value ?? "") ? 2 : 1;
+  if (file === undefined) return undefined;
 
   // `-c` takes a script, which is read as one.
-  return words[at + 1]?.value.startsWith("-") ? words.length : at + 1;
-};
-
-/** Where `systemd-run`'s options and their values end. */
-const systemdProgram = (words: readonly Arg[]): number => {
-  let at = 1;
-
-  while (words[at]?.value.startsWith("-")) {
-    if (words[at]?.value === "--") return at + 1;
-
-    at += SYSTEMD_VALUED.test(words[at]?.value ?? "") ? 2 : 1;
-  }
-
-  return at;
+  return words[file + 1]?.value.startsWith("-") ? words.length : file + 1;
 };
 
 /**
@@ -449,7 +448,6 @@ const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefi
   ["env", (words) => readEnv(words).program],
   ["dot", dotProgram],
   ["flock", flockProgram],
-  ["systemd-run", systemdProgram],
 ]);
 
 /**
