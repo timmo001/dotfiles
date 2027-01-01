@@ -137,8 +137,9 @@ fi
 '''
 
 # Headless Blender for agents; Printbed's opencode.json starts `ba mcp`.
+# Pinned, as upstream's development branch is a breaking rewrite the baku skill doesn't cover.
 [tools."github:anomalyco/baku"]
-version = "latest"
+version = "0.7.5"
 asset_pattern = "baku-*-linux-x64.tar.zst"
 strip_components = 1
 bin_path = "bin"
