@@ -488,6 +488,10 @@ const noAgentTabs = Effect.gen(function* () {
   Effect.withSpan("AgentScreen.noAgentTabs"),
 );
 
+/** Chromium's New Tab page, going by the window's title. */
+const isNewTab = (window: Client) =>
+  window.class === "chromium" && window.title === "New Tab - Chromium";
+
 /**
  * What to do with a window left on a desk. Only one showing Chromium's New
  * Tab page with no agent tab behind it is cleared: closing a last tab, browse
@@ -502,13 +506,7 @@ export const leftover = (
     agentTabs,
   }: { windows: readonly Client[]; inUse: boolean; agentTabs: boolean },
 ) => {
-  if (
-    inUse ||
-    agentTabs ||
-    window.class !== "chromium" ||
-    window.title !== "New Tab - Chromium"
-  )
-    return "leave";
+  if (inUse || agentTabs || !isNewTab(window)) return "leave";
 
   // Closing Chromium's last window would quit it
   return windows.some(
@@ -606,6 +604,56 @@ export const agentScreenRelease = Effect.fn("AgentScreen.release")(function* (
 
   yield* writeDesks(rest);
   yield* say(`Released ${name} from ${label}.`);
+});
+
+/**
+ * The desks showing nothing, or only New Tab pages, that you aren't on. Whoever
+ * holds one of these has nothing to lose: claiming again adds it back.
+ */
+export const idleDesks = (
+  outputs: readonly Monitor[],
+  windows: readonly Client[],
+) =>
+  outputs.flatMap((output) =>
+    output.name !== HOLD &&
+    !output.focused &&
+    windows.filter((window) => window.monitor === output.id).every(isNewTab)
+      ? [output.name]
+      : [],
+  );
+
+/**
+ * Give back idle desks, so a session that ended or never released leaves none.
+ * A desk goes only if it was idle at the last sweep too, as claim adds a desk
+ * just before moving a window there. Returns the desks to pass to the next.
+ */
+export const agentScreenSweep = Effect.fn("AgentScreen.sweep")(function* (
+  before: ReadonlySet<string>,
+) {
+  const outputs = yield* agentOutputs;
+
+  if (outputs.every((output) => output.name === HOLD)) return new Set<string>();
+
+  const idle = new Set(idleDesks(outputs, yield* clients));
+
+  for (const name of idle) {
+    if (!before.has(name)) continue;
+
+    const output = yield* findOutput(name);
+
+    if (Option.isNone(output)) continue;
+
+    if ((yield* clearNewTabs(output.value)).length > 0) continue;
+
+    yield* stopMirror(name);
+    yield* removeOutputs([name]);
+    // Reading leaves out desks that are gone
+    yield* writeDesks(yield* readDesks);
+    yield* say(`Released ${name}, which showed nothing.`);
+    idle.delete(name);
+  }
+
+  return idle;
 });
 
 /** Remove the holding screen and every desk, once nothing is left on them. */
