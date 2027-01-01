@@ -802,6 +802,19 @@ const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
     return stmt.cmd?.type === "BinaryCmd" ? chained([stmt.cmd.x, stmt.cmd.y]) : [stmt];
   });
 
+/** The statements of a group, a loop or an `if`, which run in the order written. */
+const grouped = ({ cmd }: Stmt): readonly (Stmt | null)[] => {
+  if (cmd?.type === "Block" || cmd?.type === "Subshell") return cmd.stmts;
+
+  if (cmd?.type === "IfClause") return [...cmd.cond, ...cmd.then];
+
+  return cmd?.type === "ForClause" || cmd?.type === "WhileClause" ? cmd.do : [];
+};
+
+/** The statements that have run by `at`, those of the groups it is in included. */
+const surely = (stmts: readonly (Stmt | null)[], at: number): readonly Stmt[] =>
+  chained(stmts).flatMap((stmt) => (stmt.start <= at && at < stmt.end ? surely(grouped(stmt), at) : [stmt]));
+
 const read = async (
   parse: Parse,
   rules: readonly PermissionRule[],
@@ -886,7 +899,7 @@ const read = async (
     // The name anywhere but in a `$name` may be a second assignment, `read name`, `for name in` and the like.
     if (mentions(name) !== 1) return undefined;
 
-    for (const stmt of chained(tree.stmts)) {
+    for (const stmt of surely(tree.stmts, at)) {
       const cmd = stmt.cmd;
 
       // `export NAME=value` sets it as plainly as `NAME=value` on its own does.
