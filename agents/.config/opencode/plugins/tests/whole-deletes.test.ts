@@ -37,6 +37,8 @@ beforeAll(async () => {
   }
 
   await writeFile(join(root, "home/notes.txt"), "x");
+  await mkdir(join(root, "home/work/piped"));
+  Bun.spawnSync(["mkfifo", join(root, "home/work/piped/.git")]);
   await symlink(app, join(root, "home/work/link"));
 });
 
@@ -170,6 +172,61 @@ const rules: readonly [rule: string, refuses: readonly string[], runs: readonly 
       "ssh box echo 'rm -rf /'",
     ],
   ],
+  [
+    "each branch of an if or case from where its condition leaves off",
+    ["if cd ~/work/app; then rm -rf *; fi", "cd app; if true; then cd build; else rm -rf *; fi"],
+    [
+      "cd app/build; if true; then cd ~/work/app; else rm -rf *; fi",
+      "cd app/build; case a in a) cd ~/work/app ;; b) rm -rf * ;; esac",
+      "cd app/build || cd ~/work/app; rm -rf .",
+    ],
+  ],
+  [
+    "what a find's -exec runs, and a find piped to xargs",
+    [
+      "find ~/projects -exec sh -c 'rm \"$1\" -rf' _ {} \\;",
+      "find ~/projects -exec stdbuf -o L rm -rf ./{} +",
+      "find -- ~/projects -delete",
+      "sudo find ~/projects -delete",
+      "find ~/projects -print0 | xargs -0 rm -rf",
+    ],
+    [
+      "find ~/projects -exec sh -c 'echo rm -rf \"$1\"' _ {} \\;",
+      "find ~/projects -exec sh -c 'rm -rf \"$1/build\"' _ {} \\;",
+      "find ~/projects -exec sh -c 't=$(mktemp -d); rm -rf \"$t\"' _ {} \\;",
+      "find ~/projects -name '*.log' | xargs rm -rf",
+    ],
+  ],
+  [
+    "HOME with a fallback, and a brace list of many words",
+    ['rm -rf "${HOME:?}/projects"', 'rm -rf "${HOME%/}/projects"', "rm -rf ~/{projects,b,c,d}"],
+    ['rm -rf "${HOME:?}/work/app/build"', "rm -rf ~/{projects,b,c,d}{,1,2,3}{,4,5,6,7}"],
+  ],
+  [
+    "a variable or a for list written out on the line",
+    [
+      'd=~/projects; rm -rf "$d"',
+      'export D="$HOME/work"; rm -rf "$D/app"',
+      'for d in ~/nothing ~/projects; do rm -rf "$d"; done',
+    ],
+    [
+      'd=~/projects; d=x; rm -rf "$d"',
+      'true || d=~/projects; rm -rf "$d"',
+      'd=~/projects; read -r d; rm -rf "$d"',
+      'for d in build dist; do rm -rf ~/work/app/"$d"; done',
+    ],
+  ],
+  [
+    "root, split input and other globs for everything",
+    [
+      "rm -rf ~root",
+      'echo "$HOME/projects /tmp/made-up" | xargs rm -rf',
+      "rm -rf ~/work/app/?*",
+      "rm -rf ~/work/app/[!.]*",
+    ],
+    ["rm -rf ~made-up-name", 'echo "~/projects /tmp/made-up" | xargs rm -rf', "rm -rf ~/work/app/?*.log"],
+  ],
+  ["a .git that is a pipe, which is not opened", [], ["rm -rf ~/work/piped"]],
 ];
 
 describe("a delete that takes too much is refused", () => {

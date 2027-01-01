@@ -4,14 +4,24 @@
  * compound command. The line is parsed by sh-syntax (mvdan/sh).
  */
 import { posix } from "node:path";
-import type { BinaryCmd, File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
+import type { BinaryCmd, File as Script, ForClause, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
 import { ownTrust, readsTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
 import { scratchWrites } from "./scratch-writes";
-import { elsewhere, movedTo, overSsh, type Place, placeAt, placesIn, wholeDelete } from "./whole-deletes";
+import {
+  deletesFound,
+  elsewhere,
+  listed,
+  movedTo,
+  overSsh,
+  type Place,
+  placeAt,
+  placesIn,
+  wholeDelete,
+} from "./whole-deletes";
 import {
   type PermissionEffect,
   type PermissionRule,
@@ -186,6 +196,10 @@ interface Command extends Call {
   readonly place?: Place;
   /** The words `xargs` is given as input, when the line writes them out. */
   readonly input?: readonly Arg[];
+  /** The words that give a variable its value where this command runs, when the line says. */
+  readonly held?: (name: string) => readonly Arg[] | undefined;
+  /** For a `find`, the first word of each `-exec` that deletes what was found. */
+  readonly removing?: ReadonlySet<Arg>;
 }
 
 /** A directory `env -C`, or `sudo`'s `-D` or `-R`, moves to before it runs the command. */
@@ -570,6 +584,13 @@ const readsInput = (args: readonly string[]): boolean => {
   );
 };
 
+/** A command's words from the program the runners before it run, as their own options say. */
+const unwrapped = (words: readonly Arg[]): readonly Arg[] => {
+  const at = PROGRAM_INDEX.get(programName(words[0]?.value ?? ""))?.(words);
+
+  return at === undefined || at <= 0 ? words : unwrapped(words.slice(at));
+};
+
 /** The ssh options whose value is the next word. */
 const SSH_VALUED = /^-[^BbcDEeFIiJLlmOoPpQRSWw]*[BbcDEeFIiJLlmOoPpQRSWw]$/;
 
@@ -644,11 +665,15 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
 
   /** Every list of two commands, as `a | b` or `a && b`. */
   const pipes: BinaryCmd[] = [];
+  /** Every `for` loop, whose list says what its variable holds inside it. */
+  const loops: ForClause[] = [];
   /** Whether `HOME` or `PWD` is set for the rest of the script, not just for one command. */
   let movesHome = false;
 
   JSON.stringify(tree, (key, node: Node | null) => {
     if (node?.type === "Lit" && key !== "param") literals.push(node.value);
+
+    if (node?.type === "ForClause") loops.push(node);
 
     const assigns =
       node?.type === "DeclClause" ? node.args : node?.type === "CallExpr" && node.args.length === 0 ? node.assigns : [];
@@ -672,7 +697,7 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
     return node;
   });
 
-  return { literals, trustValues, statements, writes, miseVariables, pipes, movesHome };
+  return { literals, trustValues, statements, writes, miseVariables, pipes, movesHome, loops };
 };
 
 /**
@@ -768,7 +793,7 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
-  const { literals, trustValues, statements, writes, miseVariables, pipes, movesHome } = survey(tree, source);
+  const { literals, trustValues, statements, writes, miseVariables, pipes, movesHome, loops } = survey(tree, source);
 
   for (const [name, program] of miseVariables) found.miseVariables.set(name, program);
 
@@ -791,9 +816,16 @@ const read = async (
 
   /** How often the script names a variable other than to expand it. */
   const mentions = (name: string): number => {
-    const assignment = new RegExp(`^${name}(?:$|\\[|\\+?=)`);
+    const count = mentioned.get(name);
 
-    return literals.filter((literal) => assignment.test(literal)).length;
+    if (count !== undefined) return count;
+
+    const assignment = new RegExp(`^${name}(?:$|\\[|\\+?=)`);
+    const counted = literals.filter((literal) => assignment.test(literal)).length;
+
+    mentioned.set(name, counted);
+
+    return counted;
   };
 
   /**
@@ -822,20 +854,10 @@ const read = async (
   const variable = (arg: Arg, at: number): readonly Arg[] | undefined => {
     const name = /^\$(?:=?(\w+)|\{=?(\w+)\})$/.exec(arg.value)?.slice(1).find(Boolean);
 
-    if (name === undefined || overBudget(found)) return undefined;
-
-    rewrites ??= /(?:^|[;&|({\n])\s*(?:eval|source|\.)\s|\bprintf\s+-v|\b(?:declare|typeset|local)\s+-\w*n/.test(
-      script,
-    );
-
-    if (rewrites) return undefined;
+    if (name === undefined || overBudget(found) || rewritten()) return undefined;
 
     // The name anywhere but in a `$name` may be a second assignment, `read name`, `for name in` and the like.
-    const count = mentioned.get(name) ?? mentions(name);
-
-    mentioned.set(name, count);
-
-    if (count !== 1) return undefined;
+    if (mentions(name) !== 1) return undefined;
 
     for (const stmt of chained(tree.stmts)) {
       const cmd = stmt.cmd;
@@ -868,6 +890,133 @@ const read = async (
     }
 
     return undefined;
+  };
+
+  /** Whether the script can set variables in ways its words don't show. */
+  const rewritten = (): boolean =>
+    (rewrites ??= /(?:^|[;&|({\n])\s*(?:eval|source|\.)\s|\bprintf\s+-v|\b(?:declare|typeset|local)\s+-\w*n/.test(
+      script,
+    ));
+
+  /** The statements of a list that always run, which is the first part of an `a && b` or `a || b` one. */
+  const always = (stmt: Stmt): readonly Stmt[] => {
+    if (stmt.background) return [];
+
+    const { cmd } = stmt;
+
+    return cmd?.type === "BinaryCmd" &&
+      /^(?:&&|\|\|)$/.test(source({ start: cmd.opPos.offset, end: cmd.opPos.offset + 2 })) &&
+      cmd.x
+      ? always(cmd.x)
+      : [stmt];
+  };
+
+  // Worked out once however many commands use a variable.
+  let sure: readonly Stmt[] | undefined;
+
+  /**
+   * The words that give a variable its value at `at`: the list of the `for` it's in, or the one assignment that has
+   * run by then. Undefined when anything else in the script could set it.
+   */
+  const setTo = (name: string, at: number): readonly Arg[] | undefined => {
+    if (rewritten() || mentions(name) !== 1) return undefined;
+
+    for (const { loop, start, end } of loops) {
+      if (loop?.type === "WordIter" && loop.name?.value === name && at > start && at < end) {
+        return loop.items?.map((word) => readWord(word, source));
+      }
+    }
+
+    sure ??= tree.stmts.flatMap((item) => (item === null ? [] : always(item)));
+
+    for (const stmt of sure) {
+      const cmd = stmt.cmd;
+
+      const assigns =
+        cmd?.type === "CallExpr" && cmd.args.length === 0
+          ? cmd.assigns
+          : cmd?.type === "DeclClause" && cmd.variant?.value === "export"
+            ? cmd.args
+            : undefined;
+
+      if (assigns === undefined || stmt.end > at) continue;
+
+      const assign = assigns.find((item) => item.name?.value === name);
+
+      if (assign?.value && !assign.append && !assign.index) return [readWord(assign.value, source)];
+    }
+
+    return undefined;
+  };
+
+  /**
+   * What one command runs, or each command of the script it hands a shell, each from its program past any runners.
+   * Adds to `names` the script's variables that are handed its parameters.
+   */
+  const runBy = async (
+    words: readonly Arg[],
+    names: Set<string>,
+    nesting = 0,
+  ): Promise<readonly (readonly Arg[])[]> => {
+    const call = unwrapped(words);
+    const [program, ...args] = call;
+
+    if (!SHELLS.has(programName(program?.value ?? "")) || nesting > MAX_DEPTH) return [call];
+
+    const values = args.map((word) => word.value);
+    const flag = values.findIndex((value) => /^-[A-Za-z]*c[A-Za-z]*$/.test(value));
+    const code = flag < 0 ? undefined : values[shellOperand(values, flag)];
+
+    if (code === undefined) return [call];
+
+    // A script that can't be parsed is already what leaves the line unread.
+    const inside = await parse(code).catch(() => undefined);
+
+    if (inside === undefined) return [call];
+
+    const bytes = Buffer.from(code);
+    const text = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
+    const calls: (readonly Arg[])[] = [];
+    const { statements: ran, loops: looped } = survey(inside, text);
+    const handed = (word: Word) => /^(?:\$[\d@*]|\{\})$/.test(readWord(word, text).value);
+
+    // `for f; do` and `for f in "$@"` take them in turn.
+    for (const { loop } of looped) {
+      if (loop?.type === "WordIter" && loop.name && (loop.items ?? []).every(handed)) names.add(loop.name.value);
+    }
+
+    for (const stmt of ran) {
+      if (stmt.cmd?.type !== "CallExpr" || overBudget(found)) continue;
+
+      for (const { name, value } of stmt.cmd.assigns) {
+        if (name && value && handed(value)) names.add(name.value);
+      }
+
+      calls.push(...(await runBy(stmt.cmd.args.map((word) => readWord(word, text)), names, nesting + 1)));
+    }
+
+    return calls;
+  };
+
+  /** The first word of each `-exec` of a `find` that deletes what was found. */
+  const removingIn = async (args: readonly Arg[]): Promise<ReadonlySet<Arg>> => {
+    const removing = new Set<Arg>();
+
+    for (const at of handedOn("find", args)) {
+      const end = args.findIndex((word, index) => index >= at && /^[;+]$/.test(word.value));
+      const words = args.slice(at, end < 0 ? undefined : end);
+      const [first] = words;
+      const inScript = SHELLS.has(programName(unwrapped(words)[0]?.value ?? ""));
+
+      // A script is only handed what was found when `{}` is among its words.
+      if (first === undefined || (inScript && !words.some((word) => word.value.includes("{}")))) continue;
+
+      const names = new Set<string>();
+
+      if (deletesFound(await runBy(words, names), inScript, names)) removing.add(first);
+    }
+
+    return removing;
   };
 
   const places = placesIn(tree.stmts, { ...start, moved: start.moved || movesHome }, source, (word) =>
@@ -911,19 +1060,35 @@ const read = async (
     const split = (text: string): readonly Arg[] =>
       text.split(/\s+/).filter(Boolean).map((word) => ({ raw: word, value: word, plain: PLAIN_TEXT.test(word) }));
 
+    /** A word `echo` prints, as the ones `xargs` takes it for. A `~` from inside quotes stays as written. */
+    const apart = (word: Arg): readonly Arg[] => {
+      const pieces = word.value.split(/(?:\s|\\[n0t])+/).filter(Boolean);
+      const quoted = /["']/.test(word.raw);
+
+      return pieces.length === 1 && pieces[0] === word.value
+        ? [word]
+        : pieces.map((piece) => ({
+            raw: quoted && piece.startsWith("~") ? `\\${piece}` : piece,
+            value: piece,
+            plain: PLAIN_TEXT.test(piece),
+          }));
+    };
+
     const given = bodies(stmt).flatMap(split);
 
     if (stmt.cmd?.type !== "CallExpr") return given;
 
-    const [head, ...rest] = stmt.cmd.args.map((word) => readWord(word, source));
+    const [head, ...rest] = unwrapped(stmt.cmd.args.map((word) => readWord(word, source)));
     const name = programName(head?.value ?? "");
 
-    if (name === "echo") return [...given, ...rest.filter((word) => !/^-[neE]+$/.test(word.value))];
+    if (name === "find") return [...given, ...listed(rest).map((start) => ({ ...start, plain: false }))];
+
+    if (name === "echo") return [...given, ...rest.filter((word) => !/^-[neE]+$/.test(word.value)).flatMap(apart)];
 
     if (name !== "printf") return given;
 
     const [format, ...values] = rest.filter((word) => word.value !== "--");
-    const literal = format?.value.includes("%") === false ? split(format.value.replaceAll("\\n", "\n")) : [];
+    const literal = format?.value.includes("%") === false ? split(format.value.replaceAll(/\\[n0]/g, "\n")) : [];
 
     return [...given, ...literal, ...values];
   };
@@ -974,6 +1139,8 @@ const read = async (
     if (!head.plain && tail === undefined) found.unreadable = true;
 
     const names = tail === undefined ? [programName(head.value)] : [head.raw, tail];
+    const removing = names.includes("find") ? await removingIn(words.slice(1)) : undefined;
+    const held = (variable: string) => setTo(variable, stmt.start);
 
     for (const name of names) {
       const text = [name === head.value ? head.raw : name, ...words.slice(1).map((word) => word.raw)].join(" ");
@@ -981,7 +1148,7 @@ const read = async (
 
       const args = words.slice(1);
 
-      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed, place });
+      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed, place, held, removing });
     }
 
     const name = tail ?? programName(head.value);
@@ -1300,6 +1467,9 @@ const read = async (
             covered: allowed,
             // A `timeout` that `flock` or `systemd-run` starts isn't the line's own.
             wraps: wraps(found_, own, /^(?:flock|systemd-run)$/.test(name) ? depth + 1 : depth),
+            place: running,
+            held: (variable) => setTo(variable, stmt.start),
+            removing: found_ === "find" ? await removingIn(rest) : undefined,
           });
         } else {
           // Words that are `sudo`'s own aren't its program, and those before it don't make `ha` an argument.
