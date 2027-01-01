@@ -10,6 +10,7 @@ import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
 import { ownTrust, readsTrust, TRAILING_REDIRECTS, trustForm } from "./own-trust";
+import { scratchVideo } from "./scratch-video";
 import { scratchWrites } from "./scratch-writes";
 import {
   deletesFound,
@@ -1647,6 +1648,9 @@ const directoryEffect = (directory: Directory, rules: readonly PermissionRule[])
 /** A rule about `mise trust` itself, rather than about a wider set of commands. */
 const TRUST_RULE = /\bmise\b.*\btrust\b/;
 
+// Only the ask for `termctrl` as a whole: one that names more of the command stands.
+const VIDEO_RULE = /^termctrl \*$/;
+
 /**
  * What the `shell.listed` rules say of a command, and the text to prompt for; rules for every action don't
  * list anything. An option before `trust` doesn't hide a `mise trust` from its rules.
@@ -1845,10 +1849,48 @@ const judgeReading = async (
     return raw === "allow" && namedAllow(applying, command.text) ? raw : strictest([raw, plain]);
   };
 
+  // What the write tool asks of the rules for a file, so a line let through writes no further than it would.
+  const writable = (file: string) => {
+    const { location } = request;
+    const all = request.rules ?? [];
+
+    if (location === undefined) return false;
+
+    return (
+      evaluateRules(all, "edit", file) === "allow" &&
+      evaluateRules(all, "edit", posix.relative(location, file)) === "allow" &&
+      (file.startsWith(`${location}/`) || evaluateRules(all, "external_directory", `${posix.dirname(file)}/*`) === "allow")
+    );
+  };
+
+  const spaced = (command: string) => command.replace(/\s+/g, " ");
+
+  const video =
+    parse !== undefined &&
+    request.line !== undefined &&
+    !found.unreadable &&
+    found.commands.some(({ program, args }) => program === "termctrl" && args[0]?.value === "video")
+      ? await scratchVideo(parse, request.line).catch(() => undefined)
+      : undefined;
+
+  // As for a `mise trust`, only a line that runs it once.
+  const exported =
+    video !== undefined &&
+    writable(video.out) &&
+    found.commands.filter((command) => spaced(command.text) === spaced(video.command)).length === 1
+      ? spaced(video.command)
+      : undefined;
+
   const commands = found.commands.map((command) => {
     const reads = readsTrust(command.program, command.args) || command === untrust;
     const ownsTrust = reads || command.text === owned;
     const applying = heeded(command.blanked);
+
+    const exports =
+      spaced(command.text) === exported &&
+      asksForForm(command.text, VIDEO_RULE) &&
+      shellEffect(applying, command) !== "deny";
+
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
 
@@ -1859,7 +1901,7 @@ const judgeReading = async (
     return {
       ...command,
       shell:
-        ownsTrust && asksForForm(command.text, TRUST_RULE)
+        exports || (ownsTrust && asksForForm(command.text, TRUST_RULE))
           ? ("allow" as const)
           : shellEffect(applying, command),
       // What core was asked about: the command as written.
@@ -1913,7 +1955,6 @@ const judgeReading = async (
   // A listed command gets its own prompt, so an ask that comes only from that and from `env *` is settled by
   // judging what's inside. The request may hold a listed command with its assignments still on it, or with the
   // spacing it was written with.
-  const spaced = (command: string) => command.replace(/\s+/g, " ");
   const prompted = new Set(listed.map(spaced));
 
   // Core's ask for a line's `grep` or `jq` that only its text brought on, or for a `git` that only its harmless
@@ -1935,20 +1976,6 @@ const judgeReading = async (
     incoming !== "ask" || parse === undefined || !request.line?.includes("<<") || found.unreadable
       ? undefined
       : await scratchWrites(parse, request.line).catch(() => undefined);
-
-  // What the write tool asks of the rules for a file, so a here-document goes no further than it would.
-  const writable = (file: string) => {
-    const { location } = request;
-    const all = request.rules ?? [];
-
-    if (location === undefined) return false;
-
-    return (
-      evaluateRules(all, "edit", file) === "allow" &&
-      evaluateRules(all, "edit", posix.relative(location, file)) === "allow" &&
-      (file.startsWith(`${location}/`) || evaluateRules(all, "external_directory", `${posix.dirname(file)}/*`) === "allow")
-    );
-  };
 
   const bodies = scratch?.files.every(writable) ? scratch.writes : undefined;
 
@@ -1974,6 +2001,11 @@ const judgeReading = async (
       spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === spaced(owned) &&
       asksForForm(resource, TRUST_RULE);
 
+    const exporting =
+      exported !== undefined &&
+      spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === exported &&
+      asksForForm(resource, VIDEO_RULE);
+
     // A redirect to nowhere doesn't change what a `mise trust` trusts.
     const unredirected = resource.trim().replace(TRAILING_REDIRECTS, "");
 
@@ -1987,6 +2019,7 @@ const judgeReading = async (
       prompted.has(spaced(bare)) ||
       owns ||
       trusts ||
+      exporting ||
       onlyText(resource) ||
       onlyBody(resource)
     );

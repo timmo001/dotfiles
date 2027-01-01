@@ -16,7 +16,7 @@ export interface ScratchWrites {
 }
 
 /** A path with nothing to expand but `~` or `$HOME` at its start, and no `..`. */
-const fixedPath = (raw: string, home: string): string | undefined => {
+export const fixedPath = (raw: string, home: string): string | undefined => {
   const [, quote = "", inner = raw] = /^(["'])(.*)\1$/s.exec(raw) ?? [];
   const prefix = quote === "" ? /^(?:~|\$HOME|\$\{HOME\})(?=\/)/ : /^\$(?:HOME|\{HOME\})(?=\/)/;
   const path = quote === "'" ? inner : inner.replace(prefix, () => home);
@@ -28,7 +28,7 @@ const fixedPath = (raw: string, home: string): string | undefined => {
 };
 
 /** Whether `path` is in a scratch folder, with no symbolic link from that folder down and no hard-linked file. */
-const isScratch = (path: string, kind: "file" | "directory", home: string): boolean => {
+export const isScratch = (path: string, kind: "file" | "directory", home: string): boolean => {
   const root = [`${home}/.cache/agent-scratch`, "/tmp/opencode"].find(
     (root) => path.startsWith(`${root}/`) || (kind === "directory" && path === root),
   );

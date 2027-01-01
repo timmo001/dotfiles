@@ -1095,6 +1095,108 @@ describe("a here-document written to a scratch file", () => {
   });
 });
 
+describe("a video exported into a scratch folder", () => {
+  const guarded: PermissionRule[] = [...rules, shell("termctrl *", "ask")];
+  const out = "/tmp/opencode/wrapped-commands-test/demo.mp4";
+
+  const video = (rest = `--out ${out}`) =>
+    `termctrl video /srv/demo.termctrl ${rest}`;
+
+  const full = video(
+    `--font-family "DejaVu Sans Mono" --pixel-ratio 2 --padding 12 --fps 30 --tail-ms 4500 --hide-cursor --out ${out}`,
+  );
+
+  /** The verdict for a line, which core asks about itself unless `nice` hides the program from its rules. */
+  const verdict = (
+    line: string,
+    changes: Partial<Parameters<typeof judgeShell>[0]> = {},
+  ) =>
+    judgeShell({
+      resources: [line],
+      line,
+      location: "/srv/project",
+      incoming: line.startsWith("termctrl ") ? "ask" : "allow",
+      rules: guarded,
+      parser,
+      ...changes,
+    });
+
+  test.each([
+    full,
+    `nice ${full}`,
+    `nice -n 10 ${video()} 2>&1`,
+    video('-o "$HOME/.cache/agent-scratch/wrapped-commands-test/a.gif"'),
+    video(`--out=${out} --edit ~/plan.json`),
+  ])("doesn't ask: %s", async (line) => {
+    expect(await verdict(line)).toEqual({ effect: "allow", listed: [] });
+  });
+
+  test.each([
+    video(""),
+    video(`--out ${out} -o ${out}`),
+    video(`--out ${out} --new-flag`),
+    video("--out /srv/demo.mp4"),
+    video("--out demo.mp4"),
+    video("--out /tmp/opencode/../demo.mp4"),
+    video("--out /tmp/opencode/$NAME.mp4"),
+    video("--out=~/.cache/agent-scratch/demo.mp4"),
+    video("--out /tmp/opencode/demo.sh"),
+    video(`--out ${out} --font-family =ls`),
+    `termctrl video demo.termctrl --out ${out}`,
+    `${video()} > /tmp/opencode/log`,
+    `X=1 ${video()}`,
+    `termctrl start x -- ${video()}`,
+  ])("asks: %s", async (line) => {
+    expect((await verdict(line)).effect).toBe("ask");
+    expect((await verdict(`nice ${line}`)).effect).toBe("ask");
+  });
+
+  test("passes only as a longer line's first command", async () => {
+    const both = (first: string, second: string) =>
+      verdict(`${first} && ${second}`, {
+        resources: [first, second],
+        incoming: "ask",
+      });
+
+    expect((await both(video(), "echo done")).effect).toBe("allow");
+    // A command before it could put a link where it writes.
+    expect((await both("ln -s /srv /tmp/opencode/x", video())).effect).toBe(
+      "ask",
+    );
+    expect((await both(video(), "termctrl stop demo")).effect).toBe("ask");
+  });
+
+  test("asks through a link that leads out, and onto a hard-linked file", async () => {
+    mkdirSync("/tmp/opencode", { recursive: true });
+    const inside = mkdtempSync("/tmp/opencode/wrapped-commands-");
+    const outside = mkdtempSync(`${tmpdir()}/wrapped-commands-outside-`);
+
+    try {
+      symlinkSync(outside, `${inside}/folder`);
+      writeFileSync(`${inside}/first.mp4`, "");
+      linkSync(`${inside}/first.mp4`, `${inside}/second.mp4`);
+
+      for (const path of ["folder/a.mp4", "second.mp4"]) {
+        expect((await verdict(video(`--out ${inside}/${path}`))).effect).toBe(
+          "ask",
+        );
+      }
+    } finally {
+      rmSync(inside, { recursive: true });
+      rmSync(outside, { recursive: true });
+    }
+  });
+
+  test("leaves a deny a deny", async () => {
+    const denied = {
+      rules: [...guarded, shell("termctrl video *", "deny")],
+    };
+
+    expect((await verdict(video(), denied)).effect).toBe("deny");
+    expect((await verdict(`nice ${video()}`, denied)).effect).toBe("deny");
+  });
+});
+
 describe("a variable used unquoted", () => {
   test.each([
     'W="sudo gh auth token"; env $W',
