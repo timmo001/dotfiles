@@ -188,6 +188,37 @@ describe("a wrapped shell command", () => {
   });
 });
 
+describe("a command under dot run", () => {
+  const bounded: PermissionRule[] = [...rules, shell("dot run*", "ask")];
+
+  const under = async (line: string) =>
+    (
+      await judgeShell({
+        resources: [line],
+        line,
+        incoming: "ask",
+        rules: bounded,
+        parser,
+      })
+    ).effect;
+
+  test.each([
+    "dot run --timeout '5 minutes' -- bun x.ts",
+    "env X=1 dot run --timeout 5s -- bun x.ts",
+  ])("runs: %s", async (line) => {
+    expect(await under(line)).toBe("allow");
+  });
+
+  test.each([
+    "dot run --timeout 5s -- gh pr comment 1",
+    'dot run --timeout 5s -- "$CMD" x',
+    "dot run gh pr comment 1 -- x",
+    "dot run --timeout 5s bun x.ts",
+  ])("asks: %s", async (line) => {
+    expect(await under(line)).toBe("ask");
+  });
+});
+
 describe("a substitution before a command", () => {
   test.each([
     'X="$(date)" ls',
