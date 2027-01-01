@@ -561,6 +561,15 @@ const optionFirst = (words: readonly Arg[]): readonly number[] => {
   return [flockProgram(rest), ...optionFirst(rest)].flatMap((at) => (at === undefined ? [] : [at + 1]));
 };
 
+/** Whether `flock`'s lock file is an unquoted variable with a path after it, which is likely its options first. */
+const optionsLikely = (words: readonly Arg[]): boolean => {
+  const file = pastOptions("flock", words);
+
+  return (
+    file !== undefined && UNQUOTED_VARIABLE.test(words[file]?.raw ?? "") && /^[~.]?\//.test(words[file + 1]?.value ?? "")
+  );
+};
+
 /**
  * Where the commands a `find`'s `-exec`, or a `mise exec`'s `--`, hands on start among its words, beside whatever the
  * other words say.
@@ -1496,7 +1505,7 @@ const read = async (
       );
 
       // Those of them that are only `flock`'s second reading.
-      const others = new Set(name === "flock" ? runs : []);
+      const others = new Set(name === "flock" && !optionsLikely(words) ? runs : []);
 
       for (const [index, word] of segment.entries()) {
         if (overBudget(found)) break;
@@ -1582,7 +1591,7 @@ const read = async (
             for (const ownIndex of handedOn(found_, own)) {
               runs.add(inSegment(ownIndex));
 
-              if (found_ === "flock") others.add(inSegment(ownIndex));
+              if (found_ === "flock" && !optionsLikely(own)) others.add(inSegment(ownIndex));
             }
           }
 
