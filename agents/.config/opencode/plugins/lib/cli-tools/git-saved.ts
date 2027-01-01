@@ -222,6 +222,25 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
           return yield* git(top, ["write-tree"], { env });
         });
 
+      // Each side of a conflict is its own entry in the index: 1 is the common version, 2 ours and 3 theirs.
+      const conflicts = (yield* entries(top, ["ls-files", "-u", "-z"])).map((entry) => {
+        const tab = entry.indexOf("\t");
+        const [mode = "", sha = "", stage = ""] = entry.slice(0, tab).split(" ");
+
+        return { path: entry.slice(tab + 1), mode, sha, stage };
+      });
+
+      const unmerged = new Set(conflicts.map((entry) => entry.path));
+
+      // A tree holds one version of each file, so a file in conflict is staged as ours.
+      const stagedTree = () =>
+        tree(
+          "staged",
+          [...unmerged],
+          conflicts.filter((entry) => entry.stage === "2"),
+          true,
+        );
+
       const identity = {
         GIT_AUTHOR_NAME: "dot",
         GIT_AUTHOR_EMAIL: "dot@localhost",
@@ -248,7 +267,7 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
 
         if (only.length === 0) return { lost: [], state: head } satisfies Copy;
 
-        const staged = yield* tree("staged", [], [], true);
+        const staged = yield* stagedTree();
         const state = JSON.stringify([head, staged, only]);
 
         if (!save) return { lost: [], state } satisfies Copy;
@@ -320,8 +339,6 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
       for (let start = 0; start < directoriesToList.length; start += 500)
         for (const file of yield* listOthers(["-i"], directoriesToList.slice(start, start + 500)))
           if (!isBuildOutput(file) && (file.endsWith("/") ? reaches(file) : overwrites(file))) lost.add(file);
-
-      const unmerged = new Set((yield* entries(top, ["ls-files", "-u", "-z"])).map((entry) => entry.slice(entry.indexOf("\t") + 1)));
 
       if (restore === undefined) {
         const underWay = [
@@ -396,11 +413,19 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
           ? yield* tree("work", [...removed, ...unmerged], files, true)
           : yield* tree("work", [], files, false);
 
-      // Conflicts have no tree. Restoring the index over them can't be copied.
-      if (unmerged.size > 0 && restore?.both)
-        return yield* fail("the index has unresolved conflicts");
+      const resolves = unmerged.size > 0 && restore?.both === true;
+      const staged = unmerged.size > 0 && !resolves ? undefined : yield* stagedTree();
 
-      const staged = unmerged.size > 0 ? undefined : yield* tree("staged", [], [], true);
+      // Restoring the index settles its conflicts, so every side is kept too, as <stage>/<path>.
+      const sides = resolves
+        ? yield* tree(
+            "sides",
+            [],
+            conflicts.map((entry) => ({ ...entry, path: `${entry.stage}/${entry.path}` })),
+            false,
+          )
+        : undefined;
+
       const gone = [...lost];
       const headTree = yield* git(top, ["rev-parse", "HEAD^{tree}"]);
 
@@ -429,14 +454,15 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
       const needed =
         restore === undefined
           ? work !== headTree || (staged !== undefined && staged !== headTree) || loose.length > 0
-          : files.length > 0 || (restore.both === true && staged !== headTree);
+          : files.length > 0 || resolves || (restore.both === true && staged !== headTree);
 
-      const state = JSON.stringify([head, work, staged, gone, loose]);
+      const state = JSON.stringify([head, work, staged, sides, gone, loose]);
 
       if (!needed || !save) return { lost: gone, state } satisfies Copy;
 
       const stagedCommit = staged === undefined ? undefined : yield* commit(staged, [head]);
-      const parents = stagedCommit === undefined ? [head] : [head, stagedCommit];
+      const sidesCommit = sides === undefined ? undefined : yield* commit(sides, []);
+      const parents = [head, stagedCommit, sidesCommit].filter((parent) => parent !== undefined);
       const sha = yield* commit(work, [...parents, ...loose.filter((tip) => tip !== head)]);
       const ref = yield* keep(top, restore === undefined ? "worktree" : "restore", basename(top), sha);
       const raw = yield* rawCheckout(top);

@@ -374,6 +374,26 @@ test("unstaging keeps a staged version the file no longer holds", async () => {
   expect(await bytes(join(repo, "gone.md"))).toEqual(Buffer.from("later\n"));
 });
 
+test("a file restored mid rebase comes back with its conflict, and every side is kept", async () => {
+  sh("git checkout --quiet -b work && echo theirs > gone.md && git commit --quiet -am theirs");
+  sh("git checkout --quiet main && echo ours > gone.md && git commit --quiet -am ours && git checkout --quiet work");
+  sh("git rebase main >/dev/null 2>&1 || true");
+
+  const conflict = await bytes(join(repo, "gone.md"));
+  const recover = await discardAndRecover("restore", { paths: ["gone.md"], both: true });
+
+  expect(String(await bytes(join(repo, "gone.md")))).toBe("ours\n");
+  expect(sh("git status --porcelain")).toBe("");
+  recover();
+  expect(String(conflict)).toContain("<<<<<<<");
+  expect(await bytes(join(repo, "gone.md"))).toEqual(conflict);
+  expect(sh("git status --porcelain")).toBe("M gone.md");
+
+  const ref = sh("git for-each-ref --format='%(refname)' refs/dot/saved/");
+
+  expect(["1", "2", "3"].map((stage) => sh(`git show '${ref}^3:${stage}/gone.md'`))).toEqual(["gone", "ours", "theirs"]);
+});
+
 test("a worktree mid merge asks", async () => {
   const tree = join(root, "tree");
   sh(`git worktree add --quiet -b work '${tree}'`);
