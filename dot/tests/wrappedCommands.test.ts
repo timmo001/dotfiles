@@ -404,13 +404,7 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
     "ha --endpoint x core $C",
     "ha --endpoint $X info",
     'ha --endpoint "${=X}" core info',
-    'ha --endpoint "$@" core info',
-    "S=restart; ha-bridge homeassistant $S",
-    "ha-bridge hassio $S",
-    "ha-bridge update $S update.x",
-    "ha-bridge $G restart",
-    "ha-bridge agent call $T '{}'",
-    "ha-bridge --log-level debug homeassistant $S",
+    "ha --endpoint \"$@\" core info",
     "bash -c 'ha core $1' _ restart",
     "ssh root@box 'C=restart; ha core $C'",
     "ssh root@box ha core '$C'",
@@ -422,7 +416,6 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
     "echo core restart | xargs ha",
     "echo restart | sudo xargs ha core",
     "echo restart | xargs ssh root@box ha core",
-    "echo restart | xargs ha-bridge homeassistant",
     "sudo -u root ha $X $Y",
     "H=ha; sudo -u root $H core $C",
     "sudo -Eu root -- ha $X $Y",
@@ -432,6 +425,18 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
     "ssh root@box sudo -u root ha '$X' '$Y'",
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "S=restart; ha-bridge homeassistant $S",
+    "ha-bridge $G restart",
+    "for d in automation script; do ha-bridge $d config get x; done",
+    "echo restart | xargs ha-bridge homeassistant",
+  ])("is refused: %s", async (line) => {
+    expect(await judge(line)).toMatchObject({
+      effect: "deny",
+      message: expect.stringContaining("one loop for each domain"),
+    });
   });
 
   test.each([
@@ -471,8 +476,7 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
   test.each([
     ["C=restart; ha core $C", "ha core $C"],
     ["ha core re$(true)start", "ha core re$(true)start"],
-    ["S=restart; ha-bridge homeassistant $S", "ha-bridge homeassistant $S"],
-    ["S=stop; ha-bridge homeassistant $S", "ha-bridge homeassistant $S"],
+    ["S=reboot; ha host $S", "ha host $S"],
     ["ssh root@box 'C=restart; ha core $C'", "ha core $C"],
   ])("is prompted for under shell.listed: %s", async (line, command) => {
     expect(await unread(line)).toMatchObject({

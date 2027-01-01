@@ -5,6 +5,10 @@ import { type CodeModeCatalogue, coveringTools } from "./shell-nudge";
 export const DISGUISED_MESSAGE =
   "Write the command name plainly (`git`, not `'git'`, `\\git` or `$'git'`): the permission rules match a command by its name, so a quoted or escaped name is refused rather than run.";
 
+/** What to do for an `ha-bridge` call whose subcommand can't be read, as in a loop over domains. */
+export const UNREAD_BRIDGE_MESSAGE =
+  "`ha-bridge`'s subcommand can't be read here. Write the domain and subcommand out, with one loop for each domain.";
+
 /** What to do instead of reading secrets, as the message says for each way of trying. */
 export const SECRETS_MESSAGE =
   "Secrets aren't readable from the shell. Read `.env.example`, or list the setting names only (names, never values), or ask the coordinator.";
