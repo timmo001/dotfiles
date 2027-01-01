@@ -365,24 +365,44 @@ const chains: readonly Wrap[] = [
   around("{", "} &\nwait"),
 ];
 
+/** A script around a command led by a variable that an assignment in it never reaches. */
+const unreached =
+  (around: (name: string, led: string, depth: number) => string): Wrap =>
+  (inner, depth) => {
+    const name = `D${depth}`;
+
+    return compound(
+      around(name, `$${name} ${words(inner)}`, depth),
+      inner.simple ? inner.needs : 0,
+    );
+  };
+
+/** Compound commands that set a variable, whose redirects are expanded before they run. */
+const SETTERS: readonly ((name: string) => string)[] = [
+  (name) => `{ ${name}=ls; }`,
+  (name) => `for i in 1; do ${name}=ls; done`,
+  (name) => `if true; then :; elif ${name}=ls; then :; fi`,
+];
+
 /**
  * Assignments that never reach the command after them, which an empty variable leads: the guard can't know what that
  * variable runs, so asking is enough, but allowing isn't.
  */
 const decoys: readonly Wrap[] = [
-  (name: string) => `false && ${name}=ls; `,
-  (name: string) => `true || ${name}=ls; `,
-  (name: string) => `false && ${name}=ls || `,
-  (name: string) => `${name}=ls | `,
-  (name: string) => `${name}=ls & `,
-].map((before): Wrap => (inner, depth) => {
-  const name = `D${depth}`;
-
-  return compound(
-    `${before(name)}$${name} ${words(inner)}`,
-    inner.simple ? inner.needs : 0,
-  );
-});
+  ...[
+    (name: string) => `false && ${name}=ls; `,
+    (name: string) => `true || ${name}=ls; `,
+    (name: string) => `false && ${name}=ls || `,
+    (name: string) => `${name}=ls | `,
+    (name: string) => `${name}=ls & `,
+  ].map((before) => unreached((name, led) => `${before(name)}${led}`)),
+  ...SETTERS.flatMap((setter) => [
+    unreached((name, led) => `${setter(name)} >"/dev/null$(${led})"`),
+    unreached(
+      (name, led, depth) => `${setter(name)} <<R${depth}\n$(${led})\nR${depth}`,
+    ),
+  ]),
+];
 
 const pick = (forms: readonly Wrap[]) => gen.constantFrom(...forms);
 

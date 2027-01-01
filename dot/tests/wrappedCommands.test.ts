@@ -492,6 +492,21 @@ describe("a command another one is given to run", () => {
   });
 
   test.each([
+    "if true; then :; elif V=ls; then :; fi >$($V rm -rf /)",
+    "if false; then :; elif V=ls; then :; fi <<EOF\n$($V rm -rf /)\nEOF",
+    "if V=ls; then :; fi >$($V rm -rf /)",
+    "{ V=ls; } >$($V rm -rf /)",
+    "( V=ls ) <<EOF\n$($V rm -rf /)\nEOF",
+    "for i in 1; do V=ls; done >$($V rm -rf /)",
+    "while false; do V=ls; done <<EOF\n$($V rm -rf /)\nEOF",
+  ])(
+    "doesn't give a compound command's redirect what it sets: %s",
+    async (line) => {
+      expect(await effect(line)).toBe("ask");
+    },
+  );
+
+  test.each([
     "cd /tmp && B=bun && $B test",
     "cd /tmp && B=bun && { $B test; }",
     "B=bun && $B test",

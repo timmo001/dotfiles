@@ -826,11 +826,14 @@ const branch = ({ cond, then, else: other }: IfClause, at: number): readonly (St
 
 /** The statements of a group, a loop or an `if` that run in the order written, on the way to `at`. */
 const grouped = ({ cmd }: Stmt, at: number): readonly (Stmt | null)[] => {
-  if (cmd?.type === "Block" || cmd?.type === "Subshell") return cmd.stmts;
+  // A redirect or here-document on it is expanded before any of them run.
+  if (!cmd || at < cmd.start || at >= cmd.end) return [];
 
-  if (cmd?.type === "IfClause") return branch(cmd, at);
+  if (cmd.type === "Block" || cmd.type === "Subshell") return cmd.stmts;
 
-  return cmd?.type === "ForClause" || cmd?.type === "WhileClause" ? cmd.do : [];
+  if (cmd.type === "IfClause") return branch(cmd, at);
+
+  return cmd.type === "ForClause" || cmd.type === "WhileClause" ? cmd.do : [];
 };
 
 const read = async (
