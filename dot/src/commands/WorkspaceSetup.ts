@@ -244,7 +244,7 @@ function matches(client: HyprlandClient, match: WindowMatch): boolean {
   );
 }
 
-/** Whether the window is one a layout would leave or place. */
+/** Whether the client is this window, by its match or by carrying its tag. */
 function isWindow(client: HyprlandClient, window: LayoutWindow): boolean {
   return (
     matches(client, window.match) ||
@@ -962,8 +962,8 @@ export const workspaceSetup = Effect.fn("workspaceSetup")(function* (
       if (complete && machine.onlyFixes) {
         const clients = yield* readClients();
 
-        // Opened beside another window, the laptop's Inbox rule leaves them
-        // slivers, so they're split again.
+        // A window rule can leave ones that just opened beside another window
+        // as slivers, so they're split again.
         arranged =
           isInPlace(clients, workspace.id, splits, addresses) &&
           !(
