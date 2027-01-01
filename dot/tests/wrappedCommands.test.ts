@@ -449,6 +449,7 @@ describe("a command another one is given to run", () => {
 
   test.each([
     'O=-n; flock "$O" /tmp/opencode/a.lock rm -rf /',
+    'O=-n; flock "$O" a.lock rm -rf /',
     "O=${O:--n}; flock $O a.lock rm -rf /",
     'O=-n; W=-x; flock "$O" "$W" a.lock rm -rf /',
     'O=-n; env flock "$O" a.lock rm -rf /',
@@ -534,6 +535,10 @@ describe("a command another one is given to run", () => {
     'flock "$lock" ls "$dir"',
     'flock "$lock" grep "rm" notes.md',
     'flock "$lock" grep "gh auth login" notes.md',
+    'flock "$lock" echo env --bad foo',
+    'flock "$lock" grep ha-bridge "$file"',
+    'flock "$lock" echo ha-bridge "$file"',
+    'flock "$lock" echo rm -rf /',
     "flock 9",
     'systemd-run --user --unit "$unit" ls',
     "git -c user.name=a log",
