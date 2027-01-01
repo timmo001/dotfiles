@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Make a working copy of an installed Blood source, to build films or sounds in.
+set -euo pipefail
+
+if (($# != 2)) || [[ $1 != bloodshot && $1 != blood-sound ]]; then
+  echo "usage: blood-studio bloodshot|blood-sound <folder>" >&2
+  exit 2
+fi
+kind=$1 folder=$2
+tool=http:blood-sound
+[[ $kind == bloodshot ]] && tool=http:bloodshot-source
+
+if [[ -e $folder || -L $folder ]]; then
+  echo "$folder already exists" >&2
+  exit 1
+fi
+
+source=$(mise where "$tool")
+mkdir -p -- "$(dirname -- "$folder")"
+cp -a --reflink=auto -- "$source/." "$folder"
+folder=$(cd -- "$folder" && pwd)
+
+echo "$kind working copy: $folder"
+if [[ $kind == bloodshot ]]; then
+  # The release ships only the flagship films, so make the folder for new ones.
+  mkdir -p "$folder/src/examples/studies"
+  echo "New films go in src/examples/studies/<name>.blood. Build with:"
+  printf '  cd %q\n' "$folder"
+  printf '  WGPU_HOME=%q ./scripts/bloodshot render <name> out.mp4\n' "$folder/.toolchain/wgpu"
+else
+  blood=("$folder"/.toolchain/blood-*/blood)
+  echo "New sounds go in examples/scores/<name>.blood. Build with:"
+  printf '  cd %q\n' "$folder"
+  printf '  BLOOD_BIN=%q scripts/sounds render <name> target/<name>.wav\n' "${blood[0]}"
+fi
