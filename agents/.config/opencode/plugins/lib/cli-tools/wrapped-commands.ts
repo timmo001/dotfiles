@@ -58,8 +58,49 @@ const FOLDER_PATH = /^(?:~|\$(?:HOME|PWD)|\$\{(?:HOME|PWD)\})(?:\/[\w.@+~-]+)+$/
 /** A word that expands nothing but the home and current folders. */
 const FOLDER_WORD = /^(?:[\w./=:@%+,~-]|\$(?:HOME|PWD)(?!\w)|\$\{(?:HOME|PWD)\})+$/;
 
-/** Runners whose program follows their own options, so a word there that can't be read is the program. */
-const WRAPPERS = /^(?:builtin|command|doas|env|exec|nice|nocorrect|noglob|nohup|pkexec|setsid|stdbuf|sudo|time|timeout|xargs)$/;
+/**
+ * The runners whose program follows their own options, each with those options as getopt names them, short then long:
+ * `:` follows one that takes a value, and `::` one whose value is only ever attached to it, so never the next word.
+ */
+const OPTIONS = new Map<string, readonly [short: string, long: string]>([
+  ["builtin", ["", ""]],
+  ["command", ["pVv", ""]],
+  ["doas", ["Lnsa:C:u:", ""]],
+  [
+    "env",
+    [
+      "i0va:u:C:S:",
+      "ignore-environment null debug argv0: unset: chdir: split-string: env0-from: block-signal:: default-signal:: ignore-signal:: list-signal-handling help version",
+    ],
+  ],
+  ["exec", ["cla:", ""]],
+  ["nice", ["0123456789n:", "adjustment: help version"]],
+  ["nocorrect", ["", ""]],
+  ["noglob", ["", ""]],
+  ["nohup", ["", "help version"]],
+  ["pkexec", ["u:", "user: keep-cwd disable-internal-agent help version"]],
+  ["setsid", ["cfwhV", "ctty fork wait help version"]],
+  ["stdbuf", ["i:o:e:", "input: output: error: help version"]],
+  [
+    "sudo",
+    [
+      "ABbEeHiKklNnPSsVva:C:c:D:g:h:p:R:r:T:t:U:u:",
+      "askpass auth-type: background bell close-from: chdir: login-class: preserve-env:: edit group: set-home help host: login remove-timestamp reset-timestamp list non-interactive preserve-groups prompt: chroot: role: stdin shell command-timeout: type: other-user: user: version validate",
+    ],
+  ],
+  ["time", ["apqvVhf:o:", "append format: output: portability quiet verbose help version"]],
+  ["timeout", ["fpvk:s:", "foreground preserve-status verbose kill-after: signal: help version"]],
+  [
+    "xargs",
+    [
+      "0oprtxa:d:E:e::I:i::L:l::n:P:s:",
+      "null arg-file: delimiter: eof:: replace:: max-lines:: max-args: open-tty max-procs: interactive process-slot-var: no-run-if-empty max-chars: show-limits verbose exit help version",
+    ],
+  ],
+]);
+
+/** The words of `find` that are followed by a command it runs. */
+const FIND_RUNS = /^-(?:exec|ok)(?:dir)?$/;
 
 /** Arguments of a runner that can't be the program it runs. */
 const NOT_A_PROGRAM = /^-|=|\s|^\d+(?:\.\d+)?[smhd]?$|^\{\}$|^$/;
@@ -74,10 +115,6 @@ const ASSIGNMENTS = /^(?:\w+=(?:'[^']*'|"[^"$`\\]*"|[^\s'"$`\\;&|()<>]*)\s+)+/;
 const SUBSTITUTION = /^(?:\$\((?!\()|`)/;
 
 const SUDO = /^(?:sudo|doas|pkexec)$/;
-
-/** A `sudo` or `doas` option that takes the next word, alone or last among flags that take none. */
-const SUDO_VALUED =
-  /^(?:-[ABbEeHiKklNnPSsVv]*[aCDghpRrtTUu]|--(?:user|group|chdir|chroot|host|prompt|role|type|close-from|command-timeout|other-user))$/;
 
 const MAX_LENGTH = 200_000;
 const MAX_SCRIPTS = 64;
@@ -203,21 +240,58 @@ const roughly = (text: string) => {
   return { program, args: words.map((word) => ({ raw: word, value: word, plain: /^[\w./@:+,=~-]+$/.test(word) })) };
 };
 
-/** Where the program `sudo` runs comes among `words`, past its options, their values and any `NAME=value`. */
-const sudoProgram = (words: readonly Arg[], from: number): number => {
-  let at = from;
+/** How many words an option takes, its value included, or undefined when it isn't one of these. */
+const optionWidth = (option: string, [short, long]: readonly [string, string]): number | undefined => {
+  if (option.startsWith("--")) {
+    const [name = "", value] = option.slice(2).split(/=([^]*)/);
+    const known = long.split(" ").find((item) => item.replace(/:+$/, "") === name);
+
+    if (known === undefined) return undefined;
+
+    return value === undefined && /(?<!:):$/.test(known) ? 2 : 1;
+  }
+
+  for (let at = 1; at < option.length; at += 1) {
+    const letter = option[at] ?? "";
+    const found = short.indexOf(letter);
+
+    if (found < 0 || letter === ":") return undefined;
+
+    if (short[found + 1] === ":") return short[found + 2] !== ":" && at === option.length - 1 ? 2 : 1;
+  }
+
+  return 1;
+};
+
+/**
+ * Where a runner's program comes among its words, past its options, their values and, for `sudo`, any `NAME=value`.
+ * Undefined when an option isn't known, as it may or may not take the word after it.
+ */
+const pastOptions = (name: string, words: readonly Arg[]): number | undefined => {
+  const options = OPTIONS.get(name) ?? ["", ""];
+  let at = 1;
 
   while (at < words.length) {
     const value = words[at]?.value ?? "";
 
-    if (value === "--") return at + 1;
+    if (value === "--") {
+      at += 1;
+      break;
+    }
 
-    if (SUDO_VALUED.test(value)) at += 2;
-    else if (/^(?:-|\w+=)/.test(value)) at += 1;
-    else break;
+    if (SUDO.test(name) && /^\w+=/.test(value)) {
+      at += 1;
+    } else if (value.startsWith("-")) {
+      const width = optionWidth(value, options);
+
+      if (width === undefined) return undefined;
+
+      at += width;
+    } else break;
   }
 
-  return at;
+  // `timeout`'s duration comes before its program.
+  return name === "timeout" ? at + 1 : at;
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -322,9 +396,19 @@ const systemdProgram = (words: readonly Arg[]): number => {
   return at;
 };
 
-/** Where a runner's own options say its program is, by the runners whose options do. */
+/** Where the program of a `mise exec` or `mise x` comes: after its `--`. */
+const miseProgram = (words: readonly Arg[]): number | undefined => {
+  const exec = words.findIndex((word) => /^(?:exec|x)$/.test(word.value));
+  const dash = words.findIndex((word, index) => index > exec && word.raw === "--");
+
+  return exec > 0 && dash > 0 ? dash + 1 : undefined;
+};
+
+/** Where a runner's own words say its program is, by the runners whose words do. */
 const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefined>([
-  ["env", (words) => readEnv(words).program],
+  ...[...OPTIONS.keys()].map((name) => [name, (words: readonly Arg[]) => pastOptions(name, words)] as const),
+  ["env", (words) => readEnv(words).program ?? words.length],
+  ["mise", miseProgram],
   ["dot", dotProgram],
   ["flock", flockProgram],
   ["systemd-run", systemdProgram],
@@ -739,8 +823,8 @@ const read = async (
     }
   };
 
-  // Which of a runner's words is the program takes a table of every option, so each word is judged as if a
-  // command started there.
+  // A runner's options say where its program is, and every other word that could be one is judged as if a command
+  // started there too, so a word wrongly taken for a value is still read.
   const runner = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean) => {
     if (name === "command" && /^-[vV]$/.test(words[1]?.value ?? "")) return;
 
@@ -755,7 +839,7 @@ const read = async (
       segments = at < 0 ? [] : [words.slice(at + 1)];
     } else if (name === "find") {
       segments = words.flatMap((word, at) => {
-        if (!/^-(?:exec|ok)(?:dir)?$/.test(word.value)) return [];
+        if (!FIND_RUNS.test(word.value)) return [];
 
         const end = words.findIndex((other, index) => index > at && /^[;+]$/.test(other.value));
 
@@ -776,31 +860,39 @@ const read = async (
           (word, index) => index >= from && (!NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value)),
         );
 
-      // Where the runner's options and their values say its program is, counted from the word after its name. A
-      // `dot run`'s comes first, whatever it looks like.
-      const ownProgram = name === "ssh" || name === "find" ? undefined : PROGRAM_INDEX.get(name)?.(words);
-      let first = wrapped !== undefined ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - 1;
+      // Where the runner's own words say its program is. A command `find` runs starts its segment.
+      const ownProgram = PROGRAM_INDEX.get(name)?.(words);
+
+      if (ownProgram === undefined && OPTIONS.has(name)) found.unreadable = true;
+
+      let first =
+        name === "find" ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - (words.length - segment.length);
 
       // Where `sudo`'s program starts, past its options and their values.
-      let start = SUDO.test(name) ? sudoProgram(segment, 0) : undefined;
+      let start = SUDO.test(name) ? first : undefined;
 
-      // No program comes this far into a runner's words.
-      for (const [index, word] of segment.slice(0, MAX_WORDS).entries()) {
+      // Where each command a wrapped `find` runs starts.
+      const runs = new Set<number>();
+
+      for (const [index, word] of segment.entries()) {
         if (overBudget(found)) break;
+
+        // No program comes this far into a runner's words, bar one a `find` runs.
+        if (index >= MAX_WORDS && !runs.has(index)) continue;
 
         // What follows `mise exec -- which` is what it looks up, not what it runs.
         if (name === "mise" && index > first && segment[first]?.raw === "which" && segment[first - 1]?.raw === "--") break;
 
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
-        const held = (index === first || index === start) && !word.plain ? variable(word, stmt.start) : undefined;
+        const atProgram = index === first || index === start || runs.has(index);
+        const held = atProgram && !word.plain ? variable(word, stmt.start) : undefined;
         const program = held?.[0] ?? word;
 
-        // A substitution past `sudo`'s options is skipped below, as any unread word is.
         if (index === start) spot(program);
 
-        if (index !== first && NOT_A_PROGRAM.test(program.value)) continue;
+        if (!atProgram && NOT_A_PROGRAM.test(program.value)) continue;
 
-        if (index !== first && (!program.plain || (program.raw !== program.value && !program.value.includes("/"))))
+        if (!atProgram && (!program.plain || (program.raw !== program.value && !program.value.includes("/"))))
           continue;
 
         const rest = [...(held?.slice(1) ?? []), ...segment.slice(index + 1)];
@@ -813,14 +905,25 @@ const read = async (
         if (RUNNERS.has(found_)) {
           const own = [program, ...rest];
 
-          if (SUDO.test(found_)) start = sudoProgram(segment, index + 1);
-
           // A wrapper's own program, past its options, is read as the first one is.
           const lookup = found_ === "command" && /^-[vV]$/.test(rest[0]?.value ?? "");
           const at = PROGRAM_INDEX.get(found_)?.(own);
+          const inSegment = (ownIndex: number) => index + ownIndex - (held?.length ?? 1) + 1;
 
-          if ((index === first || index === start) && ((WRAPPERS.test(found_) && !lookup) || at !== undefined)) {
-            first = at === undefined ? programFrom(index + 1) : index + at - (held?.length ?? 1) + 1;
+          if (SUDO.test(found_) && at !== undefined) start = inSegment(at);
+
+          if (atProgram && !lookup) {
+            if (at !== undefined) first = inSegment(at);
+            else if (OPTIONS.has(found_)) {
+              found.unreadable = true;
+              first = programFrom(index + 1);
+            }
+          }
+
+          if (atProgram && found_ === "find") {
+            for (const [ownIndex, item] of own.entries()) {
+              if (FIND_RUNS.test(item.value)) runs.add(inSegment(ownIndex + 1));
+            }
           }
 
           if (found_ === "xargs") {
