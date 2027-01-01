@@ -49,7 +49,9 @@ export const isHiddenOutput = (name: string) =>
 /** The agent screen can't do what was asked. */
 export class AgentScreenError extends Schema.TaggedError<AgentScreenError>()(
   "AgentScreenError",
-  { message: Schema.String },
+  {
+    message: Schema.String,
+  },
 ) {}
 
 // Hyprland gives named workspaces, such as agent and overlay, no id
@@ -463,6 +465,111 @@ export const agentScreenClaim = Effect.fn("AgentScreen.claim")(function* (
   );
 });
 
+const BrowseStatusSchema = Schema.Struct({
+  connected: Schema.Boolean,
+  tabs: Schema.Array(Schema.Unknown),
+});
+
+const decodeBrowseStatus = Schema.decodeEffect(
+  Schema.fromJsonString(BrowseStatusSchema),
+);
+
+/** Whether no agent has a tab open; when browse can't say, one might. */
+const noAgentTabs = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+
+  const status = yield* executor
+    .run("browse", ["status", "--json"])
+    .pipe(Effect.flatMap(decodeBrowseStatus));
+
+  return status.connected && status.tabs.length === 0;
+}).pipe(
+  Effect.orElseSucceed(() => false),
+  Effect.withSpan("AgentScreen.noAgentTabs"),
+);
+
+/**
+ * What to do with a window left on a desk. Only one showing Chromium's New
+ * Tab page with no agent tab behind it is cleared: closing a last tab, browse
+ * leaves that page so Chromium doesn't quit. A window title only names the tab
+ * in front, and browse opens tabs behind it.
+ */
+export const leftover = (
+  window: Client,
+  {
+    windows,
+    inUse,
+    agentTabs,
+  }: { windows: readonly Client[]; inUse: boolean; agentTabs: boolean },
+) => {
+  if (
+    inUse ||
+    agentTabs ||
+    window.class !== "chromium" ||
+    window.title !== "New Tab - Chromium"
+  )
+    return "leave";
+
+  // Closing Chromium's last window would quit it
+  return windows.some(
+    (other) => other.pid === window.pid && other.address !== window.address,
+  )
+    ? "close"
+    : "park";
+};
+
+/**
+ * Clear lone New Tab pages off a desk, closing them, or moving Chromium's last
+ * window back to the holding screen. Returns the windows still on the desk.
+ */
+const clearNewTabs = Effect.fn("AgentScreen.clearNewTabs")(function* (
+  output: Monitor,
+) {
+  const onDesk = (windows: readonly Client[]) =>
+    windows.filter((window) => window.monitor === output.id);
+
+  for (const { address } of onDesk(yield* clients)) {
+    const windows = yield* clients;
+    const window = windows.find((candidate) => candidate.address === address);
+
+    if (!window) continue;
+
+    const action = leftover(window, {
+      windows,
+      inUse:
+        output.focused ||
+        Option.getOrUndefined(yield* activeWindow) === address,
+      agentTabs: !(yield* noAgentTabs),
+    });
+
+    if (action === "leave") continue;
+
+    if (action === "park") yield* addOutput(HOLD);
+
+    yield* dispatch(
+      action === "park"
+        ? `hl.dsp.window.move({ workspace = "name:agent", follow = false, window = "address:${address}" })`
+        : `hl.dsp.window.close({ window = "address:${address}" })`,
+    );
+
+    // A window takes a moment to close
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (!onDesk(yield* clients).some((left) => left.address === address))
+        break;
+
+      yield* Effect.sleep(Duration.millis(100));
+    }
+
+    yield* say(
+      action === "park"
+        ? `Moved an empty New Tab page, Chromium's last window, back to ${HOLD}.`
+        : "Closed an empty New Tab page.",
+    );
+  }
+
+  return onDesk(yield* clients);
+});
+
 /** Free a session's desk once its windows are closed, and remove its output. */
 export const agentScreenRelease = Effect.fn("AgentScreen.release")(function* (
   session: string | undefined,
@@ -481,9 +588,7 @@ export const agentScreenRelease = Effect.fn("AgentScreen.release")(function* (
   const output = yield* findOutput(name);
 
   if (Option.isSome(output)) {
-    const left = (yield* clients).filter(
-      (client) => client.monitor === output.value.id,
-    );
+    const left = yield* clearNewTabs(output.value);
 
     // A removed output's windows would move onto a real monitor
     if (left.length > 0)
