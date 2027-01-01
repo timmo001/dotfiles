@@ -214,6 +214,7 @@ describe("a runner's options and their values", () => {
     "xargs -Z ls",
     "flock --wait 5 /tmp/l $CMD",
     "flock --frobnicate /tmp/l ls",
+    "flock /tmp/l -- $CMD",
     "systemd-run -Gu x $CMD",
     "systemd-run --frobnicate ls",
     'sudo -D "$DIR" ls',
