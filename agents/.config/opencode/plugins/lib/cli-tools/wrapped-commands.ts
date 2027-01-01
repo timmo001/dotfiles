@@ -45,6 +45,12 @@ const RUNNERS = new Set([
 
 const USUAL_FOLDERS = /^(?:\/usr(?:\/local)?)?\/s?bin\//;
 
+/** A path from the home or current folder that ends in a name written out. */
+const FOLDER_PATH = /^(?:~|\$(?:HOME|PWD)|\$\{(?:HOME|PWD)\})(?:\/[\w.@+~-]+)+$/;
+
+/** A word that expands nothing but the home and current folders. */
+const FOLDER_WORD = /^(?:[\w./=:@%+,~-]|\$(?:HOME|PWD)(?!\w)|\$\{(?:HOME|PWD)\})+$/;
+
 /** Runners whose program follows their own options, so a word there that can't be read is the program. */
 const WRAPPERS = /^(?:builtin|command|doas|env|exec|nice|nocorrect|noglob|nohup|pkexec|setsid|stdbuf|sudo|time|timeout|xargs)$/;
 
@@ -383,11 +389,30 @@ const read = async (
   };
 
   /**
-   * The words a variable holds where the script uses it: only when the script sets it once, to plain text, before
-   * then, and nothing else in it could change it. Text with spaces is split as the shell splits it.
+   * The words of a value that expands only `~`, `$HOME` and `$PWD`, when its program is written out or is a path
+   * from one of them that ends in a name written out. Undefined when the script sets either itself.
+   */
+  const heldPath = (value: Arg): readonly Arg[] | undefined => {
+    if (value.plain && !value.raw.startsWith("~/")) return undefined;
+
+    if (mentions("HOME") + mentions("PWD") > 0) return undefined;
+
+    const words = value.value.split(/\s+/).filter(Boolean);
+    const [program = ""] = words;
+
+    if (!(PLAIN_TEXT.test(program) || FOLDER_PATH.test(program)) || !words.every((word) => FOLDER_WORD.test(word)))
+      return undefined;
+
+    return words.map((word) => ({ raw: word, value: word, plain: PLAIN_TEXT.test(word) && !word.startsWith("~") }));
+  };
+
+  /**
+   * The words a variable holds where the script uses it: only when the script sets it once, to plain text or a path
+   * `heldPath` reads, before then, and nothing else in it could change it. Text with spaces is split as the shell
+   * splits it.
    */
   const variable = (arg: Arg, at: number): readonly Arg[] | undefined => {
-    const name = /^\$(?:(\w+)|\{(\w+)\})$/.exec(arg.value)?.slice(1).find(Boolean);
+    const name = /^\$(?:=?(\w+)|\{=?(\w+)\})$/.exec(arg.value)?.slice(1).find(Boolean);
 
     if (name === undefined || overBudget(found)) return undefined;
 
@@ -422,6 +447,10 @@ const read = async (
       if (assign?.value === undefined || assign.value === null || assign.append || assign.index) continue;
 
       const value = readWord(assign.value, source);
+      const path = heldPath(value);
+
+      if (path !== undefined) return path;
+
       const words = value.value.split(/\s+/).filter(Boolean);
 
       if (!value.plain || words.length === 0 || (words.length > 1 && words.some((word) => !PLAIN_TEXT.test(word))))
@@ -527,8 +556,11 @@ const read = async (
       for (const [index, word] of words.entries()) {
         if (index < 2 || word.value.startsWith("-") || (index >= limit && !/\s/.test(word.value))) continue;
 
-        // `-o Name=value` is an option's argument: what follows it isn't a command when it starts another option.
-        if (/^\w+=\S*$/.test(word.value) && words[index + 1]?.value.startsWith("-")) continue;
+        // `-o Name=value` is an option's argument, before the host or ahead of another option: what follows it isn't
+        // a command.
+        const option = words[index - 1]?.raw === "-o" && index < operand;
+
+        if (/^\w+=\S*$/.test(word.value) && (option || words[index + 1]?.value.startsWith("-"))) continue;
 
         // A quoted, globbed or variable word is an argument or the host, unless it is the whole script, as `"$CMD"`.
         const script = index === words.length - 1 && /^\$|`/.test(word.value);
@@ -637,6 +669,9 @@ const read = async (
       for (const [index, word] of segment.slice(0, MAX_WORDS).entries()) {
         if (overBudget(found)) break;
 
+        // What follows `mise exec -- which` is what it looks up, not what it runs.
+        if (name === "mise" && index > first && segment[first]?.raw === "which" && segment[first - 1]?.raw === "--") break;
+
         // Where the program most likely is, a variable is followed; a quoted word further on is an argument.
         const held = (index === first || index === start) && !word.plain ? variable(word, stmt.start) : undefined;
         const program = held?.[0] ?? word;
@@ -704,9 +739,10 @@ const read = async (
   // Before the assignments are left behind: each statement is judged without them.
   for (const word of trustValues) {
     const value = readWord(word, source);
+    // A path from a folder isn't worked out here: only plain text says which folders these are.
     const held = value.plain ? undefined : variable(value, word.start)?.[0];
 
-    if (!isScratchFolders((held ?? value).value)) found.denied ??= TRUST_MESSAGE;
+    if (!isScratchFolders((held?.plain ? held : value).value)) found.denied ??= TRUST_MESSAGE;
   }
 
   for (const stmt of statements) {
