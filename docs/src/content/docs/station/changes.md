@@ -65,7 +65,7 @@ None.
 
 ## Changed files
 
-100 files in both branches with different contents.
+104 files in both branches with different contents.
 
 | File | Compare |
 | --- | --- |
@@ -138,7 +138,11 @@ None.
 | `dot/src/doctor/checks/stow.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-08d72f1c2abf4107aa90b26cce0243d25041b690534af436d3a96120791db629), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/doctor/checks/stow.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/stow.ts) |
 | `dot/src/doctor/checks/systemd.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-6a6572b1b6eacc74cce64eec065bec04383529fc0b37af44f555f2cc4437965f), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/doctor/checks/systemd.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/checks/systemd.ts) |
 | `dot/src/doctor/runner.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-7c50f8fd4c55131b6dc6076557da25f94a01e8ae602ade4ebe6419e7eea663a0), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/doctor/runner.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/doctor/runner.ts) |
+| `dot/src/git/committer.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-28a6441d4c32a4815b61ab593100ffc93c5c3c515cdcedbc2df61fb2a379b39b), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/git/committer.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/git/committer.ts) |
 | `dot/src/lib/agentSystem.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-5211756b6ffa5448b84b6d60568f07a25de9b233b450f1e7248beb5d51653515), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/agentSystem.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/agentSystem.ts) |
+| `dot/src/lib/appWrittenPush.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-9a1f264902eaa1952c86a835802e46d0a60da07cc080313ebc6c81c9682b3d0c), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/appWrittenPush.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/appWrittenPush.ts) |
+| `dot/src/lib/appWrittenResolve.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-cd49bc2adb4d8fa4dee716a6ac55f7349fee8ee80f3ccc2c637fdd7f4a05cb12), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/appWrittenResolve.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/appWrittenResolve.ts) |
+| `dot/src/lib/appWrittenSettings.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-1241d79b66bf69ec994a8dbaee494ee67a6240ac8331e0e1a5a5bc51bcba9988), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/appWrittenSettings.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/appWrittenSettings.ts) |
 | `dot/src/lib/externalSkills.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-e5e2642358129323d42bc8e99d2ec3748865f9236449b87d63d72e286b0cb2f4), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/externalSkills.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/externalSkills.ts) |
 | `dot/src/lib/firewallSetup.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-025aa00d5c978d36561681e300080c9b6f325845a19809a3cf54e55370b2d790), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/firewallSetup.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/firewallSetup.ts) |
 | `dot/src/lib/git.ts` | [diff](https://github.com/timmo001/dotfiles/compare/2855c4568f8f73b411f43750650a1595a1bda7ad...distro/arch-station#diff-ab9155ee5ef178fd2f93aca9d1cf3ef5567a70007b989d76ed6782e3b29e2714), [desktop](https://github.com/timmo001/dotfiles/blob/2855c4568f8f73b411f43750650a1595a1bda7ad/dot/src/lib/git.ts), [station](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/git.ts) |
@@ -172,7 +176,7 @@ None.
 
 ## Added files
 
-103 files only on this branch.
+105 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -212,11 +216,13 @@ None.
 - [`dot/src/commands/AgentBrowser.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/AgentBrowser.ts)
 - [`dot/src/commands/Screen.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/Screen.ts)
 - [`dot/src/commands/ScreenSensor.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/commands/ScreenSensor.ts)
+- [`dot/src/lib/appWrittenSubjects.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/appWrittenSubjects.ts)
 - [`dot/src/lib/notify.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/notify.ts)
 - [`dot/src/lib/privateSelection.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/privateSelection.ts)
 - [`dot/src/lib/screenSensor.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/screenSensor.ts)
 - [`dot/src/lib/stationSystem.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stationSystem.ts)
 - [`dot/src/lib/systemdSignals.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/systemdSignals.ts)
+- [`dot/tests/settingsClash.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/settingsClash.test.ts)
 - [`dot/tests/tear/commandGuard.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/commandGuard.test.ts)
 - [`dot/tests/tear/screenSensor.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/screenSensor.test.ts)
 - [`dot/tests/tear/wrappings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/wrappings.ts)
