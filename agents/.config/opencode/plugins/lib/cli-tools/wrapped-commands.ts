@@ -408,6 +408,9 @@ const xargsProgram = (words: readonly Arg[]): number | undefined => {
   return words[at]?.value === "--" ? at + 1 : at;
 };
 
+/** The placeholders `xargs`'s own options name, not those of a command it runs. */
+const ownPlaceholders = (words: readonly Arg[]) => xargsPlaceholders(words.slice(0, xargsProgram(words)));
+
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
 const programName = (path: string): string =>
   path.startsWith("/") ? posix.normalize(path).replace(USUAL_FOLDERS, "") : path;
@@ -1386,7 +1389,7 @@ const read = async (
 
     // Where what `xargs` runs starts, in the commands found.
     let from = name === "xargs" ? found.commands.length : undefined;
-    let placeholders = name === "xargs" ? xargsPlaceholders(words) : [];
+    let placeholders = name === "xargs" ? ownPlaceholders(words) : [];
 
     await ownOptions(name, words, stmt, allowed, place);
 
@@ -1519,8 +1522,9 @@ const read = async (
           }
 
           if (found_ === "xargs") {
+            // An earlier `xargs` with no placeholder still adds its words to the end, whatever a later one fills.
+            placeholders = from !== undefined && placeholders.length === 0 ? [] : ownPlaceholders(own);
             from ??= found.commands.length;
-            placeholders = xargsPlaceholders(own);
             noteXargs(own, index);
           }
 
