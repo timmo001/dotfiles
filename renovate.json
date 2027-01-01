@@ -86,6 +86,17 @@
       "description": "jactionlint 3.0.0 is the project renamed to arbitre, which mise can't verify under the jactionlint name. Hold on 2.x until the move to arbitre.",
       "matchPackageNames": ["jactionlint", "jdx/jactionlint"],
       "allowedVersions": "<3"
+    },
+    {
+      "description": "Update these by hand: Bloodshot's program and source move together, blood-sound needs a new checksum, and Baku's skill covers only its pinned version.",
+      "matchFileNames": ["mise/.config/mise/config.toml"],
+      "matchDepNames": [
+        "github:anomalyco/bloodshot",
+        "http:bloodshot-source",
+        "http:blood-sound",
+        "github:anomalyco/baku"
+      ],
+      "enabled": false
     }
   ]
 }
