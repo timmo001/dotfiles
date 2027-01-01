@@ -1,13 +1,18 @@
 /**
- * Regression test for settleRebaseConflicts (dot/src/lib/appWrittenResolve.ts):
+ * Regression tests for settling a settings clash (dot/src/lib/appWrittenResolve.ts):
  * replaying one save at a time must not ask about a clash when this machine's
- * final copies settle with upstream's, and must still ask when they don't.
+ * final copies settle with upstream's, and must still ask when they don't. What
+ * is then committed and reported (dot/src/lib/appWrittenPush.ts) names only
+ * what is really pushed.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer } from "effect";
 import { join } from "node:path";
+import { pushBranch } from "../src/git/committer.js";
+import { pushedChanges } from "../src/lib/appWrittenPush.js";
 import { settleRebaseConflicts } from "../src/lib/appWrittenResolve.js";
+import { machineName } from "../src/lib/appWrittenSubjects.js";
 import { gitOutput } from "../src/lib/git.js";
 import { CommandExecutor } from "../src/services/CommandExecutor.js";
 
@@ -163,7 +168,8 @@ test("another real change is kept and pushed, with uncommitted edits", async () 
 
   expect(await settle(mine)).toBe("settled");
   expect(await git(mine, "log", "--format=%s", "@{u}..HEAD")).toBe(
-    "Save theme light\nSave sync state [skip ci]\n",
+    `Save ${machineName()}'s app.json: theme +1 line -1 line\n` +
+      `Save ${machineName()}'s other.json sync state [skip ci]\n`,
   );
   expect(await git(mine, "show", "HEAD:app.json")).toBe(
     settings("a\nb\nc", "light", 1),
@@ -205,4 +211,103 @@ test("a waiting commit with another file still asks", async () => {
 
   expect(await settle(mine)).toBe("clash");
   expect(await state(mine)).toEqual(before);
+}, 30_000);
+
+test("a signing failure fails without asking, to be tried again", async () => {
+  const mine = await setup();
+
+  await save(
+    mine,
+    "app.json",
+    settings("a\nb\nc", "light"),
+    "Save theme light",
+  );
+  await write(join(mine, "notes.txt"), "edited\n");
+  await git(mine, "config", "commit.gpgsign", "true");
+  await git(mine, "config", "gpg.format", "openpgp");
+  await git(mine, "config", "gpg.openpgp.program", "false");
+
+  const before = await state(mine);
+
+  expect(await settle(mine)).toBe("failed");
+  expect(await state(mine)).toEqual(before);
+
+  await git(mine, "config", "commit.gpgsign", "false");
+
+  expect(await settle(mine)).toBe("settled");
+}, 30_000);
+
+test("the subject names what is pushed, not a newer save upstream holds", async () => {
+  const mine = await setup();
+
+  await git(mine, "reset", "--hard", "HEAD~2");
+  await save(mine, "app.json", settings("a", "light"), "Save theme light");
+  await save(mine, "app.json", settings("a\nb", "light"), "Save rule b");
+  await save(mine, "app.json", settings("a\nb\nc", "light"), "Save rule c");
+
+  expect(await settle(mine)).toBe("settled");
+  expect(await git(mine, "log", "--format=%s", "@{u}..HEAD")).toBe(
+    `Save ${machineName()}'s app.json: theme +1 line -1 line\n`,
+  );
+}, 30_000);
+
+const line = (file: string, change: string) => ({
+  file,
+  text: `${file}: ${change}`,
+});
+
+const push = async (repo: string) => {
+  const outcome = await run(pushBranch({ cwd: repo, io: "capture" }));
+
+  expect(outcome.ok).toBe(true);
+
+  return outcome.onto ?? "";
+};
+
+test("one save pushed with no clash is reported as it was saved", async () => {
+  const mine = await setup();
+
+  await git(mine, "reset", "--hard", "@{u}");
+  await save(
+    mine,
+    "app.json",
+    settings("a\nb\nc", "light", 1),
+    "Save theme light",
+  );
+
+  const saved = line("app.json", "theme +1 line -1 line");
+
+  expect(
+    await run(pushedChanges(mine, list, [saved], await push(mine))),
+  ).toEqual([saved.text]);
+}, 30_000);
+
+test("the report names only what this push changed", async () => {
+  const mine = await setup();
+
+  await save(
+    mine,
+    "app.json",
+    settings("a\nb\nc", "light"),
+    "Save theme light",
+  );
+
+  expect(await settle(mine)).toBe("settled");
+
+  // Another machine pushes again between this machine's fetch and its push
+  const theirs = join(mine, "..", "theirs");
+
+  await save(theirs, "other.json", settings("a", "blue"), "Save theirs again");
+  await git(theirs, "push", "origin", "HEAD:master");
+
+  const carried = [
+    line("app.json", "rules +1 line"),
+    line("app.json", "rules +1 line"),
+    line("app.json", "theme +1 line -1 line"),
+    line("other.json", "theme +1 line -1 line"),
+  ];
+
+  expect(
+    await run(pushedChanges(mine, list, carried, await push(mine))),
+  ).toEqual(["app.json: theme +1 line -1 line"]);
 }, 30_000);

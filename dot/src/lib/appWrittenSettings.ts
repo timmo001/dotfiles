@@ -374,6 +374,25 @@ export interface SettingsChange {
   }[];
 }
 
+/**
+ * What `after` changes in `before`, two copies of a file, by settings: null
+ * when they differ only in volatile fields or layout, undefined when either
+ * copy isn't valid.
+ */
+export function settingsChangeBetween(
+  before: string,
+  after: string,
+  volatile: readonly string[],
+  file: string,
+): SettingsChange | null | undefined {
+  const from = normaliseSettings(before, volatile, file);
+  const to = normaliseSettings(after, volatile, file);
+
+  if (from === null || to === null) return undefined;
+
+  return from === to ? null : diffSettings(from, to);
+}
+
 /** Compare two normalised settings texts (see {@link normaliseSettings}). */
 export function diffSettings(before: string, after: string): SettingsChange {
   const from = leaves(decodeJson(JSON.parse(before)), "", new Map());
