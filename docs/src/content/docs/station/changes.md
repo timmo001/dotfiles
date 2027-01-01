@@ -172,7 +172,7 @@ None.
 
 ## Added files
 
-101 files only on this branch.
+103 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -217,7 +217,9 @@ None.
 - [`dot/src/lib/screenSensor.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/screenSensor.ts)
 - [`dot/src/lib/stationSystem.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/stationSystem.ts)
 - [`dot/src/lib/systemdSignals.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/src/lib/systemdSignals.ts)
+- [`dot/tests/tear/commandGuard.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/commandGuard.test.ts)
 - [`dot/tests/tear/screenSensor.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/screenSensor.test.ts)
+- [`dot/tests/tear/wrappings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/tear/wrappings.ts)
 - [`dot/tests/wrappedCommands.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/dot/tests/wrappedCommands.test.ts)
 - [`pitchfork/.config/pitchfork/config.toml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/pitchfork/.config/pitchfork/config.toml)
 - [`plasma--station/.config/autostart/dot-screen-hdr.desktop`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/plasma--station/.config/autostart/dot-screen-hdr.desktop)
