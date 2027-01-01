@@ -964,6 +964,9 @@ const read = async (
       // Whether that's from the runner's words, rather than a guess at which word could be a program.
       const placed = name === "find" || ownProgram !== undefined;
 
+      // Whether the program's place is unknown, so that a word left out for the limit may be it.
+      let unplaced = !placed;
+
       // Where `sudo`'s program starts, past its options and their values.
       let start = SUDO.test(name) ? first : undefined;
 
@@ -975,8 +978,13 @@ const read = async (
       for (const [index, word] of segment.entries()) {
         if (overBudget(found)) break;
 
-        // No program comes this far into a runner's words, bar one that is handed on.
-        if (index >= MAX_WORDS && !runs.has(index)) continue;
+        // Only guesses are cut short: the program, wherever the runners' words put it, is always read. A `mise exec`'s
+        // `--` says where its program is.
+        if (index >= MAX_WORDS && index !== first && index !== start && !runs.has(index)) {
+          if (unplaced && runs.size === 0) found.unreadable = true;
+
+          continue;
+        }
 
         // What follows `mise exec -- which` is what it looks up, not what it runs.
         if (name === "mise" && index > first && segment[first]?.raw === "which" && segment[first - 1]?.raw === "--") break;
@@ -1028,7 +1036,7 @@ const read = async (
             else if (OPTIONS.has(found_)) {
               found.unreadable = true;
               first = programFrom(index + 1);
-            }
+            } else if (found_ === "dot" && rest[0]?.value === "run") unplaced = true;
           }
 
           if (atProgram) {
