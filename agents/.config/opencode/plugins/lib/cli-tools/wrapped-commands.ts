@@ -804,14 +804,6 @@ const movedBy = (name: string, words: readonly Arg[], place: Place): Place => {
   return at < 0 || folder === undefined ? place : movedTo(place, folder);
 };
 
-/** The statements that run one after another, so also the parts of `a && b` lists. */
-const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
-  stmts.flatMap((stmt) => {
-    if (stmt === null) return [];
-
-    return stmt.cmd?.type === "BinaryCmd" ? chained([stmt.cmd.x, stmt.cmd.y]) : [stmt];
-  });
-
 /**
  * The statements of an `if` on the way to `at`: the conditions up to its branch, and that branch, as no other one
  * runs where it does.
@@ -830,10 +822,6 @@ const grouped = ({ cmd }: Stmt, at: number): readonly (Stmt | null)[] => {
 
   return cmd?.type === "ForClause" || cmd?.type === "WhileClause" ? cmd.do : [];
 };
-
-/** The statements that have run by `at`, those of the groups it is in included. */
-const surely = (stmts: readonly (Stmt | null)[], at: number): readonly Stmt[] =>
-  chained(stmts).flatMap((stmt) => (stmt.start <= at && at < stmt.end ? surely(grouped(stmt, at), at) : [stmt]));
 
 const read = async (
   parse: Parse,
@@ -891,6 +879,45 @@ const read = async (
 
     return counted;
   };
+
+  const operator = ({ opPos }: BinaryCmd) => source({ start: opPos.offset, end: opPos.offset + 2 });
+
+  /**
+   * The statements that have surely run once `stmt` is done, or once it has succeeded. A chain's first part always
+   * runs, the rest of an `&&` one only on success, and what a pipe or a background job sets stays in its own shell.
+   */
+  const ran = (stmt: Stmt | null, succeeded = false): readonly Stmt[] => {
+    if (stmt === null || stmt.background) return [];
+
+    const { cmd } = stmt;
+
+    if (cmd?.type !== "BinaryCmd") return [stmt];
+
+    const joined = operator(cmd);
+
+    if (joined === "&&" && succeeded) return [...ran(cmd.x, true), ...ran(cmd.y, true)];
+
+    return joined === "&&" || joined === "||" ? ran(cmd.x) : [];
+  };
+
+  /** The statements that have surely run by `at`, those of the groups it is in included. */
+  const surely = (stmts: readonly (Stmt | null)[], at: number): readonly Stmt[] =>
+    stmts.flatMap((stmt) => {
+      if (stmt === null) return [];
+      if (at < stmt.start || at >= stmt.end) return ran(stmt);
+
+      const { cmd } = stmt;
+
+      if (cmd?.type !== "BinaryCmd") return surely(grouped(stmt, at), at);
+
+      if (!cmd.y || at < cmd.y.start) return surely([cmd.x], at);
+
+      // The right side of `&&` runs once the left one has succeeded.
+      const joined = operator(cmd);
+      const before = joined === "&&" || joined === "||" ? ran(cmd.x, joined === "&&") : [];
+
+      return [...before, ...surely([cmd.y], at)];
+    });
 
   /**
    * The words of a value that expands only `~`, `$HOME` and `$PWD`, when its program is written out or is a path
@@ -995,19 +1022,6 @@ const read = async (
       script,
     ));
 
-  /** The statements of a list that always run, which is the first part of an `a && b` or `a || b` one. */
-  const always = (stmt: Stmt): readonly Stmt[] => {
-    if (stmt.background) return [];
-
-    const { cmd } = stmt;
-
-    return cmd?.type === "BinaryCmd" &&
-      /^(?:&&|\|\|)$/.test(source({ start: cmd.opPos.offset, end: cmd.opPos.offset + 2 })) &&
-      cmd.x
-      ? always(cmd.x)
-      : [stmt];
-  };
-
   // Worked out once however many commands use a variable.
   let sure: readonly Stmt[] | undefined;
 
@@ -1024,7 +1038,7 @@ const read = async (
       }
     }
 
-    sure ??= tree.stmts.flatMap((item) => (item === null ? [] : always(item)));
+    sure ??= tree.stmts.flatMap((item) => ran(item));
 
     for (const stmt of sure) {
       const cmd = stmt.cmd;
