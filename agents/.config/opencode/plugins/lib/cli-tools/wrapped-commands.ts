@@ -262,7 +262,7 @@ const ansi = (text: string): string =>
     return /^[0-7]/.test(escape) ? String.fromCharCode(Number.parseInt(escape, 8)) : (ANSI.get(escape) ?? escape);
   });
 
-const readWord = (word: Word, source: (node: { start: number; end: number }) => string, inQuotes = false): Arg => {
+const readWord = (word: Word, source: (node: { start: number; end: number }) => string, heredoc = false): Arg => {
   let plain = true;
 
   const text = (part: Word["parts"][number], quoted: boolean): string => {
@@ -282,7 +282,7 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
     }
   };
 
-  const value = word.parts.map((part) => text(part, inQuotes)).join("");
+  const value = word.parts.map((part) => text(part, false)).join("");
   const raw = source(word);
 
   // `$=name` and the like expand in zsh, though they read as text.
@@ -802,18 +802,21 @@ const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
     return stmt.cmd?.type === "BinaryCmd" ? chained([stmt.cmd.x, stmt.cmd.y]) : [stmt];
   });
 
-/** The statements of a group, a loop or an `if`, which run in the order written. */
-const grouped = ({ cmd }: Stmt): readonly (Stmt | null)[] => {
+/** The statements of a group, a loop or an `if` that run in the order written, on the way to `at`. */
+const grouped = ({ cmd }: Stmt, at: number): readonly (Stmt | null)[] => {
   if (cmd?.type === "Block" || cmd?.type === "Subshell") return cmd.stmts;
 
-  if (cmd?.type === "IfClause") return [...cmd.cond, ...cmd.then];
+  // `then` hasn't run where an `else` does.
+  if (cmd?.type === "IfClause") {
+    return cmd.then.some((stmt) => stmt !== null && stmt.start <= at && at < stmt.end) ? [...cmd.cond, ...cmd.then] : cmd.cond;
+  }
 
   return cmd?.type === "ForClause" || cmd?.type === "WhileClause" ? cmd.do : [];
 };
 
 /** The statements that have run by `at`, those of the groups it is in included. */
 const surely = (stmts: readonly (Stmt | null)[], at: number): readonly Stmt[] =>
-  chained(stmts).flatMap((stmt) => (stmt.start <= at && at < stmt.end ? surely(grouped(stmt), at) : [stmt]));
+  chained(stmts).flatMap((stmt) => (stmt.start <= at && at < stmt.end ? surely(grouped(stmt, at), at) : [stmt]));
 
 const read = async (
   parse: Parse,
