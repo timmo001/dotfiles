@@ -1246,7 +1246,10 @@ const read = async (
         // may attach a name to its `o` instead.
         const near = args.slice(flag + 1).find((arg) => !/^[-+]/.test(arg));
 
-        for (const code of new Set([near, args[shellOperand(args, flag)]])) {
+        const operand = args[shellOperand(args, flag)];
+
+        // A script held in a variable is read too, beside the word that holds it.
+        for (const code of new Set([near, operand, assigned(operand ?? "", stmt.start)?.value])) {
           if (code !== undefined) await inner(code, allowed, place);
         }
       } else if (readsInput(args)) {
