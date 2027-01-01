@@ -61,3 +61,7 @@ jobs:
 
       - name: Test
         run: mise run dot:test
+
+      - name: Test OpenCode plugins
+        working-directory: agents/.config/opencode/plugins
+        run: bun test tests
