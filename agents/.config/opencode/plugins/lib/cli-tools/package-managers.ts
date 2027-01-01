@@ -40,9 +40,9 @@ interface PackageManager {
  * Run a script or binary and return its exit code with all of its output, so failing lints and
  * tests come back in full rather than as an error's last lines.
  */
-const runToEnd = (command: string, argv: readonly string[], dir: string) =>
+const runToEnd = (command: string, argv: readonly string[], dir: string, caller: { readonly sessionID: string }) =>
   Effect.map(
-    runCli(command, argv, { cwd: dir, timeout: "30 minutes", mergeStderr: true, scoped: true }),
+    runCli(command, argv, { cwd: dir, timeout: "30 minutes", mergeStderr: true, scoped: caller }),
     (run) => ({ exitCode: run.exitCode, output: run.stdout.trimEnd() }),
   );
 
@@ -76,7 +76,7 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
     input: Schema.Struct({ directory, script: Schema.String, args }),
     resource: (input) => input.script,
     summary: (input) => commandLine(pm.command, pm.run(input.script, input.args ?? [])),
-    run: (input, context) => runToEnd(pm.command, pm.run(input.script, input.args ?? []), cwd(input, context)),
+    run: (input, context) => runToEnd(pm.command, pm.run(input.script, input.args ?? []), cwd(input, context), context),
   }),
   tool({
     name: "exec",
@@ -87,7 +87,7 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
     input: Schema.Struct({ directory, command: Schema.String, args }),
     resource: (input) => input.command,
     summary: (input) => commandLine(pm.command, pm.exec(input.command, input.args ?? [])),
-    run: (input, context) => runToEnd(pm.command, pm.exec(input.command, input.args ?? []), cwd(input, context)),
+    run: (input, context) => runToEnd(pm.command, pm.exec(input.command, input.args ?? []), cwd(input, context), context),
   }),
   tool({
     name: "install",
@@ -243,7 +243,7 @@ export const bunNamespace = namespace(
       resource: (input) => (input.filters?.length ? input.filters.join(" ") : "all"),
       summary: (input) => commandLine("bun", ["test", ...(input.filters ?? []), ...(input.args ?? [])]),
       run: (input, context) =>
-        runToEnd("bun", ["test", ...(input.filters ?? []), ...(input.args ?? [])], cwd(input, context)),
+        runToEnd("bun", ["test", ...(input.filters ?? []), ...(input.args ?? [])], cwd(input, context), context),
     }),
   ],
 );

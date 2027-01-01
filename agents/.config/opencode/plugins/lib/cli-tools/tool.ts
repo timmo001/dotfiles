@@ -427,7 +427,7 @@ export const runCliText = (
     readonly exitCodes?: readonly number[];
     readonly mergeStderr?: boolean;
     readonly env?: Readonly<Record<string, string>>;
-    readonly scoped?: boolean;
+    readonly scoped?: Caller;
   } = {},
 ) =>
   runCli(command, args, { ...options, timeout: options.timeout ?? "2 minutes" }).pipe(
@@ -455,7 +455,7 @@ export const runCliOutput = (
     readonly exitCodes?: readonly number[];
     readonly mergeStderr?: boolean;
     readonly env?: Readonly<Record<string, string>>;
-    readonly scoped?: boolean;
+    readonly scoped?: Caller;
   } = {},
 ) =>
   runCliText(command, args, options).pipe(
@@ -481,15 +481,22 @@ export interface CliRun {
   readonly exitCode: number;
 }
 
+/** The session a command runs for. */
+type Caller = Pick<ClientContext, "sessionID">;
+
+/** A unit's description, ending in the session's ID so what it leaves running can be traced to it. */
+export const unitDescription = (text: string, sessionID: string) =>
+  /^ses_[A-Za-z0-9]+$/.test(sessionID) ? `${text} ${sessionID}` : text;
+
 /** The `systemd-run` arguments for a command's own scope, the same as `opencode2-shell` uses. */
-const commandScope = [
+const commandScope = (caller: Caller) => [
   "--user",
   "--scope",
   "--quiet",
   "--collect",
   "--expand-environment=no",
   "--slice=app-agents.slice",
-  "--description=OpenCode agent command",
+  `--description=${unitDescription("OpenCode agent command", caller.sessionID)}`,
   "-p",
   "MemoryMax=45%",
   "-p",
@@ -508,10 +515,11 @@ const inScope = (
   command: string,
   args: readonly string[],
   env: Readonly<Record<string, string>>,
+  caller: Caller,
 ) =>
   spawner
     .exitCode(
-      ChildProcess.make("systemd-run", [...commandScope, "--", "true"], {
+      ChildProcess.make("systemd-run", [...commandScope(caller), "--", "true"], {
         env,
         extendEnv: true,
         stdin: "ignore",
@@ -528,7 +536,7 @@ const inScope = (
           ? {
               command: "systemd-run",
               // The default name comes from the PID, which a systemd-run the command execs would share.
-              args: [...commandScope, `--unit=agent-command-${crypto.randomUUID()}`, "--", command, ...args],
+              args: [...commandScope(caller), `--unit=agent-command-${crypto.randomUUID()}`, "--", command, ...args],
             }
           : { command, args },
       ),
@@ -550,13 +558,13 @@ export const runCli = (
      * Run in a systemd scope of its own with a memory limit, for commands that can use a lot of
      * memory, such as builds and test suites.
      */
-    readonly scoped?: boolean;
+    readonly scoped?: Caller;
   },
 ) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const env = { ...options.env, NO_COLOR: "1" };
-    const spawned = options.scoped ? yield* inScope(spawner, command, args, env) : { command, args };
+    const spawned = options.scoped ? yield* inScope(spawner, command, args, env, options.scoped) : { command, args };
 
     const proc = yield* spawner.spawn(
       ChildProcess.make(spawned.command, spawned.args, {

@@ -12,6 +12,7 @@ import {
   commandExists,
   runCli,
   tailLines,
+  unitDescription,
   userManagerReachable,
 } from "./tool";
 
@@ -245,7 +246,8 @@ const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
             "--quiet",
             "--collect",
             `--unit=${job.unit}`,
-            `--description=Code Mode job ${job.tool}`,
+            "--slice=app-agents.slice",
+            `--description=${unitDescription(`Code Mode job ${job.tool}`, context.sessionID)}`,
             `--working-directory=${cwd}`,
             `--setenv=PATH=${process.env.PATH ?? ""}`,
             "--setenv=NO_COLOR=1",
