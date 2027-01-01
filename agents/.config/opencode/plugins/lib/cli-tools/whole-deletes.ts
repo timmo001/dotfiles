@@ -373,14 +373,25 @@ const filled = (operands: readonly Written[], { fed, input = [] }: Deleter): rea
   });
 };
 
-/** The tests and actions of `find` that leave what it deletes as wide, each with how many words it takes. */
-const NOT_NARROWING = new Map([
+/** `find`'s options and actions that select nothing, each with how many words it takes. */
+const SELECTS_ALL = new Map([
   ...[
     "-depth", "-d", "-xdev", "-mount", "-noleaf", "-follow", "-ignore_readdir_race", "-noignore_readdir_race",
-    "-daystart", "-warn", "-nowarn", "-print", "-print0", "-ls", "-true", "-a", "-and", "-o", "-or", "-not", "!",
-    "(", ")", ",", "-delete",
+    "-daystart", "-warn", "-nowarn", "-print", "-print0", "-ls", "-true", "-a", "-and",
   ].map((name) => [name, 0] as const),
-  ...["-type", "-mindepth", "-printf"].map((name) => [name, 1] as const),
+  ...["-type", "-mindepth", "-maxdepth", "-printf"].map((name) => [name, 1] as const),
+]);
+
+/** The tests that pick some of what `find` meets, each with how many words it takes. */
+const TESTS = new Map([
+  ...["-empty", "-nouser", "-nogroup", "-readable", "-writable", "-executable", "-false", "-prune"].map(
+    (name) => [name, 0] as const,
+  ),
+  ...[
+    "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-lname", "-ilname",
+    "-mtime", "-mmin", "-atime", "-amin", "-ctime", "-cmin", "-newer", "-anewer", "-cnewer", "-size", "-perm",
+    "-user", "-group", "-uid", "-gid", "-links", "-inum", "-samefile", "-xtype", "-used", "-fstype", "-context",
+  ].map((name) => [name, 1] as const),
 ]);
 
 /** Whether the command a `find` runs deletes each folder it finds. */
@@ -388,9 +399,13 @@ const removesFound = (words: readonly Written[]): boolean => {
   const at = words.findIndex((word) => /(?:^|\/)(?:rm|bash|sh|zsh|dash)$/.test(word.value));
   const before = words.slice(0, Math.max(at, 0));
 
-  if (at < 0 || !before.every((word) => /^(?:-|\w+=)|(?:^|\/)(?:sudo|doas|nice|env|command|nohup)$/.test(word.value))) {
-    return false;
-  }
+  const wraps = before.every(
+    (word, index) =>
+      /^(?:-|\w+=|\d+$)|(?:^|\/)(?:sudo|doas|nice|ionice|env|command|nohup|setsid|stdbuf|time|timeout)$/.test(word.value) ||
+      /^-[ugcn]$/.test(before[index - 1]?.value ?? ""),
+  );
+
+  if (at < 0 || !wraps) return false;
 
   const rest = words.slice(at + 1);
 
@@ -402,6 +417,93 @@ const removesFound = (words: readonly Written[]): boolean => {
     rest.some((word) => /(?:^|[;&|\s])rm\s+(?:-\S*[rR]|--recursive)/.test(word.value)) &&
     rest.some((word) => word.value.includes("{}"))
   );
+};
+
+/**
+ * Whether the expression from `at` deletes what it finds without a test having to pass first. A negated test picks
+ * everything else, and one side of an `-o` picks nothing by itself, so neither counts as one.
+ */
+const deletesWidely = (args: readonly Written[], from: number): boolean => {
+  let at = from;
+  let depthLimited = false;
+  let unlinks = false;
+  let removesTrees = false;
+  let unread = false;
+
+  const next = () => args[at]?.value ?? "";
+
+  /** Reads alternatives, and returns whether every one of them narrows. */
+  const anyOf = (narrowed: boolean): boolean => {
+    let narrows = allOf(narrowed);
+
+    while (/^(?:-o|-or|,)$/.test(next())) {
+      at += 1;
+      narrows = allOf(narrowed) && narrows;
+    }
+
+    return narrows;
+  };
+
+  /** Reads what all has to pass, and returns whether any of it narrows. */
+  const allOf = (narrowed: boolean): boolean => {
+    let narrows = false;
+
+    while (!unread && at < args.length && !/^(?:\)|-o|-or|,)$/.test(next())) {
+      narrows = one(narrowed || narrows) || narrows;
+    }
+
+    return narrows;
+  };
+
+  const one = (narrowed: boolean): boolean => {
+    const word = next();
+    at += 1;
+
+    if (word === "!" || word === "-not") {
+      one(narrowed);
+
+      return false;
+    }
+
+    if (word === "(") {
+      const narrows = anyOf(narrowed);
+      at += 1;
+
+      return narrows;
+    }
+
+    if (/^-(?:exec|ok)(?:dir)?$/.test(word)) {
+      const end = args.findIndex((other, index) => index >= at && /^[;+]$/.test(other.value));
+      const removes = removesFound(args.slice(at, end < 0 ? undefined : end));
+
+      at = end < 0 ? args.length : end + 1;
+      removesTrees ||= removes && !narrowed;
+
+      // Any other command is a test.
+      return !removes;
+    }
+
+    if (word === "-delete") {
+      unlinks ||= !narrowed;
+
+      return false;
+    }
+
+    depthLimited ||= word === "-maxdepth";
+
+    const free = SELECTS_ALL.get(word);
+    const taken = free ?? TESTS.get(word) ?? (/^-newer[aBcm][aBcmt]$/.test(word) ? 1 : undefined);
+
+    if (taken === undefined) unread = true;
+    else at += taken;
+
+    return free === undefined;
+  };
+
+  anyOf(false);
+
+  // A depth limit keeps `-delete` off a whole tree, but not a recursive `rm`.
+  return !unread && at >= args.length && (removesTrees || (unlinks && !depthLimited));
 };
 
 /** Where a `find` starts, when it deletes whatever it finds there. */
@@ -419,32 +521,9 @@ const searched = (args: readonly Written[]): readonly Written[] => {
     starts.push(word);
   }
 
-  let deletes = false;
+  if (!deletesWidely(args, at)) return [];
 
-  for (; at < args.length; at += 1) {
-    const value = args[at]?.value ?? "";
-
-    if (/^-(?:exec|ok)(?:dir)?$/.test(value)) {
-      const end = args.findIndex((word, index) => index > at && /^[;+]$/.test(word.value));
-
-      if (!removesFound(args.slice(at + 1, end < 0 ? undefined : end))) return [];
-
-      deletes = true;
-      at = end < 0 ? args.length : end;
-
-      continue;
-    }
-
-    const width = NOT_NARROWING.get(value);
-
-    if (width === undefined) return [];
-
-    deletes ||= value === "-delete";
-    follows ||= value === "-follow";
-    at += width;
-  }
-
-  if (!deletes) return [];
+  follows ||= args.slice(at).some((word) => word.value === "-follow");
 
   return (starts.length === 0 ? [{ raw: ".", value: "." }] : starts).map((start) =>
     follows ? { raw: `${start.raw}/`, value: `${start.value}/` } : start,
