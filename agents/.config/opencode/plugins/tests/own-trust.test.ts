@@ -326,7 +326,7 @@ describe("mise trust in the user's own repositories", () => {
     expect(await judge("mise trust", at("own"), [{ action: "shell", resource: "*", effect: "ask" }])).toStartWith("asks");
   });
 
-  test("runs what only reads, and keeps the answer under a redirect", async () => {
+  test("reads a help or a show, and keeps the answer under a redirect", async () => {
     expect(await judge("mise trust --help", at("theirs"))).toBe("runs");
     expect(await judge("mise trust --show 2>&1", at("theirs"))).toBe("runs");
     expect(await judge("mise trust 2>&1", at("own"))).toBe("runs");

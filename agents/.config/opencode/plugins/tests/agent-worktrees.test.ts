@@ -434,7 +434,7 @@ const untrust = async (line: string, directory: string) => {
   return verdict.effect === "ask" || verdict.listed.length > 0 ? "asks" : "runs";
 };
 
-test("an untrust runs only at the top of a marked worktree with settings of its own", async () => {
+test("reads an untrust's worktree, its marker and its own settings", async () => {
   const marked = add(join(scratch, "marked"));
   const bare = add(join(scratch, "bare"));
   await writeFile(join(marked, "mise.toml"), "");
