@@ -4,8 +4,8 @@
  * compound command. The line is parsed by sh-syntax (mvdan/sh).
  */
 import { posix } from "node:path";
-import type { File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
-import { withoutSettings } from "./git-settings";
+import type { BinaryCmd, File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
+import { setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
@@ -39,8 +39,8 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 
 /** Programs that run another one named somewhere after them. */
 const RUNNERS = new Set([
-  "builtin", "command", "doas", "dot", "env", "exec", "find", "mise", "nice", "nocorrect", "noglob", "nohup", "pkexec",
-  "setsid", "ssh", "stdbuf", "sudo", "time", "timeout", "xargs",
+  "builtin", "command", "doas", "dot", "env", "exec", "find", "flock", "mise", "nice", "nocorrect", "noglob", "nohup",
+  "pkexec", "setsid", "ssh", "stdbuf", "sudo", "systemd-run", "time", "timeout", "xargs",
 ]);
 
 const USUAL_FOLDERS = /^(?:\/usr(?:\/local)?)?\/s?bin\//;
@@ -81,7 +81,7 @@ const TIME_LIMIT = 1000;
 
 /** What, without the parser, may be running a command the rules can't see. */
 const MAY_WRAP =
-  /^\s*(?:[<>!&]|\S*[=$`\\'"]|(?:\S*\/)?(?:(?:env|bash|sh|zsh|dash|eval|xargs|timeout|nice|setsid|stdbuf|time|command|exec|nohup|builtin|noglob|nocorrect|sudo|pkexec|doas)(?![\w.-])|find\s[\s\S]*-(?:exec|ok)|mise\s[\s\S]*?\b(?:exec|x)\b|dot\s+run\b|ssh\s+\S+\s+\S))/;
+  /^\s*(?:[<>!&]|\S*[=$`\\'"]|(?:\S*\/)?(?:(?:env|bash|sh|zsh|dash|eval|xargs|timeout|nice|setsid|stdbuf|time|command|exec|nohup|builtin|noglob|nocorrect|sudo|pkexec|doas|flock|systemd-run)(?![\w.-])|find\s[\s\S]*-(?:exec|ok)|mise\s[\s\S]*?\b(?:exec|x)\b|dot\s+run\b|ssh\s+\S+\s+\S))/;
 
 export type Parse = (source: string) => Promise<Script>;
 
@@ -286,6 +286,47 @@ const dotProgram = (words: readonly Arg[]): number | undefined => {
   return undefined;
 };
 
+/** `flock`'s and `systemd-run`'s options that take the next word. */
+const FLOCK_VALUED = /^(?:-[wE]|--(?:timeout|conflict-exit-code))$/;
+
+const SYSTEMD_VALUED =
+  /^(?:-[pEuMHC]|--(?:property|setenv|unit|slice|description|uid|gid|nice|working-directory|machine|host|capsule|service-type|on-active|on-boot|on-startup|on-calendar|on-unit-active|on-unit-inactive|timer-property|path-property|socket-property))$/;
+
+/** Where the word after `flock`'s options and lock file is, past the last word when that isn't a program. */
+const flockProgram = (words: readonly Arg[]): number => {
+  let at = 1;
+
+  while (words[at]?.value.startsWith("-")) at += FLOCK_VALUED.test(words[at]?.value ?? "") ? 2 : 1;
+
+  // `-c` takes a script, which is read as one.
+  return words[at + 1]?.value.startsWith("-") ? words.length : at + 1;
+};
+
+/** Where `systemd-run`'s options and their values end. */
+const systemdProgram = (words: readonly Arg[]): number => {
+  let at = 1;
+
+  while (words[at]?.value.startsWith("-")) {
+    if (words[at]?.value === "--") return at + 1;
+
+    at += SYSTEMD_VALUED.test(words[at]?.value ?? "") ? 2 : 1;
+  }
+
+  return at;
+};
+
+/** Where a runner's own options say its program is, when they do. */
+const programIndex = (name: string, words: readonly Arg[]): number | undefined =>
+  name === "env"
+    ? readEnv(words).program
+    : name === "dot"
+      ? dotProgram(words)
+      : name === "flock"
+        ? flockProgram(words)
+        : name === "systemd-run"
+          ? systemdProgram(words)
+          : undefined;
+
 /**
  * Whether the command is an `env`, a `dot run`, or a `timeout` inside a script, with something to run. A script has
  * no other way to limit one of its commands; a `timeout` on the line itself is still steered to the shell tool's own.
@@ -310,6 +351,9 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
   /** The assignments of what looking up a program prints, as the variable and the refusal for running it. */
   const miseVariables: (readonly [string, string])[] = [];
 
+  /** Every list of two commands, as `a | b` or `a && b`. */
+  const pipes: BinaryCmd[] = [];
+
   JSON.stringify(tree, (key, node: Node | null) => {
     if (node?.type === "Lit" && key !== "param") literals.push(node.value);
 
@@ -321,6 +365,8 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
       if (program !== undefined) miseVariables.push([node.name.value, miseWhichMessage(program.name, program.by)]);
     }
 
+    if (node?.type === "BinaryCmd") pipes.push(node);
+
     if (node?.type === "Stmt" && node.cmd?.type === "CallExpr") statements.push(node);
 
     if (node?.type === "Stmt" && node.redirs.some((redirect: Redirect) => writesFile(source(redirect)))) writes.push(node);
@@ -328,7 +374,7 @@ const survey = (tree: Script, source: (node: { start: number; end: number }) => 
     return node;
   });
 
-  return { literals, trustValues, statements, writes, miseVariables };
+  return { literals, trustValues, statements, writes, miseVariables, pipes };
 };
 
 /** The statements that run one after another, so also the parts of `a && b` lists. */
@@ -360,7 +406,7 @@ const read = async (
   const bytes = Buffer.from(script);
   const source = (node: { start: number; end: number }) => bytes.toString("utf8", node.start, node.end);
 
-  const { literals, trustValues, statements, writes, miseVariables } = survey(tree, source);
+  const { literals, trustValues, statements, writes, miseVariables, pipes } = survey(tree, source);
 
   for (const [name, program] of miseVariables) found.miseVariables.set(name, program);
 
@@ -464,13 +510,46 @@ const read = async (
 
   const inner = (text: string, allowed: boolean) => read(parse, rules, resources, text, depth + 1, allowed, found);
 
-  /** Reads what a here-document or here-string gives a shell to run. */
-  const heredocs = async (stmt: Stmt, allowed: boolean) => {
-    for (const redirect of stmt.redirs) {
+  /** The text a pipe gives each statement after it: here-documents, and what `echo` or `printf` is to print. */
+  const piped = new Map<Stmt, readonly string[]>();
+
+  /** The here-documents and here-strings a statement is given. */
+  const bodies = (stmt: Stmt): readonly string[] =>
+    stmt.redirs.flatMap((redirect) => {
       const code = redirect.hdoc ?? (source(redirect).startsWith("<<<") ? redirect.word : undefined);
 
-      if (code) await inner(readWord(code, source).value, allowed);
-    }
+      return code ? [readWord(code, source).value] : [];
+    });
+
+  /** What a statement feeds a pipe that is written on the line. */
+  const printed = (stmt: Stmt): readonly string[] => {
+    if (stmt.cmd?.type !== "CallExpr") return bodies(stmt);
+
+    const [head, ...rest] = stmt.cmd.args.map((word) => readWord(word, source));
+    const name = programName(head?.value ?? "");
+
+    if (name !== "echo" && name !== "printf") return bodies(stmt);
+
+    const words = rest.flatMap((word) => (/^(?:-[neE]+|--)$/.test(word.value) ? [] : [word.value]));
+
+    // Each of `printf`'s words may be a line of its own.
+    return [...bodies(stmt), words.join(name === "echo" ? " " : "\n").replaceAll("\\n", "\n")];
+  };
+
+  for (const { opPos, x, y } of pipes) {
+    if (!/^\|(?!\|)/.test(source({ start: opPos.offset, end: opPos.offset + 2 }))) continue;
+
+    const within = (side: Stmt | null) =>
+      statements.filter((stmt) => side !== null && stmt.start >= side.start && stmt.end <= side.end);
+
+    const texts = within(x).flatMap(printed);
+
+    for (const stmt of within(y)) piped.set(stmt, [...(piped.get(stmt) ?? []), ...texts]);
+  }
+
+  /** Reads what a here-document, a here-string or a pipe gives a shell to run. */
+  const heredocs = async (stmt: Stmt, allowed: boolean) => {
+    for (const text of [...bodies(stmt), ...(piped.get(stmt) ?? [])]) await inner(text, allowed);
   };
 
   /** Records the command `words` make, then whatever it runs in turn. */
@@ -608,6 +687,13 @@ const read = async (
       found.directories.push(...env.directories);
 
       for (const script of env.scripts) await inner(script, allowed);
+    } else if (name === "flock") {
+      for (const [index, word] of words.entries()) {
+        const option = /^(?:-[nsxuFo]*c|--command(?:=|$))/.exec(word.value);
+        const script = option && (word.value.slice(option[0].length) || words[index + 1]?.value);
+
+        if (script) await inner(script, allowed);
+      }
     } else if (name === "mise") {
       for (const [index, word] of words.entries()) {
         if (word.value === "--") break;
@@ -657,9 +743,9 @@ const read = async (
           (word, index) => index >= from && (!NOT_A_PROGRAM.test(word.value) || SUBSTITUTION.test(word.value)),
         );
 
-      // `env`'s options and their values say where its program is, counted from the word after `env`. A `dot run`'s
-      // comes first, whatever it looks like.
-      const ownProgram = name === "env" ? readEnv(words).program : undefined;
+      // Where the runner's options and their values say its program is, counted from the word after its name. A
+      // `dot run`'s comes first, whatever it looks like.
+      const ownProgram = name === "ssh" || name === "find" ? undefined : programIndex(name, words);
       let first = wrapped !== undefined ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - 1;
 
       // Where `sudo`'s program starts, past its options and their values.
@@ -698,11 +784,9 @@ const read = async (
 
           // A wrapper's own program, past its options, is read as the first one is.
           const lookup = found_ === "command" && /^-[vV]$/.test(rest[0]?.value ?? "");
-          const dotAt = found_ === "dot" ? dotProgram(own) : undefined;
+          const at = programIndex(found_, own);
 
-          if ((index === first || index === start) && ((WRAPPERS.test(found_) && !lookup) || dotAt !== undefined)) {
-            const at = found_ === "env" ? readEnv(own).program : dotAt;
-
+          if ((index === first || index === start) && ((WRAPPERS.test(found_) && !lookup) || at !== undefined)) {
             first = at === undefined ? programFrom(index + 1) : index + at - (held?.length ?? 1) + 1;
           }
           if (found_ === "xargs") {
@@ -1201,10 +1285,16 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     return rule?.action !== "*" && rule?.effect === "ask";
   });
 
+  // A `git` setting that could run a program asks however it is written. The rules on `git -C` ask about theirs.
+  const setsGit = found.commands.some(
+    ({ program, args, text }) =>
+      program === "git" && (setsFromEnvironment(args) || (setsProgram(args) && !text.startsWith("git -C "))),
+  );
+
   const effect = strictest([
     settled ? "allow" : incoming,
     ...directories,
-    losesWork ? "ask" : "allow",
+    losesWork || setsGit ? "ask" : "allow",
     found.unreadable || prompts.length < unread.length || asks.some((command) => command.listed !== "ask")
       ? "ask"
       : "allow",
