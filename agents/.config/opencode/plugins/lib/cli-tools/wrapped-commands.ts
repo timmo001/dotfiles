@@ -254,7 +254,7 @@ const ansi = (text: string): string =>
     return /^[0-7]/.test(escape) ? String.fromCharCode(Number.parseInt(escape, 8)) : (ANSI.get(escape) ?? escape);
   });
 
-const readWord = (word: Word, source: (node: { start: number; end: number }) => string): Arg => {
+const readWord = (word: Word, source: (node: { start: number; end: number }) => string, inQuotes = false): Arg => {
   let plain = true;
 
   const text = (part: Word["parts"][number], quoted: boolean): string => {
@@ -274,7 +274,7 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
     }
   };
 
-  const value = word.parts.map((part) => text(part, false)).join("");
+  const value = word.parts.map((part) => text(part, inQuotes)).join("");
   const raw = source(word);
 
   // `$=name` and the like expand in zsh, though they read as text.
@@ -1088,9 +1088,16 @@ const read = async (
   /** The here-documents and here-strings a statement is given. */
   const bodies = (stmt: Stmt): readonly string[] =>
     stmt.redirs.flatMap((redirect) => {
-      const code = redirect.hdoc ?? (source(redirect).startsWith("<<<") ? redirect.word : undefined);
+      const { hdoc, word } = redirect;
 
-      return code ? [readWord(code, source).value] : [];
+      if (hdoc) {
+        // A quoted delimiter keeps the body as written; without one a backslash escapes as in double quotes.
+        const text = word && /['"\\]/.test(source(word)) ? source(hdoc) : readWord(hdoc, source, true).value;
+
+        return text ? [text] : [];
+      }
+
+      return word && source(redirect).startsWith("<<<") ? [readWord(word, source).value] : [];
     });
 
   /** What a statement feeds a pipe that is written on the line. */
