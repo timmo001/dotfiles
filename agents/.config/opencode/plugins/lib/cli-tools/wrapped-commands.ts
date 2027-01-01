@@ -550,24 +550,21 @@ const ioniceProgram = (words: readonly Arg[]): number | undefined => {
 
 /**
  * Where `flock`'s program comes when the variable in its lock file's place is an option instead, and the word after
- * it the lock file. Nothing says which, so both are judged.
+ * it the lock file. Only a word with `lock` in it is taken for one, or any path after an unquoted variable, so that
+ * the arguments of an ordinary command under `flock "$lock"` aren't read as commands.
  */
 const optionFirst = (words: readonly Arg[]): readonly number[] => {
   const file = pastOptions("flock", words);
+  const variable = file === undefined ? "" : (words[file]?.raw ?? "");
 
-  if (file === undefined || !WHOLE_VARIABLE.test(words[file]?.raw ?? "")) return [];
+  if (file === undefined || !WHOLE_VARIABLE.test(variable)) return [];
 
   const rest = words.toSpliced(file, 1);
+  const next = words[file + 1]?.value ?? "";
+  const lock = /lock/i.test(next) || (UNQUOTED_VARIABLE.test(variable) && /^[~.]?\//.test(next));
 
-  return [flockProgram(rest), ...optionFirst(rest)].flatMap((at) => (at === undefined ? [] : [at + 1]));
-};
-
-/** Whether `flock`'s lock file is an unquoted variable with a path after it, which is likely its options first. */
-const optionsLikely = (words: readonly Arg[]): boolean => {
-  const file = pastOptions("flock", words);
-
-  return (
-    file !== undefined && UNQUOTED_VARIABLE.test(words[file]?.raw ?? "") && /^[~.]?\//.test(words[file + 1]?.value ?? "")
+  return [lock ? flockProgram(rest) : undefined, ...optionFirst(rest)].flatMap((at) =>
+    at === undefined ? [] : [at + 1],
   );
 };
 
@@ -1509,9 +1506,6 @@ const read = async (
           : [],
       );
 
-      // Those of them that are only `flock`'s second reading.
-      const others = new Set(name === "flock" && !optionsLikely(words) ? runs : []);
-
       for (const [index, word] of segment.entries()) {
         if (overBudget(found)) break;
 
@@ -1543,15 +1537,9 @@ const read = async (
 
         if (index === start) spot(program);
 
-        const other = others.has(index) && index !== first && index !== start;
-
-        // In a second reading, what can't be a program or can't be read is likelier an argument of the first.
-        if (other && (!program.plain || NOT_A_PROGRAM.test(program.value))) continue;
-
         // A quoted or escaped name where a runner's program goes is refused, as it is at the start of a line.
         if (
           atProgram &&
-          !other &&
           (placed || runs.has(index)) &&
           program === word &&
           word.plain &&
@@ -1593,11 +1581,7 @@ const read = async (
           }
 
           if (atProgram) {
-            for (const ownIndex of handedOn(found_, own)) {
-              runs.add(inSegment(ownIndex));
-
-              if (found_ === "flock" && !optionsLikely(own)) others.add(inSegment(ownIndex));
-            }
+            for (const ownIndex of handedOn(found_, own)) runs.add(inSegment(ownIndex));
           }
 
           if (found_ === "xargs") {
@@ -1631,11 +1615,10 @@ const read = async (
         } else {
           // Words that are `sudo`'s own aren't its program, and those before it don't make `ha` an argument.
           const guessed =
-            !other &&
-            (index < (start ?? 0) ||
-              !segment
-                .slice(start ?? 0, index)
-                .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value))));
+            index < (start ?? 0) ||
+            !segment
+              .slice(start ?? 0, index)
+              .every((before) => NOT_A_PROGRAM.test(before.value) || RUNNERS.has(programName(before.value)));
 
           await run([program, ...rest], stmt, allowed, () => false, running, guessed);
         }
