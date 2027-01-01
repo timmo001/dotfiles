@@ -105,9 +105,10 @@ export const scratchVideo = async (parse: Parse, line: string): Promise<ScratchV
   while (stmt?.cmd?.type === "BinaryCmd") {
     const operator = bytes.toString("utf8", stmt.cmd.opPos.offset, stmt.cmd.opPos.offset + 2);
 
-    if (stmt.background || stmt.negated || stmt.redirs.length > 0 || (operator !== "&&" && operator !== "||")) {
-      return undefined;
-    }
+    // zsh's `&|` and `&!` after a chain put all of it in the background.
+    if (stmt.negated || stmt.background || stmt.coprocess || stmt.disown || stmt.redirs.length > 0) return undefined;
+
+    if (operator !== "&&" && operator !== "||") return undefined;
 
     stmt = stmt.cmd.x;
   }

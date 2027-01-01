@@ -1145,6 +1145,7 @@ describe("a video exported into a scratch folder", () => {
     `termctrl video demo.termctrl --out ${out}`,
     `${video()} > /tmp/opencode/log`,
     `X=1 ${video()}`,
+    `${video()} && echo done &|`,
     `termctrl start x -- ${video()}`,
   ])("asks: %s", async (line) => {
     expect((await verdict(line)).effect).toBe("ask");
@@ -1184,6 +1185,23 @@ describe("a video exported into a scratch folder", () => {
     } finally {
       rmSync(inside, { recursive: true });
       rmSync(outside, { recursive: true });
+    }
+  });
+
+  test("still asks where a rule names more of it, quoted or not", async () => {
+    const narrower = {
+      rules: [...guarded, shell("termctrl video /srv/demo*", "ask")],
+    };
+
+    const quoted = video().replace(
+      "/srv/demo.termctrl",
+      "'/srv/demo.termctrl'",
+    );
+
+    expect((await verdict(quoted)).effect).toBe("allow");
+
+    for (const line of [video(), quoted, `nice ${quoted}`]) {
+      expect((await verdict(line, narrower)).effect).toBe("ask");
     }
   });
 
