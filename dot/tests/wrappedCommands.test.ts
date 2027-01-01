@@ -470,6 +470,13 @@ describe("a command another one is given to run", () => {
   });
 
   test.each([
+    "echo / | xargs -I% xargs -a /etc/hostname -I[] rm -rf %",
+    "echo / | xargs -I{} xargs -a /etc/hostname -I[] rm -rf {}",
+  ])("keeps an outer xargs's placeholder under another: %s", async (line) => {
+    expect(await effect(line)).toBe("deny");
+  });
+
+  test.each([
     "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | grep gh",
     "flock /tmp/l timeout 60 ls",
