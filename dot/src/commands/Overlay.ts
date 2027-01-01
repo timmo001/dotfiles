@@ -875,7 +875,26 @@ export const overlayClose = Effect.fn("Overlay.close")(function* (
         .join(", ")}`,
     );
 
+  const media = yield* findOutput(MEDIA);
+
   yield* removeOutputs([MEDIA]);
+  // It comes back at the usual shape, so forget the last one, both the file and
+  // the rule Hyprland holds
+  yield* (yield* FileSystem.FileSystem)
+    .remove(modeFile(), { force: true })
+    .pipe(Effect.ignore);
+
+  if (Option.isSome(media)) {
+    const { width, height } = modeFor(DEFAULT_ASPECT);
+
+    yield* (yield* CommandExecutor)
+      .run("hyprctl", [
+        "eval",
+        `hl.monitor({ output = "${MEDIA}", mode = "${width}x${height}@60", position = "${media.value.x}x${media.value.y}", scale = ${media.value.scale} })`,
+      ])
+      .pipe(Effect.ignore);
+  }
+
   yield* writeOpened({});
   yield* say("The media screen is off.");
 });
