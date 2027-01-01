@@ -273,7 +273,8 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
       case "Lit":
         if (!quoted && /[*?]|\[.*\]|\{.*(?:,|\.\.).*\}|\{\}/.test(part.value)) plain = false;
 
-        return part.value.replace(quoted ? /\\(["\\$`])/g : /\\([^])/g, "$1");
+        // A here-document escapes what double quotes do, but for the quote itself.
+        return part.value.replace(heredoc ? /\\([\\$`])/g : quoted ? /\\(["\\$`])/g : /\\([^])/g, "$1");
       case "SglQuoted":
         return part.dollar ? ansi(part.value) : part.value;
       case "DblQuoted":
@@ -285,7 +286,7 @@ const readWord = (word: Word, source: (node: { start: number; end: number }) => 
     }
   };
 
-  const value = word.parts.map((part) => text(part, heredoc)).join("");
+  const value = word.parts.map((part) => text(part, false)).join("");
   const raw = source(word);
 
   // `$=name` and the like expand in zsh, though they read as text.
