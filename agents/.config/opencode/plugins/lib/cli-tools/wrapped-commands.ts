@@ -182,7 +182,7 @@ interface Command extends Call {
   readonly blanked?: string;
 }
 
-/** A directory `env -C` moves to before it runs the command. */
+/** A directory `env -C`, or `sudo`'s `-D` or `-R`, moves to before it runs the command. */
 interface Directory {
   readonly path: string;
   readonly plain: boolean;
@@ -311,6 +311,42 @@ const pastOptions = (name: string, words: readonly Arg[]): number | undefined =>
 
   // `timeout`'s duration comes before its program. A duration after that word means it was a variable's options.
   return DURATION.test(words[at + 1]?.value ?? "") ? undefined : at + 1;
+};
+
+/** The folders `sudo`'s `-D` and `-R` name, read past its options as `pastOptions` reads them. */
+const sudoDirectories = (words: readonly Arg[]): readonly Directory[] => {
+  const options = OPTIONS.get("sudo") ?? ["", ""];
+  const directories: Directory[] = [];
+  let at = 1;
+
+  while (at < words.length) {
+    const word = words[at];
+
+    if (word === undefined || word.value === "--") break;
+
+    if (/^\w+=/.test(word.value)) {
+      at += 1;
+
+      continue;
+    }
+
+    const width = word.value.startsWith("-") ? optionWidth(word.value, options) : undefined;
+
+    if (width === undefined) break;
+
+    const option = /^(?:-[ABbEeHiKklNnPSsVv]*[DR]|--(?:chdir|chroot)(?:=|$))/.exec(word.value);
+
+    if (option !== null) {
+      const rest = word.value.slice(option[0].length);
+      const argument = rest === "" ? words[at + 1] : { ...word, value: rest };
+
+      if (argument !== undefined) directories.push({ path: argument.value, plain: argument.plain });
+    }
+
+    at += width;
+  }
+
+  return directories;
 };
 
 /** A program's name, without the directory when it's one of the usual ones for binaries. */
@@ -891,6 +927,8 @@ const read = async (
       const last = words.findLast((word) => !word.value.startsWith("-"));
 
       if (SHELLS.has(last?.value ?? "") || remoteReadsInput(words)) await heredocs(stmt, allowed);
+    } else if (name === "sudo") {
+      found.directories.push(...sudoDirectories(words));
     } else if (name === "env") {
       const env = readEnv(words);
 
@@ -1453,7 +1491,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   if (hidden) return { effect: "deny", message: UNREAD_BRIDGE_MESSAGE, listed: [] };
 
   if (directories.includes("deny")) {
-    return { effect: "deny", message: "`env` moves to a directory the permission rules deny.", listed: [] };
+    return { effect: "deny", message: "`env` or `sudo` moves to a directory the permission rules deny.", listed: [] };
   }
 
   // Any `env` or `dot run`, and a script's `timeout`, ask about the form, not about what they run.

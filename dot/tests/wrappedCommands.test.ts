@@ -216,6 +216,9 @@ describe("a runner's options and their values", () => {
     "flock --frobnicate /tmp/l ls",
     "systemd-run -Gu x $CMD",
     "systemd-run --frobnicate ls",
+    'sudo -D "$DIR" ls',
+    "sudo -nR relative ls",
+    'env X=1 sudo --chdir="$DIR" ls',
   ])("asks: %s", async (line) => {
     expect(await effect(line)).toBe("ask");
   });
@@ -280,6 +283,8 @@ describe("a runner's options and their values", () => {
     "env -i -C /tmp --env0-from=/tmp/f ls",
     'flock -xw 5 "$lock" ls',
     'systemd-run --output short -Gu x ls "src"',
+    "sudo -D /tmp ls",
+    'sudo -u "root" --chdir=/tmp ls -R "$DIR"',
   ])("leaves alone: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });
