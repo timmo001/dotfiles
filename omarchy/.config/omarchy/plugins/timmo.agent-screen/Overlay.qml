@@ -848,10 +848,10 @@ Item {
     }
   }
 
-  // The media screen's tile, a window Hyprland tiles like any other. It only
-  // goes when Service.qml says, so it stays where you put it
+  // The media screen's tile, a window Hyprland tiles like any other. It stays
+  // open, and so where you put it, whatever it shows, until the view changes
   LazyLoader {
-    active: root.service ? root.service.mediaTiled : false
+    active: root.service ? root.service.mediaView === "tile" : false
 
     FloatingWindow {
       // hypr/hosts/desktop/monitors.lua matches it by this
@@ -859,7 +859,9 @@ Item {
       color: "black"
       implicitWidth: 640
       implicitHeight: 360
-      onClosed: root.service.tileClosed = true
+      // Closing it by hand hides the media screen. On any other change of view
+      // it's already on the new one here
+      onClosed: if (root.service && root.service.mediaView === "tile") root.service.mediaView = "hidden"
 
       MediaView {
         anchors.fill: parent

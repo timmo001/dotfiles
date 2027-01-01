@@ -807,12 +807,6 @@ Item {
 
   onMediaScreenChanged: Qt.callLater(root.settleMedia)
 
-  // The media screen's tile is a window of this plugin's. It stays open, and
-  // so where you put it, whatever it shows, until the view changes, you close
-  // it, or nothing is left for it
-  property bool tileClosed: false
-  readonly property bool mediaTiled: root.mediaView === "tile" && !root.tileClosed
-
   // Back to the corner once there's nothing to show. A copied workspace keeps
   // the tile, which says where it is while you have it. Called later, so a
   // copy ending and the screen changing are seen as one change
@@ -891,7 +885,6 @@ Item {
   function setMediaView(next) {
     var value = String(next || "")
     if (value !== "corner" && value !== "fullscreen" && value !== "tile" && value !== "hidden") return "unknown view: " + value
-    root.tileClosed = false
     root.mediaView = value
     return "ok"
   }
