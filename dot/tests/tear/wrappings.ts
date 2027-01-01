@@ -257,15 +257,22 @@ const redirects: readonly Wrap[] = (
 const PROGRAM = /^([\w./-]+) (.*)$/s;
 
 const variables: readonly Wrap[] = [
-  // The program held in a variable.
-  (inner, depth) => {
+  // The program held in a variable, which may be set and used inside a branch.
+  ...[
+    undefined,
+    ["if false; then :; else", "fi"] as const,
+    ["if false; then :; elif true; then", "fi"] as const,
+  ].map((branch): Wrap => (inner, depth) => {
     const [, program, rest] =
       (inner.simple ? PROGRAM.exec(inner.text) : null) ?? [];
 
-    return program === undefined
-      ? compound(`export A${depth}=1; ${inner.text}`, inner.needs)
-      : compound(`V${depth}=${program}; $V${depth} ${rest}`, inner.needs);
-  },
+    const held =
+      program === undefined
+        ? compound(`export A${depth}=1; ${inner.text}`, inner.needs)
+        : compound(`V${depth}=${program}; $V${depth} ${rest}`, inner.needs);
+
+    return branch === undefined ? held : around(branch[0], branch[1])(held, depth);
+  }),
   // The whole script held in a variable, for a shell that takes it after `-c` or after a name attached to `-o`.
   ...[
     (needs: Script["needs"]) => `${SHELL[needs]} -c`,
