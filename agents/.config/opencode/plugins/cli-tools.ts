@@ -423,8 +423,8 @@ export default Plugin.define({
               parser,
             }),
           ).pipe(
-            // Reading the line has its own, shorter limit. This leaves room for git on a busy server.
-            Effect.timeout("8 seconds"),
+            // Reading the line and git's answers have their own, shorter limits, whose verdicts are more exact.
+            Effect.timeout("45 seconds"),
             Effect.orElseSucceed((): ShellVerdict => ({ effect: strictest([incoming, "ask"]), listed: [] })),
           );
 

@@ -14,8 +14,8 @@ const MARK = "made-by-agent";
 const NOT_MADE = "not-made-by-agent";
 
 /**
- * How long git gets for one command's questions before they count as unanswered. A busy server hears back late,
- * however quick git was, and a prompt costs far more than the wait.
+ * How long git gets for one line's questions before they count as unanswered. A busy server hears back late,
+ * however quick git was, and a prompt costs far more than the wait. The plugin waits longer than this for a verdict.
  */
 const PATIENCE = 30_000;
 
@@ -464,9 +464,9 @@ export const worktreeChange = async (
 
     if (steps === undefined) return { refusal: UNREADABLE };
 
-    for (const { cwd, sub, args } of steps) {
-      const until = Date.now() + PATIENCE;
+    const until = Date.now() + PATIENCE;
 
+    for (const { cwd, sub, args } of steps) {
       // What's at a path once something has moved isn't what's there now.
       if (moving && /^(?:add|remove|move|repair)$/.test(sub)) return { refusal: UNREADABLE };
 
