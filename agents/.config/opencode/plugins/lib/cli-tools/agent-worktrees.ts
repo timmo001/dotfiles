@@ -82,7 +82,8 @@ const inAgentFolder = (path: string) => folders().some((folder) => real(path).st
 
 const text = (path: string): string | undefined => {
   try {
-    return readFileSync(path, "utf8").trim();
+    // Reading a pipe would never end.
+    return statSync(path).isFile() ? readFileSync(path, "utf8").trim() : undefined;
   } catch {
     return undefined;
   }
