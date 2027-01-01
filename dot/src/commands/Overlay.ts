@@ -344,6 +344,7 @@ const MODE_HEIGHT = 1440;
 const MODE_MAX_WIDTH = 3840;
 const SIZE_ROUNDS = 40;
 const SIZE_POLL = Duration.millis(50);
+const SIZE_SETTLE = Duration.millis(500);
 
 const AspectsSchema = Schema.Record(Schema.String, Schema.String);
 
@@ -535,6 +536,8 @@ const applyAspect = Effect.fn("Overlay.applyAspect")(function* (
       }
 
       yield* waitForSize(width, height);
+      // A capture started the moment the size changes can freeze for seconds
+      yield* Effect.sleep(SIZE_SETTLE);
     }),
   );
 });
