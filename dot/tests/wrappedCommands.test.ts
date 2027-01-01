@@ -245,6 +245,9 @@ describe("a command another one is given to run", () => {
   test.each([
     "cat <<'EOF' | bash\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | ssh host bash",
+    "echo 'gh pr comment 1' | bash -s -- a",
+    "cat <<'EOF' | ssh -o BatchMode=yes box\ngh pr comment 1\nEOF",
+    "cat <<'EOF' | ssh box 'bash -s'\ngh pr comment 1\nEOF",
     "flock /tmp/l gh pr comment 1",
     "flock -w 5 /tmp/l -c 'gh pr comment 1'",
     "systemd-run --user -p MemoryMax=1G gh pr comment 1",
@@ -259,6 +262,8 @@ describe("a command another one is given to run", () => {
     "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | grep gh",
     "flock /tmp/l timeout 60 ls",
+    "echo 'gh pr comment 1' | bash script.sh -s",
+    "cat <<'EOF' | ssh -o BatchMode=yes box 'cat > notes'\ngh pr comment 1\nEOF",
     'flock "$lock" ls',
     "flock 9",
     'systemd-run --user --unit "$unit" ls',
