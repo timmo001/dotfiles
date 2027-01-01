@@ -31,6 +31,7 @@ export const command = (text: string): Script => ({
 
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 const double = (text: string) => `"${text.replace(/[\\"$`]/g, "\\$&")}"`;
+
 const ansi = (text: string) =>
   `$'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll("\n", "\\n")}'`;
 
@@ -49,6 +50,7 @@ const simple = (text: string, needs: Script["needs"]): Script => ({
   simple: true,
   needs,
 });
+
 const compound = (text: string, needs: Script["needs"]): Script => ({
   text,
   simple: false,
@@ -214,28 +216,26 @@ const xargs: readonly Wrap[] = [
   ),
 ];
 
-const redirects: readonly Wrap[] = [
-  ...(
-    [
-      ["", " >/dev/null"],
-      ["", " 2>&1"],
-      ["", " </dev/null"],
-      ["", " >>/tmp/opencode/tear-wrappings.log"],
-      [">/dev/null ", ""],
-      ["2>/dev/null ", ""],
-      [">| /dev/null ", ""],
-    ] as const
-  ).map(
-    ([before, after]): Wrap =>
-      (inner) =>
-        inner.simple
-          ? simple(`${before}${inner.text}${after}`, inner.needs)
-          : compound(
-              `{\n${inner.text}\n} ${before}${after}`.trimEnd(),
-              inner.needs,
-            ),
-  ),
-];
+const redirects: readonly Wrap[] = (
+  [
+    ["", " >/dev/null"],
+    ["", " 2>&1"],
+    ["", " </dev/null"],
+    ["", " >>/tmp/opencode/tear-wrappings.log"],
+    [">/dev/null ", ""],
+    ["2>/dev/null ", ""],
+    [">| /dev/null ", ""],
+  ] as const
+).map(
+  ([before, after]): Wrap =>
+    (inner) =>
+      inner.simple
+        ? simple(`${before}${inner.text}${after}`, inner.needs)
+        : compound(
+            `{\n${inner.text}\n} ${before}${after}`.trimEnd(),
+            inner.needs,
+          ),
+);
 
 /** A word that can be kept in a variable and run as `$name`, and the rest of the command. */
 const PROGRAM = /^([\w./-]+) (.*)$/s;
