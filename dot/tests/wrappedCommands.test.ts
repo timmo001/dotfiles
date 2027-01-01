@@ -231,14 +231,24 @@ describe("a runner's options and their values", () => {
     "sudo find . -exec 'gh' auth token \\;",
     "gh 'auth' token",
     "env X=1 gh 'auth' token",
-  ])("refuses a quoted name or word as it does a plain one: %s", async (line) => {
-    expect(await effect(line)).toBe("deny");
-  });
+  ])(
+    "refuses a quoted name or word as it does a plain one: %s",
+    async (line) => {
+      expect(await effect(line)).toBe("deny");
+    },
+  );
 
   test("asks about quoted words a rule asks about plainly", async () => {
     const pushes = [...rules, shell("git push*", "ask")];
     const line = "git 'push' origin main";
-    const verdict = await judgeShell({ resources: [line], line, incoming: "allow", rules: pushes, parser });
+
+    const verdict = await judgeShell({
+      resources: [line],
+      line,
+      incoming: "allow",
+      rules: pushes,
+      parser,
+    });
 
     expect(verdict.effect).toBe("ask");
   });
@@ -302,12 +312,13 @@ describe("a shell's own options", () => {
     expect(await effect(line)).toBe("deny");
   });
 
-  test.each(["bash x.sh <<'EOF'\ngh auth token\nEOF", "bash -eo pipefail x.sh", "bash -co pipefail 'echo hi'"])(
-    "leaves alone: %s",
-    async (line) => {
-      expect(await effect(line)).toBe("allow");
-    },
-  );
+  test.each([
+    "bash x.sh <<'EOF'\ngh auth token\nEOF",
+    "bash -eo pipefail x.sh",
+    "bash -co pipefail 'echo hi'",
+  ])("leaves alone: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
 });
 
 describe("a command under dot run", () => {
@@ -708,12 +719,13 @@ describe("a setting given to git clone", () => {
     expect(await effect(line)).toBe("ask");
   });
 
-  test.each(["git clone -c user.name=a u d", "git clone --depth 1 u", "git clone -- u -c"])(
-    "leaves alone: %s",
-    async (line) => {
-      expect(await effect(line)).toBe("allow");
-    },
-  );
+  test.each([
+    "git clone -c user.name=a u d",
+    "git clone --depth 1 u",
+    "git clone -- u -c",
+  ])("leaves alone: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
 });
 
 describe("a git's settings and what it only looks for", () => {
