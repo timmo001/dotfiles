@@ -78,6 +78,8 @@ const MAX_REPLAYED_COMMITS = 50;
  * upstream's values and this machine's real changes are kept. A commit that
  * ends up empty is dropped. When an app rewrote a file while the rebase ran,
  * its autostash is settled the same way (see {@link settleAutostashConflicts}).
+ * When one commit clashes on the way, the final copies are settled instead
+ * (see {@link settleFinalCopies}).
  * Gives `settled` once the branch is on top of upstream, so the caller pushes
  * again; `clash`, with the rebase aborted and the commits as they were, when
  * two real changes to an app-written file clash, so the caller can ask; and
@@ -96,7 +98,9 @@ export const settleRebaseConflicts = Effect.fn("AppWritten.settleRebase")(
     if (settlement !== "settled")
       yield* restoreLeftAutostash(repoPath, stashBefore);
 
-    return settlement;
+    return settlement === "clash"
+      ? yield* settleFinalCopies(repoPath, list)
+      : settlement;
   },
 );
 
@@ -174,6 +178,189 @@ const replayOntoUpstream = Effect.fn("AppWritten.replayOntoUpstream")(
     return "settled" as const;
   },
 );
+
+/**
+ * The commits that put this machine's final copies on top of `upstream`, one
+ * per file that still differs, made without touching the working tree or the
+ * index. Gives the newest (`upstream` itself when it holds everything), or null
+ * when a waiting commit is a merge or holds a file that isn't app-written, a
+ * copy is missing, the settings clash or git fails.
+ */
+const commitFinalCopies = Effect.fn("AppWritten.commitFinalCopies")(
+  function* (
+    repoPath: string,
+    list: VolatileList,
+    head: string,
+    upstream: string,
+  ) {
+    const opts = { cwd: repoPath };
+    const waiting = `${upstream}..${head}`;
+    const fork = yield* gitValue(["merge-base", head, upstream], repoPath);
+    const merges = yield* gitOutput(["rev-list", "--merges", waiting], opts);
+
+    const touched = new Set(
+      lines(
+        yield* gitOutput(
+          ["log", "--no-renames", "--format=", "--name-only", waiting],
+          opts,
+        ),
+      ),
+    );
+
+    if (fork === "" || merges.trim() !== "") return null;
+
+    const fs = yield* FileSystem.FileSystem;
+
+    const scratch = yield* fs.makeTempDirectoryScoped({
+      prefix: "dot-settings-",
+    });
+
+    const index = { ...opts, env: { GIT_INDEX_FILE: join(scratch, "index") } };
+
+    const changes: {
+      readonly entry: string;
+      readonly message: string;
+    }[] = [];
+
+    for (const file of touched) {
+      const volatile = list[file];
+
+      if (volatile === undefined) return null;
+
+      const [base, ours, theirs] = yield* Effect.forEach(
+        [fork, upstream, head],
+        (revision) => gitOutput(["show", `${revision}:${file}`], opts),
+      );
+
+      if (base === undefined || ours === undefined || theirs === undefined)
+        return null;
+
+      // A file upstream left alone keeps this machine's copy byte for byte
+      const merged =
+        ours === base
+          ? theirs
+          : mergeSettings({ base, ours, theirs, volatile, file });
+
+      if (merged === null) return null;
+
+      if (merged === ours) continue;
+
+      const copy = join(scratch, "copy");
+
+      yield* fs.writeFileString(copy, merged);
+
+      const blob = yield* gitOutput(
+        ["hash-object", "-w", `--path=${file}`, copy],
+        opts,
+      );
+
+      const [mode] = (yield* gitOutput(
+        ["ls-tree", upstream, "--", file],
+        opts,
+      )).split(" ");
+
+      const messages = (yield* gitOutput(
+        ["log", "--format=%B%x00", waiting, "--", file],
+        opts,
+      ))
+        .split("\0")
+        .map((message) => message.trim())
+        .filter(Boolean);
+
+      // The newest real change names the commit, rather than any churn after it
+      const message =
+        messages.find((text) => !text.includes("[skip ci]")) ?? messages[0];
+
+      if (message === undefined) return null;
+
+      changes.push({ entry: `${mode},${blob.trim()},${file}`, message });
+    }
+
+    // Churn first, as when pushing: a [skip ci] head would skip CI for it all
+    changes.sort(
+      (first, second) =>
+        Number(!first.message.includes("[skip ci]")) -
+        Number(!second.message.includes("[skip ci]")),
+    );
+
+    // commit-tree, unlike commit and rebase, ignores commit.gpgsign
+    const sign =
+      (yield* gitValue(
+        ["config", "--type=bool", "commit.gpgsign"],
+        repoPath,
+      )) === "true"
+        ? ["-S"]
+        : [];
+
+    yield* gitOutput(["read-tree", upstream], index);
+
+    let parent = upstream;
+
+    for (const { entry, message } of changes) {
+      yield* gitOutput(["update-index", "--cacheinfo", entry], index);
+
+      const tree = yield* gitOutput(["write-tree"], index);
+
+      parent = (yield* gitOutput(
+        ["commit-tree", ...sign, tree.trim(), "-p", parent, "-m", message],
+        opts,
+      )).trim();
+    }
+
+    return parent;
+  },
+  Effect.scoped,
+  Effect.orElseSucceed((): string | null => null),
+);
+
+/**
+ * Settle a replay that clashed by the final copies alone: one commit can clash
+ * with upstream although this machine's last one doesn't, as with two saves
+ * upstream already holds. The branch moves onto {@link commitFinalCopies} by a
+ * rebase of no commits, so uncommitted edits are autostashed as usual and the
+ * files only ever go from one whole copy to another. `clash`, with everything
+ * as it was, when the final copies can't be settled either.
+ */
+const settleFinalCopies = Effect.fn("AppWritten.settleFinalCopies")(function* (
+  repoPath: string,
+  list: VolatileList,
+) {
+  const opts = { cwd: repoPath };
+
+  if (yield* rebaseInProgress(repoPath)) return "clash" as const;
+
+  const head = yield* gitValue(["rev-parse", "HEAD"], repoPath);
+  const upstream = yield* gitValue(["rev-parse", "@{u}"], repoPath);
+  const commit = yield* commitFinalCopies(repoPath, list, head, upstream);
+
+  if (commit === null) return "clash" as const;
+
+  const stashBefore = yield* stashHead(repoPath);
+
+  // Naming `head` replays anything committed since it was read
+  yield* gitExitCode(
+    [...NO_RERERE, "rebase", "--autostash", "--onto", commit, head],
+    opts,
+  );
+
+  if (yield* rebaseInProgress(repoPath))
+    yield* gitExitCode(["rebase", "--abort"], opts);
+
+  if (
+    (yield* gitExitCode(
+      ["merge-base", "--is-ancestor", commit, "HEAD"],
+      opts,
+    )) !== 0
+  ) {
+    yield* restoreLeftAutostash(repoPath, stashBefore);
+
+    return "failed" as const;
+  }
+
+  yield* settleAutostashConflicts(repoPath);
+
+  return "settled" as const;
+});
 
 /**
  * Tidy up after a pull whose autostash didn't re-apply cleanly: git leaves the
