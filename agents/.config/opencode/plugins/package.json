@@ -6,7 +6,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@timmo001/effect-gh": "1.0.2",
+    "@timmo001/effect-gh": "1.1.0",
     "sh-syntax": "0.8.9"
   },
   "overrides": {
