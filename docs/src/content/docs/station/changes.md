@@ -171,7 +171,7 @@ None.
 
 ## Added files
 
-100 files only on this branch.
+101 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -186,6 +186,7 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/scratch-video.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/scratch-video.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/scratch-writes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/scratch-writes.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
