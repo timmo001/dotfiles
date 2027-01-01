@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, stat
 import { readdir } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { isBuildOutput } from "./build-output";
-import { git, home, place, REDIRECT, WORD } from "./own-trust";
+import { git, home, place, REDIRECT, settingsIn, WORD } from "./own-trust";
 
 const MARK = "made-by-agent";
 
@@ -130,6 +130,31 @@ export const agentMade = (path: string): boolean => {
       !existsSync(join(folder, NOT_MADE)) &&
       inside.every((other) => other !== undefined && agentMade(other)) &&
       (inAgentFolder(at) || marked(folder))
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether a `mise trust --untrust` with no path, run in `directory`, only reaches the settings of a linked
+ * worktree marked as made by an agent: settings of its own, none of them a link out of it, as mise looks
+ * further up otherwise.
+ */
+export const untrustsOwn = (args: readonly { readonly value: string; readonly plain: boolean }[], directory: string): boolean => {
+  const words = args.map((word) => word.value).filter((word) => !/^(?:-q|--quiet|-y|--yes)$/.test(word));
+
+  if (!args.every((word) => word.plain) || words.join(" ") !== "trust --untrust") return false;
+
+  try {
+    const top = realpathSync(directory);
+    const settings = settingsIn(top);
+
+    return (
+      statSync(join(top, ".git")).isFile() &&
+      agentMade(top) &&
+      settings.length > 0 &&
+      settings.every((path) => realpathSync(path).startsWith(`${top}/`))
     );
   } catch {
     return false;

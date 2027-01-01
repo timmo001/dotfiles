@@ -105,6 +105,28 @@ export const trustForm = (called: string, args: readonly Read[]): readonly strin
   return [[program, "trust", ...words.slice(at + 1), ...words.slice(0, at)].join(" ")];
 };
 
+/** Whether a `mise trust` only prints its help or what is trusted, wherever it runs. */
+export const readsTrust = (called: string, args: readonly Read[]): boolean => {
+  if (called !== "mise" && !called.endsWith("/mise")) return false;
+
+  const end = args.findIndex((word) => word.value === "--");
+  const before = end < 0 ? args : args.slice(0, end);
+  const trust = before.findIndex((word) => word.value === "trust");
+
+  return (
+    trust >= 0 &&
+    before.every((word) => word.plain) &&
+    before.some((word, index) => {
+      if (index <= trust || !/^(?:--help|-h|--show)$/.test(word.value)) return false;
+
+      // Not the value of the option in front of it.
+      const option = readOption(before[index - 1]?.value ?? "");
+
+      return option?.takes === undefined || option.attached !== undefined;
+    })
+  );
+};
+
 /** How long a whole check may spend waiting on git. A busy server hears back late, however quick git was. */
 const PATIENCE = 5000;
 
@@ -299,7 +321,7 @@ const tasksIn = (path: string, depth = 0): readonly string[] => {
 };
 
 /** The settings files and folders mise could read for a folder, without the user's global ones. */
-const settingsIn = (directory: string): readonly string[] =>
+export const settingsIn = (directory: string): readonly string[] =>
   [directory, join(directory, ".config")].filter(isFolder).flatMap((folder) =>
     readdirSync(folder).flatMap((name) => {
       const path = join(folder, name);
