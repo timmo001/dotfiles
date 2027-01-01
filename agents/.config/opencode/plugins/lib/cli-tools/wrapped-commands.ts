@@ -330,6 +330,35 @@ const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefi
   ["systemd-run", systemdProgram],
 ]);
 
+/** Whether a shell given these words reads its script from its input: none names a file, or `-s` comes first. */
+const readsInput = (args: readonly string[]): boolean => {
+  const file = args.findIndex(
+    (arg, index) => !/^[-+]/.test(arg) && !/^[-+][A-Za-z]*[oO]$/.test(args[index - 1] ?? ""),
+  );
+
+  return file < 0 || args.slice(0, file).some((arg) => /^-[A-Za-z]*s[A-Za-z]*$/.test(arg));
+};
+
+/** The ssh options whose value is the next word. */
+const SSH_VALUED = /^-[^bcDEeFIiJLlmOoPpQRSWw]*[bcDEeFIiJLlmOoPpQRSWw]$/;
+
+/** Whether what `ssh` runs takes its script from its input: nothing follows the host, or a shell naming no file. */
+const remoteReadsInput = (words: readonly Arg[]): boolean => {
+  let host = 1;
+
+  while (words[host]?.value.startsWith("-")) host += SSH_VALUED.test(words[host]?.value ?? "") ? 2 : 1;
+
+  if (words[host] === undefined) return false;
+
+  const remote = words.slice(host + 1).flatMap((word) => word.value.split(/\s+/).filter(Boolean));
+
+  if (remote.length === 0) return true;
+
+  const shell = remote.findIndex((word) => !/^(?:sudo|exec|-.*)$/.test(word));
+
+  return SHELLS.has(programName(remote[shell] ?? "")) && readsInput(remote.slice(shell + 1));
+};
+
 /**
  * Whether the command is an `env`, a `dot run`, or a `timeout` inside a script, with something to run. A script has
  * no other way to limit one of its commands; a `timeout` on the line itself is still steered to the shell tool's own.
@@ -595,7 +624,7 @@ const read = async (
         const code = words.slice(flag + 1).find((word) => !/^[-+]/.test(word.value));
 
         if (code !== undefined) await inner(code.value, allowed);
-      } else if (words.slice(1).every((word) => word.value.startsWith("-"))) {
+      } else if (readsInput(words.slice(1).map((word) => word.value))) {
         await heredocs(stmt, allowed);
       }
     } else if (name === "eval") {
@@ -684,7 +713,7 @@ const read = async (
       // A remote shell with no script of its own runs what it is given.
       const last = words.findLast((word) => !word.value.startsWith("-"));
 
-      if (words.length === 2 || SHELLS.has(last?.value ?? "")) await heredocs(stmt, allowed);
+      if (SHELLS.has(last?.value ?? "") || remoteReadsInput(words)) await heredocs(stmt, allowed);
     } else if (name === "env") {
       const env = readEnv(words);
 
