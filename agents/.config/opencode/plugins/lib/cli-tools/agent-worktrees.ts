@@ -142,7 +142,7 @@ export const agentMade = (path: string): boolean => {
  * further up otherwise.
  */
 export const untrustsOwn = (args: readonly { readonly value: string; readonly plain: boolean }[], directory: string): boolean => {
-  const words = args.map((word) => word.value).filter((word) => !/^(?:-q|--quiet|-y|--yes)$/.test(word));
+  const words = args.flatMap((word) => (/^(?:-q|--quiet|-y|--yes)$/.test(word.value) ? [] : [word.value]));
 
   if (!args.every((word) => word.plain) || words.join(" ") !== "trust --untrust") return false;
 

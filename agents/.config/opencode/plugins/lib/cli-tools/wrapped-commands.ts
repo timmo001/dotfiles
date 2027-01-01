@@ -322,28 +322,25 @@ const systemdProgram = (words: readonly Arg[]): number => {
   return at;
 };
 
-/** Where a runner's own options say its program is, when they do. */
-const programIndex = (name: string, words: readonly Arg[]): number | undefined =>
-  name === "env"
-    ? readEnv(words).program
-    : name === "dot"
-      ? dotProgram(words)
-      : name === "flock"
-        ? flockProgram(words)
-        : name === "systemd-run"
-          ? systemdProgram(words)
-          : undefined;
+/** Where a runner's own options say its program is, by the runners whose options do. */
+const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefined>([
+  ["env", (words) => readEnv(words).program],
+  ["dot", dotProgram],
+  ["flock", flockProgram],
+  ["systemd-run", systemdProgram],
+]);
 
 /**
  * Whether the command is an `env`, a `dot run`, or a `timeout` inside a script, with something to run. A script has
  * no other way to limit one of its commands; a `timeout` on the line itself is still steered to the shell tool's own.
  */
-const wraps = (name: string, words: readonly Arg[], depth: number): boolean =>
-  name === "env"
-    ? readEnv(words).runs
-    : name === "dot"
-      ? dotProgram(words) !== undefined
-      : name === "timeout" && depth > 0 && words.length > 2;
+const wraps = (name: string, words: readonly Arg[], depth: number): boolean => {
+  if (name === "env") return readEnv(words).runs;
+
+  if (name === "dot") return dotProgram(words) !== undefined;
+
+  return name === "timeout" && depth > 0 && words.length > 2;
+};
 
 /** What one walk of the whole tree finds, however deep it is nested. */
 const survey = (tree: Script, source: (node: { start: number; end: number }) => string) => {
@@ -752,7 +749,7 @@ const read = async (
 
       // Where the runner's options and their values say its program is, counted from the word after its name. A
       // `dot run`'s comes first, whatever it looks like.
-      const ownProgram = name === "ssh" || name === "find" ? undefined : programIndex(name, words);
+      const ownProgram = name === "ssh" || name === "find" ? undefined : PROGRAM_INDEX.get(name)?.(words);
       let first = wrapped !== undefined ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - 1;
 
       // Where `sudo`'s program starts, past its options and their values.
@@ -791,11 +788,12 @@ const read = async (
 
           // A wrapper's own program, past its options, is read as the first one is.
           const lookup = found_ === "command" && /^-[vV]$/.test(rest[0]?.value ?? "");
-          const at = programIndex(found_, own);
+          const at = PROGRAM_INDEX.get(found_)?.(own);
 
           if ((index === first || index === start) && ((WRAPPERS.test(found_) && !lookup) || at !== undefined)) {
             first = at === undefined ? programFrom(index + 1) : index + at - (held?.length ?? 1) + 1;
           }
+
           if (found_ === "xargs") {
             from ??= found.commands.length;
             placeholders = xargsPlaceholders(own);
@@ -1146,6 +1144,7 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
     const applying = heeded(command.blanked);
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
+
     const listed = plainGit
       ? { effect: "allow" as const, as: command.text }
       : listing(applying, command, ownsTrust);

@@ -261,7 +261,7 @@ describe("a command another one is given to run", () => {
     "flock /tmp/l timeout 60 ls",
     'flock "$lock" ls',
     "flock 9",
-    "systemd-run --user --unit \"$unit\" ls",
+    'systemd-run --user --unit "$unit" ls',
     "git -c user.name=a log",
   ])("runs: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
@@ -405,7 +405,7 @@ describe("a subcommand of ha or ha-bridge that can't be read", () => {
     "ha --endpoint x core $C",
     "ha --endpoint $X info",
     'ha --endpoint "${=X}" core info',
-    "ha --endpoint \"$@\" core info",
+    'ha --endpoint "$@" core info',
     "bash -c 'ha core $1' _ restart",
     "ssh root@box 'C=restart; ha core $C'",
     "ssh root@box ha core '$C'",
