@@ -480,6 +480,66 @@ describe("a grep and the text it looks for", () => {
   });
 });
 
+describe("a git's settings and what it only looks for", () => {
+  const wide: PermissionRule[] = [
+    { action: "*", resource: "*", effect: "allow" },
+    shell("git -C * -c *", "ask"),
+    shell("*ha core restart*", "ask"),
+    listed("*ha core restart*"),
+  ];
+
+  const judgeLine = async (line: string, resources = [line]) =>
+    judgeShell({
+      resources,
+      line,
+      incoming: /-c |ha core restart/.test(line) ? "ask" : "allow",
+      rules: wide,
+      parser,
+    });
+
+  test.each([
+    "git -C /r -c core.quotePath=false diff",
+    "git -C /r -c user.name=a -c core.editor=true rebase dev",
+    "git -C /r switch -c new",
+    'git -C /r log --grep "a -c b"',
+    "git -C /r log -S'ha core restart'",
+    "jq 'test(\"ha core restart\")' f",
+  ])("runs: %s", async (line) => {
+    expect(await judgeLine(line)).toMatchObject({
+      effect: "allow",
+      listed: [],
+    });
+  });
+
+  test.each([
+    "git -C /r -c core.pager=/tmp/x log",
+    "git -C /r -c core.editor=/tmp/x commit",
+    'git -C /r -c user.name="$X" commit',
+    "git -C /r -c extensions.worktreeConfig=true status",
+    "git -C /r -c core.quotePath=false grep -c x",
+    "jq -n -r '\"ha core restart\"' > a.sh",
+  ])("still asks: %s", async (line) => {
+    const verdict = await judgeLine(line);
+
+    expect(verdict.effect === "ask" || verdict.listed.length > 0).toBe(true);
+  });
+
+  test.each<[string, string[]]>([
+    [
+      'git -C /r log -S"ha core restart" | bash',
+      ['git -C /r log -S"ha core restart"', "bash"],
+    ],
+    [
+      "jq -r '\"ha core restart\"' f | bash",
+      ["jq -r '\"ha core restart\"' f", "bash"],
+    ],
+  ])("still asks: %s", async (line, resources) => {
+    const verdict = await judgeLine(line, resources);
+
+    expect(verdict.effect === "ask" || verdict.listed.length > 0).toBe(true);
+  });
+});
+
 describe("without the parser", () => {
   const missing = loadParser(() => Promise.reject(new Error("missing")));
 
