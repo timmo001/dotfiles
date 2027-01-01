@@ -13,11 +13,11 @@ const MARK = "made-by-agent";
 /** Outweighs the folder a worktree is in. */
 const NOT_MADE = "not-made-by-agent";
 
-/** How long git gets for one command's questions before they count as unanswered. */
-const PATIENCE = 1500;
-
-/** Marking has no prompt to fall back on, so git gets far longer. */
-const MARKING_PATIENCE = 30_000;
+/**
+ * How long git gets for one command's questions before they count as unanswered. A busy server hears back late,
+ * however quick git was, and a prompt costs far more than the wait.
+ */
+const PATIENCE = 30_000;
 
 const folders = (): readonly string[] => [
   "/tmp/opencode",
@@ -465,7 +465,7 @@ export const worktreeChange = async (
     if (steps === undefined) return { refusal: UNREADABLE };
 
     for (const { cwd, sub, args } of steps) {
-      const until = Date.now() + (marking ? MARKING_PATIENCE : PATIENCE);
+      const until = Date.now() + PATIENCE;
 
       // What's at a path once something has moved isn't what's there now.
       if (moving && /^(?:add|remove|move|repair)$/.test(sub)) return { refusal: UNREADABLE };
