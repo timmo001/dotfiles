@@ -696,6 +696,26 @@ describe("a grep and the text it looks for", () => {
   });
 });
 
+describe("a setting given to git clone", () => {
+  test.each([
+    "git clone -c core.sshCommand=/tmp/x u d",
+    "git clone -qccore.fsmonitor=/tmp/x u",
+    "git clone --config core.hooksPath=/tmp/x u",
+    "git clone --config=core.pager=/tmp/x u",
+    "git -C /r clone -c filter.x.smudge=/tmp/x u",
+    'env X=1 git clone -c "$SETTING" u',
+  ])("asks: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each(["git clone -c user.name=a u d", "git clone --depth 1 u", "git clone -- u -c"])(
+    "leaves alone: %s",
+    async (line) => {
+      expect(await effect(line)).toBe("allow");
+    },
+  );
+});
+
 describe("a git's settings and what it only looks for", () => {
   const wide: PermissionRule[] = [
     { action: "*", resource: "*", effect: "allow" },

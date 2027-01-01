@@ -5,7 +5,7 @@
  */
 import { posix } from "node:path";
 import type { BinaryCmd, File as Script, Node, Redirect, Stmt, Word } from "sh-syntax";
-import { setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
+import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, untrustsOwn, worktreeChange } from "./agent-worktrees";
@@ -1552,7 +1552,8 @@ export const judgeShell = async (request: ShellRequest): Promise<ShellVerdict> =
   // A `git` setting that could run a program asks however it is written. The rules on `git -C` ask about theirs.
   const setsGit = found.commands.some(
     ({ program, args, text }) =>
-      program === "git" && (setsFromEnvironment(args) || (setsProgram(args) && !text.startsWith("git -C "))),
+      program === "git" &&
+      (setsFromEnvironment(args) || clonesWithProgram(args) || (setsProgram(args) && !text.startsWith("git -C "))),
   );
 
   const effect = strictest([
