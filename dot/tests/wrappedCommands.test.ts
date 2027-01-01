@@ -14,6 +14,7 @@ import {
   judgeShell,
   loadParser,
 } from "../../agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands";
+import { SETS_FIRST } from "./tear/wrappings";
 
 const shell = (
   resource: string,
@@ -545,6 +546,20 @@ describe("a command another one is given to run", () => {
   ])("reads through: %s", async (line) => {
     expect(await effect(line)).toBe("allow");
   });
+});
+
+describe("the guard test's expectation", () => {
+  test.each([
+    ["export A0=1; rm -rf /", false],
+    ["O0=-n; flock $O0 /tmp/a.lock rm -rf /", false],
+    ["V0=rm; $V0 -rf /", true],
+    ["S0='rm -rf /'; bash -c \"$S0\"", true],
+  ] as const)(
+    "is lowered only for a command held in a variable: %s",
+    (line, lowered) => {
+      expect(SETS_FIRST.test(line)).toBe(lowered);
+    },
+  );
 });
 
 describe("a substitution before a command", () => {

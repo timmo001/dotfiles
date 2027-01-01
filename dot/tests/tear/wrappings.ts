@@ -422,8 +422,11 @@ const wrapper = gen.oneOf(
 /** One to three wrappers, innermost first. */
 export const wrappers = gen.array(wrapper, { minLength: 1, maxLength: 3 });
 
-/** A script that starts by setting a variable for what follows a `;`. */
-const SETS_FIRST = /^(?:export )?\w+=(?:'[^']*'|\\.|[^\s;'\\])*;/;
+/**
+ * A script that starts by putting a program (`V`), a script (`S`) or words to split (`W`) in a variable for what
+ * follows a `;`. Any other assignment leaves the command written out.
+ */
+export const SETS_FIRST = /^[VSW]\d+=(?:'[^']*'|\\.|[^\s;'\\])*;/;
 
 /** The line the layers make, and the most the guard can be expected to answer it with. */
 export const wrap = (inner: Script, layers: readonly Wrap[]) => {
