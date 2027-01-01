@@ -305,39 +305,67 @@ const namedAllow = (rules: readonly PermissionRule[], command: string): boolean 
   return rule?.effect === "allow" && !/^[*?]|^\S+( \*|\*)?$/.test(rule.resource);
 };
 
-/** Reads `env`'s own options: where it moves to, the strings it splits and the program it runs, if it runs one. */
+/** A word `env` takes as a `NAME=value`: its name expands nothing. */
+const ENV_ASSIGNMENT = /^[^$`=]*=/;
+
+/**
+ * Reads `env`'s own options: where it moves to, the strings it splits, whether it runs anything and where its program
+ * comes, past the last word when it names none. The program is undefined when an option isn't known.
+ */
 const readEnv = (words: readonly Arg[]) => {
   const directories: Directory[] = [];
   const scripts: string[] = [];
+  const options = OPTIONS.get("env") ?? ["", ""];
   let runs = false;
-  let program: number | undefined;
+  let known = true;
+  let ended = false;
+  let at = 1;
 
-  for (let index = 1; index < words.length; index += 1) {
-    const word = words[index];
+  while (at < words.length) {
+    const word = words[at];
 
     if (word === undefined) break;
-    const option = /^(?:-[iv0]*([uCaS])|--(unset|chdir|argv0|split-string)(?:=|$))/.exec(word.value);
 
-    if (option !== null) {
-      const flag = option[1] ?? option[2];
-      const rest = word.value.slice(option[0].length);
-      const argument = rest === "" ? words[(index += 1)] : { ...word, value: rest };
+    if (!ended && word.value === "--") {
+      ended = true;
+      at += 1;
+    } else if (!ended && word.value.startsWith("-")) {
+      const width = optionWidth(word.value, options);
+      const option = /^(?:-[iv0]*([uCaS])|--(unset|chdir|argv0|split-string)(?:=|$))/.exec(word.value);
 
-      if (argument === undefined) continue;
+      if (width === undefined) known = false;
 
-      if (flag === "C" || flag === "chdir") directories.push({ path: argument.value, plain: argument.plain });
+      if (/^--(?:help|version)$/.test(word.value)) runs = true;
 
-      if (flag === "S" || flag === "split-string") scripts.push(argument.value);
-    } else if (/^--(?:help|version)$/.test(word.value)) {
+      if (option !== null) {
+        const flag = option[1] ?? option[2];
+        const rest = word.value.slice(option[0].length);
+        const argument = rest === "" ? words[at + 1] : { ...word, value: rest };
+
+        if (argument !== undefined && (flag === "C" || flag === "chdir")) {
+          directories.push({ path: argument.value, plain: argument.plain });
+        }
+
+        // What follows the string is handed to what it runs, so nothing after it is `env`'s.
+        if (argument !== undefined && (flag === "S" || flag === "split-string")) {
+          scripts.push([argument.value, ...words.slice(at + (width ?? 1)).map((item) => item.raw)].join(" "));
+          at = words.length;
+
+          break;
+        }
+      }
+
+      at += width ?? 1;
+    } else if (ENV_ASSIGNMENT.test(word.value)) {
+      at += 1;
+    } else {
       runs = true;
-    } else if (!word.value.startsWith("-") && (SUBSTITUTION.test(word.value) || !word.value.includes("="))) {
-      runs = true;
-      program = index;
+
       break;
     }
   }
 
-  return { directories, scripts, program, runs: runs || scripts.length > 0 };
+  return { directories, scripts, program: known ? at : undefined, runs: runs || scripts.length > 0 };
 };
 
 /**
@@ -407,7 +435,7 @@ const miseProgram = (words: readonly Arg[]): number | undefined => {
 /** Where a runner's own words say its program is, by the runners whose words do. */
 const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefined>([
   ...[...OPTIONS.keys()].map((name) => [name, (words: readonly Arg[]) => pastOptions(name, words)] as const),
-  ["env", (words) => readEnv(words).program ?? words.length],
+  ["env", (words) => readEnv(words).program],
   ["mise", miseProgram],
   ["dot", dotProgram],
   ["flock", flockProgram],
