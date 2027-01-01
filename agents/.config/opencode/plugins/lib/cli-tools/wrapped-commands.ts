@@ -412,8 +412,13 @@ const readEnv = (words: readonly Arg[]) => {
 
       at += width ?? 1;
     } else if (ENV_ASSIGNMENT.test(word.value)) {
+      // The first of these ends the options, so a dash after it starts the program's name.
+      ended = true;
       at += 1;
     } else {
+      // No program is usually named that way, so what runs isn't known.
+      if (ended && word.value.startsWith("-")) known = false;
+
       runs = true;
 
       break;
