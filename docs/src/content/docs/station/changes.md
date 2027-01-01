@@ -170,7 +170,7 @@ None.
 
 ## Added files
 
-96 files only on this branch.
+98 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -186,11 +186,13 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/own-trust.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/scratch-writes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/scratch-writes.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
 - [`agents/.config/opencode/plugins/tests/agent-worktrees.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/agent-worktrees.test.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/mise-which.test.ts)
 - [`agents/.config/opencode/plugins/tests/own-trust.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/own-trust.test.ts)
+- [`agents/.config/opencode/plugins/tests/whole-deletes.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/whole-deletes.test.ts)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/scripts/generate-distro-diff.ts)
 - [`docs/src/content/docs/agents/opencode/setup.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/agents/opencode/setup.mdx)
