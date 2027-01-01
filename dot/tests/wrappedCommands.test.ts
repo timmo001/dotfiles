@@ -477,6 +477,26 @@ describe("a command another one is given to run", () => {
   });
 
   test.each([
+    "false && V=ls; $V rm -rf /",
+    "true || V=ls; $V gh auth login",
+    "V=ls | $V rm -rf /",
+    "V=ls & $V rm -rf /",
+    "if false; then :; else false && V=ls; $V rm -rf /; fi",
+    "cd /tmp && B=ls; $B rm -rf /",
+  ])("doesn't trust an assignment that may not have run: %s", async (line) => {
+    expect(await effect(line)).toBe("ask");
+  });
+
+  test.each([
+    "cd /tmp && B=bun && $B test",
+    "cd /tmp && B=bun && { $B test; }",
+    "B=bun && $B test",
+    "B=bun || true; $B test",
+  ])("trusts one that has surely run: %s", async (line) => {
+    expect(await effect(line)).toBe("allow");
+  });
+
+  test.each([
     "cat <<'EOF' | tee notes\ngh pr comment 1\nEOF",
     "echo 'gh pr comment 1' | grep gh",
     "flock /tmp/l timeout 60 ls",
