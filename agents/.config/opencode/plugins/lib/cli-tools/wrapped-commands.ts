@@ -4,7 +4,7 @@
  * compound command. The line is parsed by sh-syntax (mvdan/sh).
  */
 import { posix } from "node:path";
-import type { BinaryCmd, File as Script, ForClause, Node, Redirect, Stmt, Word } from "sh-syntax";
+import type { BinaryCmd, File as Script, ForClause, IfClause, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
@@ -812,14 +812,20 @@ const chained = (stmts: readonly (Stmt | null)[]): readonly Stmt[] =>
     return stmt.cmd?.type === "BinaryCmd" ? chained([stmt.cmd.x, stmt.cmd.y]) : [stmt];
   });
 
+/**
+ * The statements of an `if` on the way to `at`: the conditions up to its branch, and that branch, as no other one
+ * runs where it does.
+ */
+const branch = ({ cond, then, else: other }: IfClause, at: number): readonly (Stmt | null)[] => {
+  if (then.some((stmt) => stmt !== null && stmt.start <= at && at < stmt.end)) return [...cond, ...then];
+
+  return [...cond, ...(other ? branch(other, at) : [])];
+};
+
 /** The statements of a group, a loop or an `if` that run in the order written, on the way to `at`. */
 const grouped = ({ cmd }: Stmt, at: number): readonly (Stmt | null)[] => {
   if (cmd?.type === "Block" || cmd?.type === "Subshell") return cmd.stmts;
-
-  // `then` hasn't run where an `else` does.
-  if (cmd?.type === "IfClause") {
-    return cmd.then.some((stmt) => stmt !== null && stmt.start <= at && at < stmt.end) ? [...cmd.cond, ...cmd.then] : cmd.cond;
-  }
+  if (cmd?.type === "IfClause") return branch(cmd, at);
 
   return cmd?.type === "ForClause" || cmd?.type === "WhileClause" ? cmd.do : [];
 };
