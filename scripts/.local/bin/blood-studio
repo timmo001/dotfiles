@@ -16,6 +16,15 @@ if [[ -e $folder || -L $folder ]]; then
 fi
 
 source=$(mise where "$tool")
+if [[ $kind == blood-sound ]]; then
+  # The Blood this source pins, as blood-source-postinstall installed it.
+  pin=$(sed -n 's/^ *toolchain: *"\([0-9.]*\)".*/\1/p' "$source/workspace.blood")
+  blood=.toolchain/blood-$pin/blood
+  [[ -x $source/$blood ]] || {
+    echo "$source has no Blood ${pin:-pin}; reinstall $tool with mise" >&2
+    exit 1
+  }
+fi
 mkdir -p -- "$(dirname -- "$folder")"
 cp -a --reflink=auto -- "$source/." "$folder"
 folder=$(cd -- "$folder" && pwd)
@@ -28,8 +37,7 @@ if [[ $kind == bloodshot ]]; then
   printf '  cd %q\n' "$folder"
   printf '  WGPU_HOME=%q ./scripts/bloodshot render <name> out.mp4\n' "$folder/.toolchain/wgpu"
 else
-  blood=("$folder"/.toolchain/blood-*/blood)
   echo "New sounds go in examples/scores/<name>.blood. Build with:"
   printf '  cd %q\n' "$folder"
-  printf '  BLOOD_BIN=%q scripts/sounds render <name> target/<name>.wav\n' "${blood[0]}"
+  printf '  BLOOD_BIN=%q scripts/sounds render <name> target/<name>.wav\n' "$folder/$blood"
 fi
