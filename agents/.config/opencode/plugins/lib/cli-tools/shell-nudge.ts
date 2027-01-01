@@ -235,6 +235,11 @@ const takesOptionsTheToolLacks = ({ executable, args }: Stage): boolean => {
   return args.includes("grep") && args.some((arg) => GIT_GREP_PAGER.test(arg));
 };
 
+/** Git's fast-forward pull with rebasing off, which `-c` keeps from the tools but a fetch and a merge stand in for. */
+const isFastForwardPull = ({ executable, args }: Stage): boolean =>
+  executable === "git" &&
+  /^(?:-C \S+ )?-c pull\.rebase=false (?:-C \S+ )?pull(?= ).* --ff-only(?![\w-])/.test(args.join(" "));
+
 /** The Code Mode tools that cover one shell command, for the permission redirect that names them. */
 export const coveringTools = (command: string, catalogue: CodeModeCatalogue): readonly Covering[] =>
   codeModeTools(
@@ -295,7 +300,13 @@ export const shellNudge = (
   directory?: string,
 ): string | undefined => {
   const statements = parse(command);
-  const tools = codeModeTools(statements.flat(), catalogue).filter((tool) => directory === undefined || tool.directory);
+  const stages = statements.flat();
+
+  const tools = codeModeTools(
+    stages.filter((stage) => !isFastForwardPull(stage)),
+    catalogue,
+  ).filter((tool) => directory === undefined || tool.directory);
+
   const hints = shellRuleHints(statements);
 
   const lines = [
@@ -303,6 +314,9 @@ export const shellNudge = (
       `cli-tools: Code Mode covers this command (${tools.map((tool) => tool.path).join(", ")}${
         directory === undefined ? "" : ` with directory: ${JSON.stringify(directory)}`
       }). Call it through execute instead of the shell next time, even when a skill or prompt quotes the CLI.`,
+    catalogue.get("git")?.has("merge") === true &&
+      stages.some(isFastForwardPull) &&
+      "cli-tools: Code Mode covers this pull: next time, call tools.git.fetch, then tools.git.merge with ffOnly: true, both through execute with directory set to the repository.",
     hints.length > 0 && `cli-tools: next time, ${hints.join("; ")}.`,
   ].filter((line) => line !== false);
 
