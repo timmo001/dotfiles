@@ -1943,7 +1943,18 @@ export interface ShellRequest {
   readonly steer?: Steer;
   /** Whether removing the worktree at a path would lose something; without it, any removal might. */
   readonly loses?: (path: string) => Promise<boolean>;
+  /** Told each part of a request that ends in a prompt, with the rule or the reason that made it. */
+  readonly report?: (asked: AskedPart) => void;
   readonly parser: Promise<Parse | undefined>;
+}
+
+/** A part of a line that asks. */
+export interface AskedPart {
+  readonly part: string;
+  /** The pattern of the rule that asks about it. */
+  readonly rule?: string;
+  /** Why it asks, when no rule does. */
+  readonly reason?: string;
 }
 
 export interface ShellVerdict {
@@ -2337,6 +2348,34 @@ const judgeReading = async (
     const message = steer?.(open.length > 0 ? open : resources, request.rules);
 
     if (message !== undefined) return { effect: "deny", message, listed: [] };
+  }
+
+  if (effect === "ask" && request.report !== undefined) {
+    const asking = (part: string) => ({ part, rule: ruleFor(rules, part)?.resource });
+
+    const asked: AskedPart[] = [
+      // A word the shell has to fill in, where the program goes.
+      ...found.commands.flatMap(({ program, text }) => {
+        const name = /\$\{?=?(\w+)/.exec(program)?.[1];
+
+        return name === undefined ? [] : [{ part: text, reason: `\`$${name}\` can't be read` }];
+      }),
+      ...(settled ? [] : resources.filter((resource) => judge(resource) === "ask" && !settles(resource)).map(asking)),
+      ...asks
+        .filter((command) => command.listed !== "ask")
+        .map((command) => asking(judge(command.text) === "ask" ? command.text : command.unquoted)),
+      ...found.directories
+        .filter((_, index) => directories[index] === "ask")
+        .map(({ path }) => ({ part: path, reason: "a folder the rules don't allow by themselves" })),
+      ...found.commands
+        .filter(setsGit)
+        .map(({ text }) => ({ part: text, reason: "a git setting that could run a program" })),
+    ];
+
+    if (asked.length === 0 && found.unreadable)
+      asked.push({ part: request.line ?? resources.join("; "), reason: "part of the line can't be read" });
+
+    for (const part of asked) request.report(part);
   }
 
   return { effect, listed: [...listed, ...new Set(prompts)] };

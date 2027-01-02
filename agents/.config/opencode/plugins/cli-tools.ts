@@ -16,7 +16,8 @@ import { jobsNamespace } from "./lib/cli-tools/jobs";
 import { denialMessage } from "./lib/cli-tools/denial-message";
 import { markAgentMade, markMovedAsTheirs, newWorktrees } from "./lib/cli-tools/agent-worktrees";
 import { removalLoses } from "./lib/cli-tools/git-saved";
-import { judgeShell, LISTED_ACTION, loadParser, type ShellVerdict } from "./lib/cli-tools/wrapped-commands";
+import { askedMessage } from "./lib/cli-tools/asked-message";
+import { type AskedPart, judgeShell, LISTED_ACTION, loadParser, type ShellVerdict } from "./lib/cli-tools/wrapped-commands";
 import { miseNamespace } from "./lib/cli-tools/mise";
 import { omarchyNamespace } from "./lib/cli-tools/omarchy";
 import { opencode2Namespace } from "./lib/cli-tools/opencode2";
@@ -410,6 +411,8 @@ export default Plugin.define({
               ? undefined
               : resolve(location, call.workdir);
 
+          const asked: AskedPart[] = [];
+
           const verdict: ShellVerdict = yield* Effect.tryPromise(() =>
             judgeShell({
               resources: event.resources,
@@ -420,6 +423,7 @@ export default Plugin.define({
               rules,
               steer: (commands, rules) => shellSteer(event.action, commands, { rules, catalogue }),
               loses: removalLoses,
+              report: (part) => asked.push(part),
               parser,
             }),
           ).pipe(
@@ -429,7 +433,8 @@ export default Plugin.define({
           );
 
           event.effect = verdict.effect;
-          event.message = verdict.message;
+          // A prompt shows its message, so an ask says which part of the line it is for.
+          event.message = verdict.message ?? (verdict.effect === "ask" ? askedMessage(asked) : undefined);
 
           // An Upkeep run has nobody to answer for rules that can't be read, so it is refused.
           if (rules === undefined && verdict.effect === "ask") {
