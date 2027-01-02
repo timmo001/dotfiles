@@ -438,9 +438,13 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
 
             const branchError = yield* attempt([remoteName, remoteBranch]);
 
-            // Fallback: fetch without branch if specific branch fetch failed
+            // Fallback: fetch without branch if specific branch fetch failed,
+            // except when the remote branch itself is gone (a whole-remote fetch
+            // would succeed and hide the deleted upstream branch).
             fetchError =
-              branchError && !isRemoteTimeout(branchError)
+              branchError &&
+              !isRemoteTimeout(branchError) &&
+              !/couldn't find remote ref/i.test(branchError)
                 ? yield* attempt([remoteName])
                 : branchError;
 
