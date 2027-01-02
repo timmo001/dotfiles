@@ -1234,7 +1234,17 @@ describe("a video exported into a scratch folder", () => {
     `nice ${full}`,
     `nice -n 10 ${video()} 2>&1`,
     video('-o "$HOME/.cache/agent-scratch/wrapped-commands-test/a.gif"'),
+    video('--out="${HOME}/.cache/agent-scratch/wrapped-commands-test/a.gif"'),
+    video(`--out ${out} --edit "$HOME/plan.json"`),
     video(`--out=${out} --edit ~/plan.json`),
+    // The recording is only read.
+    `termctrl video demo.termctrl --out ${out}`,
+    // zsh makes `=ls` the path of `ls`, one word that is only ever the name of a font: nothing runs it.
+    video(`--out ${out} --font-family =ls`),
+    `${video()} > /tmp/opencode/log`,
+    `X=1 ${video()}`,
+    // The same export inside a terminal.
+    `termctrl start x -- ${video()}`,
   ])("doesn't ask: %s", async (line) => {
     expect(await verdict(line)).toEqual({ effect: "allow", listed: [] });
   });
@@ -1249,18 +1259,19 @@ describe("a video exported into a scratch folder", () => {
     video("--out /tmp/opencode/$NAME.mp4"),
     video("--out=~/.cache/agent-scratch/demo.mp4"),
     video("--out /tmp/opencode/demo.sh"),
-    video(`--out ${out} --font-family =ls`),
-    `termctrl video demo.termctrl --out ${out}`,
-    `${video()} > /tmp/opencode/log`,
-    `X=1 ${video()}`,
-    `${video()} && echo done &|`,
-    `termctrl start x -- ${video()}`,
+    video("--out '$HOME/.cache/agent-scratch/demo.mp4'"),
+    video('-o "$HOME/demo.mp4"'),
+    video("--out =ls"),
+    video("--out '~/demo.mp4'"),
+    `termctrl start s --record '$HOME/.cache/agent-scratch/a.termctrl' -- ls`,
+    // zsh runs what is inside.
+    video(`--out ${out} --font-family =(ls)`),
   ])("asks: %s", async (line) => {
     expect((await verdict(line)).effect).toBe("ask");
     expect((await verdict(`nice ${line}`)).effect).toBe("ask");
   });
 
-  test("passes only as a longer line's first command", async () => {
+  test("passes anywhere on a line that makes no link and keeps HOME", async () => {
     const both = (first: string, second: string) =>
       verdict(`${first} && ${second}`, {
         resources: [first, second],
@@ -1268,11 +1279,23 @@ describe("a video exported into a scratch folder", () => {
       });
 
     expect((await both(video(), "echo done")).effect).toBe("allow");
+    expect((await both("echo start", video())).effect).toBe("allow");
+    expect((await both(video(), "termctrl stop demo")).effect).toBe("allow");
+    // In the background, as zsh's `&|` puts the chain, it writes the same one file.
+    expect((await both(video(), "echo done &|")).effect).toBe("allow");
     // A command before it could put a link where it writes.
     expect((await both("ln -s /srv /tmp/opencode/x", video())).effect).toBe(
       "ask",
     );
-    expect((await both(video(), "termctrl stop demo")).effect).toBe("ask");
+    // `$HOME` may then name another folder.
+    expect(
+      (
+        await both(
+          "export HOME=/srv",
+          video('-o "$HOME/.cache/agent-scratch/a.gif"'),
+        )
+      ).effect,
+    ).toBe("ask");
   });
 
   test("asks through a link that leads out, and onto a hard-linked file", async () => {
