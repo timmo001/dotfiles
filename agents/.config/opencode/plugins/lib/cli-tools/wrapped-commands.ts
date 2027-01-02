@@ -3,14 +3,15 @@
  * part of another: after `env`, inside `bash -c`, `eval` or `xargs`, behind a redirect or a variable, or in a
  * compound command. The line is parsed by sh-syntax (mvdan/sh).
  */
+import { homedir } from "node:os";
 import { posix } from "node:path";
 import type { BinaryCmd, File as Script, ForClause, IfClause, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, THEIRS, TRAILING_REDIRECTS, UNANSWERED, worktreeChange, worktreeVerb } from "./agent-worktrees";
-import { scratchVideo } from "./scratch-video";
-import { scratchWrites } from "./scratch-writes";
+import { isScratch, scratchWrites } from "./scratch-writes";
+import { readTermctrl, terminalProgram } from "./termctrl";
 import {
   deletesFound,
   elsewhere,
@@ -58,7 +59,7 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 /** Programs that run another one named somewhere after them. */
 const RUNNERS = new Set([
   "builtin", "command", "doas", "dot", "env", "exec", "find", "flock", "ionice", "mise", "nice", "nocorrect", "noglob",
-  "nohup", "pkexec", "setsid", "ssh", "stdbuf", "sudo", "systemd-run", "time", "timeout", "xargs",
+  "nohup", "pkexec", "setsid", "ssh", "stdbuf", "sudo", "systemd-run", "termctrl", "time", "timeout", "xargs",
 ]);
 
 const USUAL_FOLDERS = /^(?:\/usr(?:\/local)?)?\/s?bin\//;
@@ -174,7 +175,7 @@ export const loadParser = (load = () => import("sh-syntax")): Promise<Parse | un
     })
     .catch(() => undefined);
 
-interface Arg {
+export interface Arg {
   /** As written. */
   readonly raw: string;
   /** Without quotes and escapes, with any expansion left as written. */
@@ -221,6 +222,8 @@ interface Found {
   splittable: boolean;
   readonly commands: Command[];
   readonly directories: Directory[];
+  /** What the line types into each terminal session. */
+  readonly typed: Map<string, string>;
   /** The line's own `grep`s as written, each with its text blanked out, and its other commands as written. */
   readonly greps: Map<string, string>;
   readonly others: Set<string>;
@@ -588,6 +591,14 @@ const handedOn = (name: string, words: readonly Arg[]): readonly number[] => {
 const PROGRAM_INDEX = new Map<string, (words: readonly Arg[]) => number | undefined>([
   ...[...OPTIONS.keys()].map((name) => [name, (words: readonly Arg[]) => pastOptions(name, words)] as const),
   ["env", (words) => readEnv(words).program],
+  [
+    "termctrl",
+    (words) => {
+      const at = terminalProgram(words.slice(1));
+
+      return at === undefined ? undefined : at + 1;
+    },
+  ],
   ["dot", dotProgram],
   ["flock", flockProgram],
   ["ionice", ioniceProgram],
@@ -782,6 +793,12 @@ const movedBy = (name: string, words: readonly Arg[], place: Place): Place => {
     directories.reduce((at, { path }) => movedTo(at, { raw: path, value: path }), place);
 
   if (name === "env") return into(readEnv(words).directories);
+
+  if (name === "termctrl") {
+    const cwd = readTermctrl(words.slice(1), homedir())?.cwd;
+
+    return cwd === undefined ? place : movedTo(place, cwd);
+  }
 
   const own = words.slice(1, pastOptions(name, words));
 
@@ -1406,6 +1423,26 @@ const read = async (
       found.directories.push(...env.directories);
 
       for (const script of env.scripts) await inner(script, allowed, movedBy(name, words, place));
+    } else if (name === "termctrl") {
+      const terminal = readTermctrl(words.slice(1), homedir());
+
+      if (terminal === undefined) return;
+
+      if (terminal.cwd?.value.startsWith("/")) found.directories.push({ path: terminal.cwd.value, plain: true });
+
+      if (terminal.typed === "") return;
+
+      // Input sent in pieces over one line is judged as what it adds up to.
+      const typed = `${found.typed.get(terminal.session) ?? ""}${terminal.typed}`;
+
+      found.typed.set(terminal.session, typed);
+
+      // Typed text needn't be a script, and one that can't be read asks without losing the rest of the line.
+      try {
+        await inner(typed, false, place);
+      } catch {
+        found.unreadable = true;
+      }
     } else if (name === "flock") {
       for (const [index, word] of words.entries()) {
         const option = /^(?:-[nsxuFo]*c|--command(?:=|$))/.exec(word.value);
@@ -1439,6 +1476,10 @@ const read = async (
       const at = words.findIndex((word) => (name === "dot" ? word.value === "run" : /^(?:exec|x)$/.test(word.value)));
 
       segments = at < 0 ? [] : [words.slice(at + 1)];
+    } else if (name === "termctrl") {
+      const at = terminalProgram(words.slice(1));
+
+      segments = at === undefined ? [] : [words.slice(at + 1)];
     } else if (name === "find") {
       segments = words.flatMap((word, at) => {
         if (!FIND_RUNS.test(word.value)) return [];
@@ -1743,7 +1784,10 @@ const directoryEffect = (directory: Directory, rules: readonly PermissionRule[])
 };
 
 // Only the ask for `termctrl` as a whole: one that names more of the command stands.
-const VIDEO_RULE = /^termctrl \*$/;
+const TERMCTRL_RULE = /^termctrl \*$/;
+
+// What can put a link where a later `termctrl` writes.
+const LINKS = /^(?:ln|cp|mv|rsync|tar|unzip|bsdtar|git)$/;
 
 /**
  * What the `shell.listed` rules say of a command, and the text to prompt for; rules for every action don't
@@ -1934,31 +1978,38 @@ const judgeReading = async (
 
   const spaced = (command: string) => command.replace(/\s+/g, " ");
 
-  const video =
-    parse !== undefined &&
-    request.line !== undefined &&
-    !found.unreadable &&
-    found.commands.some(({ program, args }) => program === "termctrl" && args[0]?.value === "video")
-      ? await scratchVideo(parse, request.line).catch(() => undefined)
-      : undefined;
+  const linked = found.commands.some(({ program }) => LINKS.test(programName(program)));
 
-  // Only a line that runs it once: the same words further on could run somewhere else.
-  const videos =
-    video === undefined ? [] : found.commands.filter((command) => spaced(command.text) === spaced(video.command));
+  // A terminal is somewhere a password could be asked for and typed, so one beside `sudo` still asks.
+  const raises = found.commands.some(({ program }) => SUDO.test(programName(program)));
 
-  // Quotes don't hide it from a rule that names more of it.
-  const exported =
-    video !== undefined &&
-    writable(video.out) &&
-    videos.length === 1 &&
-    videos.every(({ text, unquoted }) => asksForForm(text, VIDEO_RULE) && asksForForm(unquoted, VIDEO_RULE))
-      ? spaced(video.command)
-      : undefined;
+  // Whether a `termctrl` only acts on its own terminal and writes in a scratch folder. What it runs and types there
+  // is judged by itself. Quotes don't hide it from a rule that names more of it.
+  const keeps = ({ program, args, text, unquoted }: Command) => {
+    const onlyForm = (command: string) => judge(command) === "allow" || asksForForm(command, TERMCTRL_RULE);
+
+    if (raises || program !== "termctrl" || !onlyForm(text) || !onlyForm(unquoted)) return false;
+
+    const terminal = readTermctrl(args, homedir());
+
+    return (
+      terminal !== undefined &&
+      (terminal.files.length === 0 ||
+        (!linked && terminal.files.every((file) => isScratch(file, "file", homedir()) && writable(file))))
+    );
+  };
+
+  // The commands as written that may go ahead: none whose words also stand for one that may not.
+  const withheld = new Set(found.commands.filter((command) => !keeps(command)).map(({ text }) => spaced(text)));
+
+  const kept = new Set(
+    found.commands.filter(keeps).flatMap(({ text }) => (withheld.has(spaced(text)) ? [] : [spaced(text)])),
+  );
 
   const commands = found.commands.map((command) => {
     const applying = heeded(command.blanked);
 
-    const exports = spaced(command.text) === exported && shellEffect(applying, command) !== "deny";
+    const own = kept.has(spaced(command.text)) && shellEffect(applying, command) !== "deny";
 
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
@@ -1967,7 +2018,7 @@ const judgeReading = async (
 
     return {
       ...command,
-      shell: exports ? ("allow" as const) : shellEffect(applying, command),
+      shell: own ? ("allow" as const) : shellEffect(applying, command),
       // What core was asked about: the command as written.
       written: evaluateRules(applying, "shell", command.text),
       listed: listed.effect,
@@ -2089,16 +2140,14 @@ const judgeReading = async (
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
-    const exporting =
-      exported !== undefined &&
-      spaced(resource.trim().replace(TRAILING_REDIRECTS, "")) === exported &&
-      asksForForm(resource, VIDEO_RULE);
+    const terminal =
+      kept.has(spaced(bare.replace(TRAILING_REDIRECTS, ""))) && asksForForm(resource, TERMCTRL_RULE);
 
     return (
       asksForForm(resource, /^env\b/) ||
       runsOnly(resource) ||
       prompted.has(spaced(bare)) ||
-      exporting ||
+      terminal ||
       onlyText(resource) ||
       onlyBody(resource)
     );
@@ -2174,6 +2223,7 @@ const reading = (splitting: boolean): Found => ({
   splittable: false,
   commands: [],
   directories: [],
+  typed: new Map(),
   greps: new Map(),
   others: new Set(),
   unreadable: false,
@@ -2186,7 +2236,7 @@ const reading = (splitting: boolean): Found => ({
  * The effect of a shell request, judging each command it runs. It never turns `ask` into `allow`, except for the
  * ask the rules give `env ...` itself, which is only there because `env` hides the command, for one a
  * `grep` got only for the text it looks for, for one a scratch file's here-document got only for what it
- * says, and for the one `termctrl *` gives a video export into a scratch folder. Anything that can't be read
+ * says, and for the one `termctrl *` gives a command that keeps to its own terminal and scratch files. Anything that can't be read
  * asks. A line with an unquoted variable it writes the value of is also judged
  * with that value split into words, as `bash` runs it, and gets the stricter of the two.
  */
