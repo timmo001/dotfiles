@@ -67,7 +67,16 @@ export const clean = (text: string): string => cut(cutBodies(redactSecrets(text)
 export const cleanBody = (text: string): string => cut(redactSecrets(text), BODY_LIMIT);
 
 /** The inputs that name what a call acts on. Anything else, file contents above all, is never logged. */
-const RESOURCE_KEYS = ["command", "path", "filePath", "pattern", "url", "query"] as const;
+const RESOURCE_KEYS = [
+  "command",
+  "path",
+  "filePath",
+  "file_path",
+  "notebook_path",
+  "pattern",
+  "url",
+  "query",
+] as const;
 
 const Input = Schema.optional(Schema.Unknown);
 
@@ -75,6 +84,8 @@ const CallInput = Schema.Struct({
   command: Input,
   path: Input,
   filePath: Input,
+  file_path: Input,
+  notebook_path: Input,
   pattern: Input,
   url: Input,
   query: Input,

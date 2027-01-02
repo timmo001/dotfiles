@@ -3,13 +3,13 @@
  * apart from the call it describes, so it can't slow, block or change a permission decision.
  */
 
-import { hostname } from "node:os";
 import type { Plugin } from "@opencode/plugin/effect";
 import type { Session } from "@opencode/schema/session";
 import type { Tool } from "@opencode/schema/tool";
 import { Effect } from "effect";
 import { runText } from "../process";
 import { type AuditEntry, callResource, formatEntry } from "./entry";
+import { hostedRepository, machine } from "./origin";
 import { createStore, defaultDirectory } from "./store";
 
 type SessionGet = ReturnType<Plugin.Context["session"]["get"]>;
@@ -101,17 +101,11 @@ export const remember = <V>(map: Map<string, V>, id: string, value: V, limit = 2
   return value;
 };
 
-// The same name Upkeep knows this machine by.
-const machine = () => process.env.UPKEEP_MACHINE || hostname() || process.env.OMARCHY_HOST || undefined;
-
 const readRepository = (directory: string): Promise<string | undefined> =>
   Effect.runPromise(
     runText("git", ["-C", directory, "remote", "get-url", "origin"]).pipe(
       Effect.timeout("2 seconds"),
-      // Only a hosted remote has an owner and name; a local path is left out.
-      Effect.map(
-        (url) => /^(?:[a-z+]+:\/\/|[\w.-]+@[\w.-]+:)\S*?[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url.trim())?.[1],
-      ),
+      Effect.map(hostedRepository),
       Effect.catchCause(() => Effect.succeed(undefined)),
     ),
   );
