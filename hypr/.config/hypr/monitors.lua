@@ -102,6 +102,40 @@ local function is_agent_workspace(workspace)
   return workspace ~= nil and (workspace.name == "agent" or workspace.name:match("^agent%-%d+$") ~= nil)
 end
 
+local function is_hidden_workspace(workspace)
+  return is_agent_workspace(workspace) or (workspace ~= nil and workspace.name == "overlay")
+end
+
+local function is_hidden_monitor(monitor)
+  return monitor ~= nil
+    and (monitor.name:match("^AGENT") ~= nil or monitor.name == "OVERLAY" or monitor.name == "STATION")
+end
+
+local function is_browser(window)
+  return window ~= nil
+    and (
+      window.class == "chromium"
+      or window.class == "work-browser"
+      or window.class:match("^chrome%-") ~= nil
+      or window.class:match("^google%-chrome") ~= nil
+    )
+end
+
+local function is_new_tab(title)
+  return title == "New Tab - Chromium" or title == "New Incognito Tab - Chromium"
+end
+
+local function takeover_desk()
+  local runtime = os.getenv("XDG_RUNTIME_DIR")
+  local file = runtime and io.open(runtime .. "/dot-agent-takeover.json")
+  if not file then
+    return nil
+  end
+  local content = file:read("a")
+  file:close()
+  return content and content:match('"desk"%s*:%s*"([^"]+)"')
+end
+
 -- An agent's window over the user's screen can't be undone, while a popup held
 -- on AGENT can be taken over with Super + Ctrl + S, so while agents have windows
 -- a popup is only the user's when what they just did says so. Browser popups ask
@@ -136,6 +170,7 @@ local user_clicked = moment(1500)
 local user_input = moment(1500)
 -- An agent's window asking to be activated, as each browse click makes it
 local agent_activated = moment(500)
+local activated = {}
 local popups = {}
 
 -- The popups the rule is on for, until each opens, goes away or runs out of time
@@ -218,21 +253,27 @@ local function has_agent_window(except)
 end
 
 hl.on("window.urgent", function(window)
-  if window.class ~= "chromium" then
+  if not is_browser(window) then
     return
   end
 
   if window.mapped then
-    if is_agent_workspace(window.workspace) then
+    if window.class == "chromium" and is_agent_workspace(window.workspace) then
       agent_activated.set(true)
       user_clicked.clear()
     end
     return
   end
 
-  -- Only the user opens a New Tab page in a window of its own (Super + B): no
-  -- page can, so it's never held
-  if window.title == "New Tab - Chromium" then
+  activated[window.address] = true
+
+  if window.class ~= "chromium" then
+    return
+  end
+
+  -- Only the user opens a New Tab or Incognito window of its own (Super + B):
+  -- no page can, so it's never held
+  if is_new_tab(window.title) then
     return
   end
 
@@ -249,15 +290,16 @@ end)
 
 -- A window can go away before it opens
 hl.on("window.destroy", function(window)
+  activated[window.address] = nil
   popups[window.address] = nil
   stop_awaiting(window.address)
 end)
 
 local function send_to(window, workspace)
-  local name = workspace.name
-  local numbered = name == tostring(workspace.id) or name:match("^special:")
+  local target = workspace.id and tostring(workspace.id)
+    or (workspace.name:match("^special:") and workspace.name or ("name:" .. workspace.name))
   hl.dispatch(hl.dsp.window.move({
-    workspace = numbered and name or ("name:" .. name),
+    workspace = target,
     follow = true,
     window = "address:" .. window.address,
   }))
@@ -272,8 +314,8 @@ local function user_workspace()
     if
       workspace
       and window.monitor
-      and not is_agent_workspace(workspace)
-      and workspace.name ~= "overlay"
+      and not is_hidden_monitor(window.monitor)
+      and not is_hidden_workspace(workspace)
       and (not last or window.focus_history_id < last.focus_history_id)
     then
       last = window
@@ -285,30 +327,45 @@ local function user_workspace()
   end
 
   for _, monitor in ipairs(hl.get_monitors()) do
-    if not monitor.name:match("^AGENT") and monitor.name ~= "OVERLAY" then
+    if not is_hidden_monitor(monitor) then
       return monitor.active_workspace
     end
   end
 end
 
--- The user's own new browser window, opened on an agent's screen because focus
--- was left there, where they can't see it. A popup held there is left alone, and
--- so is about:blank, which is how browse's windows start
-local function is_stranded(window)
+-- The user's own new browser window, opened on an agent's or media screen
+-- because focus was left there, where they can't see it. A popup held there,
+-- an active takeover, about:blank (how browse's windows start) and background
+-- windows that neither asked for focus nor followed user input are left alone.
+local function is_stranded(window, was_activated)
   local focused = hl.get_active_monitor()
-  return is_agent_workspace(window.workspace)
-    and (window.class == "chromium" or window.class:match("^chrome%-") ~= nil)
-    and window.initial_title ~= "about:blank - Chromium"
+  return is_hidden_workspace(window.workspace)
+    and is_browser(window)
+    and not window.initial_title:match("^about:blank %- ")
     and focused ~= nil
     and window.monitor ~= nil
     and focused.name == window.monitor.name
+    -- With OVERLAY off, its window stays put for the hook below to turn it on
+    and (window.workspace.name ~= "overlay" or window.monitor.name == "OVERLAY")
+    and takeover_desk() ~= window.monitor.name
+    and (was_activated or user_input.get() ~= nil)
 end
 
 hl.on("window.open", function(window)
   local held = awaited[window.address] ~= nil
   stop_awaiting(window.address)
+  local was_activated = activated[window.address] ~= nil
+  activated[window.address] = nil
   local popup = popups[window.address]
   popups[window.address] = nil
+
+  if not held and is_stranded(window, was_activated) then
+    local workspace = user_workspace()
+    if workspace then
+      send_to(window, workspace)
+      return
+    end
+  end
 
   -- With OVERLAY off, a window sent to its workspace would open on a real
   -- monitor; turn it on, which brings the workspace onto it
@@ -317,14 +374,6 @@ hl.on("window.open", function(window)
       hl.exec_cmd("dot overlay on")
     end
     return
-  end
-
-  if not held and is_stranded(window) then
-    local workspace = user_workspace()
-    if workspace then
-      send_to(window, workspace)
-      return
-    end
   end
 
   if not (window.workspace and window.workspace.name == "agent") then
