@@ -230,6 +230,12 @@ hl.on("window.urgent", function(window)
     return
   end
 
+  -- Only the user opens a New Tab page in a window of its own (Super + B): no
+  -- page can, so it's never held
+  if window.title == "New Tab - Chromium" then
+    return
+  end
+
   popups[window.address] = true
 
   -- With no agent windows there's no agent page to have opened it. Any other
@@ -247,7 +253,59 @@ hl.on("window.destroy", function(window)
   stop_awaiting(window.address)
 end)
 
+local function send_to(window, workspace)
+  local name = workspace.name
+  local numbered = name == tostring(workspace.id) or name:match("^special:")
+  hl.dispatch(hl.dsp.window.move({
+    workspace = numbered and name or ("name:" .. name),
+    follow = true,
+    window = "address:" .. window.address,
+  }))
+end
+
+-- The workspace showing on the monitor of the window the user had focused last,
+-- or else on their first monitor
+local function user_workspace()
+  local last
+  for _, window in ipairs(hl.get_windows()) do
+    local workspace = window.workspace
+    if
+      workspace
+      and window.monitor
+      and not is_agent_workspace(workspace)
+      and workspace.name ~= "overlay"
+      and (not last or window.focus_history_id < last.focus_history_id)
+    then
+      last = window
+    end
+  end
+
+  if last then
+    return last.monitor.active_workspace
+  end
+
+  for _, monitor in ipairs(hl.get_monitors()) do
+    if not monitor.name:match("^AGENT") and monitor.name ~= "OVERLAY" then
+      return monitor.active_workspace
+    end
+  end
+end
+
+-- The user's own new browser window, opened on an agent's screen because focus
+-- was left there, where they can't see it. A popup held there is left alone, and
+-- so is about:blank, which is how browse's windows start
+local function is_stranded(window)
+  local focused = hl.get_active_monitor()
+  return is_agent_workspace(window.workspace)
+    and (window.class == "chromium" or window.class:match("^chrome%-") ~= nil)
+    and window.initial_title ~= "about:blank - Chromium"
+    and focused ~= nil
+    and window.monitor ~= nil
+    and focused.name == window.monitor.name
+end
+
 hl.on("window.open", function(window)
+  local held = awaited[window.address] ~= nil
   stop_awaiting(window.address)
   local popup = popups[window.address]
   popups[window.address] = nil
@@ -259,6 +317,14 @@ hl.on("window.open", function(window)
       hl.exec_cmd("dot overlay on")
     end
     return
+  end
+
+  if not held and is_stranded(window) then
+    local workspace = user_workspace()
+    if workspace then
+      send_to(window, workspace)
+      return
+    end
   end
 
   if not (window.workspace and window.workspace.name == "agent") then
@@ -280,13 +346,7 @@ hl.on("window.open", function(window)
     end
   end
   if opener and opener.address ~= window.address then
-    local name = opener.workspace.name
-    local numbered = name == tostring(opener.workspace.id) or name:match("^special:")
-    hl.dispatch(hl.dsp.window.move({
-      workspace = numbered and name or ("name:" .. name),
-      follow = true,
-      window = "address:" .. window.address,
-    }))
+    send_to(window, opener.workspace)
     return
   end
 
