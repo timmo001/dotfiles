@@ -4,8 +4,17 @@
 
 import { Session } from "@opencode/schema/session";
 import type { Tool } from "@opencode/schema/tool";
-import { Effect, Option, Schema } from "effect";
-import { claim, type Fields } from "./record";
+import { Effect, Match, Option, Schema } from "effect";
+import {
+  claim,
+  claimRefusal,
+  type Context,
+  type Fields,
+  type OpenPrompt,
+  refused,
+  remember,
+  shared,
+} from "./record";
 
 export const Blocked = Schema.TaggedStruct("Permission.BlockedError", {
   permission: Schema.String,
@@ -39,6 +48,31 @@ export const blockedDenial = (error: Tool.Error) => {
   return undefined;
 };
 
+/**
+ * Records a failed call's denial by the rules, once however many places see it. Any other failure is left out.
+ */
+export const recordDenial = (
+  context: Context,
+  call: { readonly sessionID: Session.ID; readonly agent?: string; readonly id: Tool.CallID },
+  error: Tool.Error,
+): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    const denial = blockedDenial(error);
+
+    if (denial === undefined || !claimRefusal(call.sessionID, call.id, denial.action, denial.resources))
+      return Effect.void;
+
+    return refused(context, call.sessionID, {
+      agent: call.agent,
+      call: call.id,
+      action: denial.action,
+      resources: denial.resources,
+      // A reason is a hook's own; without one the rules refused it.
+      refusedBy: denial.reason === undefined ? "rule" : "unknown",
+      message: denial.reason ?? error.message,
+    });
+  }).pipe(Effect.catchCause(() => Effect.void));
+
 const Asked = Schema.Struct({
   sessionID: Session.ID,
   id: Schema.String,
@@ -46,6 +80,7 @@ const Asked = Schema.Struct({
   resources: Schema.Array(Schema.String),
   save: Schema.optional(Schema.Array(Schema.String)),
   source: Schema.optional(Schema.Struct({ id: Schema.String })),
+  message: Schema.optional(Schema.String),
 });
 
 const Replied = Schema.Struct({
@@ -66,11 +101,8 @@ export interface ServerEvent {
   readonly location?: { readonly directory: string };
 }
 
-interface Prompt {
-  readonly sessionID: Session.ID;
-  readonly directory?: string;
-  readonly fields: Omit<Fields, "event">;
-}
+/** Far more prompts than are ever open at once, so only ones whose answer never came are dropped. */
+const OPEN_LIMIT = 500;
 
 /**
  * Follows the prompts that are open.
@@ -82,14 +114,12 @@ export const createPrompts = (
   write: (sessionID: Session.ID, fields: Fields) => Effect.Effect<void>,
   directory: string,
 ) => {
-  const open = new Map<string, Prompt>();
-
-  const end = (matches: (prompt: Prompt) => boolean, endedBy: NonNullable<Fields["endedBy"]>) =>
+  const end = (matches: (prompt: OpenPrompt) => boolean, endedBy: NonNullable<Fields["endedBy"]>) =>
     Effect.suspend(() =>
       Effect.forEach(
-        [...open].filter(([, prompt]) => matches(prompt)),
+        [...shared.prompts].filter(([, prompt]) => matches(prompt)),
         ([request, prompt]) => {
-          open.delete(request);
+          shared.prompts.delete(request);
 
           return claim("ended", request)
             ? write(prompt.sessionID, { event: "ended", ...prompt.fields, endedBy })
@@ -106,13 +136,17 @@ export const createPrompts = (
 
         if (Option.isNone(data)) return Effect.void;
 
-        const { sessionID, id, action, resources, save, source } = data.value;
+        const { sessionID, id, action, resources, save, source, message } = data.value;
+
+        // Each location's instance may hear the same event. Only one keeps and writes it, so a slower one can't
+        // reopen a prompt already answered.
+        if (!claim("asked", id)) return Effect.void;
+
         const fields = { request: id, call: source?.id, action, resources, save };
 
-        open.set(id, { sessionID, directory: event.location?.directory, fields });
+        remember(shared.prompts, id, { sessionID, directory: event.location?.directory, fields }, OPEN_LIMIT);
 
-        // Each location's instance may hear the same event; only one writes it.
-        return claim("asked", id) ? write(sessionID, { event: "asked", ...fields }) : Effect.void;
+        return write(sessionID, { event: "asked", ...fields, message });
       }
 
       if (event.type === "permission.replied") {
@@ -121,9 +155,9 @@ export const createPrompts = (
         if (Option.isNone(data)) return Effect.void;
 
         const { requestID, reply } = data.value;
-        const prompt = open.get(requestID);
+        const prompt = shared.prompts.get(requestID);
 
-        open.delete(requestID);
+        shared.prompts.delete(requestID);
 
         // The event doesn't say who answered or through what.
         return claim("answered", requestID)
@@ -145,9 +179,15 @@ export const createPrompts = (
 
         const { sessionID, reason } = data.value;
 
+        const interrupted = Match.value(reason).pipe(
+          Match.when("user", () => "stopped" as const),
+          Match.when("shutdown", () => "restarted" as const),
+          Match.orElse(() => "unknown" as const),
+        );
+
         return end(
           (prompt) => prompt.sessionID === sessionID,
-          event.type === "session.deleted" ? "session-ended" : reason === "user" ? "stopped" : "unknown",
+          event.type === "session.deleted" ? "session-ended" : interrupted,
         );
       }
 

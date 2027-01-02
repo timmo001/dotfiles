@@ -33,8 +33,18 @@ interface Follow {
   readonly call?: string;
 }
 
+export interface OpenPrompt {
+  readonly sessionID: Session.ID;
+  readonly directory?: string;
+  readonly fields: Omit<Fields, "event">;
+}
+
 interface Shared {
   store: ReturnType<typeof createStore>;
+  /** Prompts waiting for an answer, by request, so any instance can join an answer to what was asked. */
+  readonly prompts: Map<string, OpenPrompt>;
+  /** Whether this process has pruned old day files. */
+  pruned: boolean;
   /** Refusals and hints waiting for their session's next call. */
   readonly follows: Map<string, Follow[]>;
   /** What has been recorded already, so a second hook or plugin instance leaves it. */
@@ -42,12 +52,15 @@ interface Shared {
   readonly repositories: Map<string, Promise<string | undefined>>;
 }
 
-// The plugins load apart from each other, so what they share lives on the process.
-const key = Symbol.for("dotfiles.permission-audit");
+// The plugins load apart from each other, so what they share lives on the process. A reload keeps the object, so the
+// version goes up whenever its shape changes.
+const key = Symbol.for("dotfiles.permission-audit.2");
 const scope: typeof globalThis & { [key]?: Shared } = globalThis;
 
 export const shared: Shared = (scope[key] ??= {
   store: createStore(defaultDirectory()),
+  prompts: new Map(),
+  pruned: false,
   follows: new Map(),
   claimed: new Set(),
   repositories: new Map(),
@@ -80,8 +93,9 @@ export const claimRefusal = (
     ? claim("refused", sessionID, call)
     : claim("refused", sessionID, call, ...resources);
 
-const remember = <V>(map: Map<string, V>, id: string, value: V) => {
-  if (!map.has(id) && map.size >= 200) map.delete(map.keys().next().value ?? "");
+/** Sets a value, dropping the oldest once the map holds `limit`. */
+export const remember = <V>(map: Map<string, V>, id: string, value: V, limit = 200) => {
+  if (!map.has(id) && map.size >= limit) map.delete(map.keys().next().value ?? "");
   map.set(id, value);
 
   return value;

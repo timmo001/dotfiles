@@ -46,7 +46,7 @@ import {
   runCliOutput,
   strictToolInput,
 } from "./lib/cli-tools/tool";
-import { blockedDenial } from "./lib/permission-audit/prompts";
+import { blockedDenial, recordDenial as recordRuleDenial } from "./lib/permission-audit/prompts";
 import { callFields, claimRefusal, hinted, refused } from "./lib/permission-audit/record";
 
 /** A tool result's content with a note for the agent added at the end. */
@@ -146,16 +146,19 @@ export default Plugin.define({
       ) => {
         if (access !== "write") return Effect.void;
 
-        return context.permission.assert({
-          sessionID: call.sessionID,
-          agent: call.agent,
-          action: `${namespace}.write ${target}`,
-          resources: [resource],
-          // An empty save list keeps "always" from being stored, so the next call asks again.
-          save: alwaysAsk ? [] : [resource],
-          metadata: { command },
-          source: { type: "tool", messageID: call.messageID, id: call.id },
-        });
+        return context.permission
+          .assert({
+            sessionID: call.sessionID,
+            agent: call.agent,
+            action: `${namespace}.write ${target}`,
+            resources: [resource],
+            // An empty save list keeps "always" from being stored, so the next call asks again.
+            save: alwaysAsk ? [] : [resource],
+            metadata: { command },
+            source: { type: "tool", messageID: call.messageID, id: call.id },
+          })
+          // Logged here too: a Code Mode program can catch the refusal, so its call never fails.
+          .pipe(Effect.tapError((error) => recordRuleDenial(context, call, error)));
       };
 
       const sessionDirectory = (call: Tool.Context) =>
