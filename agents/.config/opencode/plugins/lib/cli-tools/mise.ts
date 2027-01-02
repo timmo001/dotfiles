@@ -1,5 +1,16 @@
 import { Duration, Effect, Layer, Schema } from "effect";
-import { type ClientNamespace, clientTools, commandExists, runCliOutput, toToolError } from "./tool";
+import {
+  type ClientNamespace,
+  clientTools,
+  commandExists,
+  environment,
+  Operand,
+  runCliOutput,
+  runToEnd,
+  shellLine,
+  toToolError,
+  withEnvironment,
+} from "./tool";
 
 const tool = clientTools(Layer.empty);
 
@@ -18,26 +29,81 @@ const cwd = (input: { readonly directory?: string }, context: { readonly directo
 const mise = (
   args: readonly string[],
   dir: string,
-  options: { json?: boolean; timeout?: Duration.Input; mergeStderr?: boolean; scoped?: { readonly sessionID: string } } = {},
+  options: { json?: boolean; timeout?: Duration.Input } = {},
 ) =>
   runCliOutput("mise", ["--yes", ...args], {
     cwd: dir,
     json: options.json,
     timeout: options.timeout,
-    mergeStderr: options.mergeStderr,
-    scoped: options.scoped,
   });
 
 const trust = (path: string | undefined, dir: string) => mise(["trust", ...(path === undefined ? [] : [path])], dir);
 
 const Variables = Schema.Record(Schema.String, Schema.String);
 
+const Task = Schema.Struct({
+  name: Operand,
+  args: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+const RunInput = Schema.Struct({
+  directory,
+  task: Schema.optionalKey(Operand).annotate({ description: "One task to run, with args. Or give tasks" }),
+  args: Schema.optionalKey(Schema.Array(Schema.String)).annotate({ description: "Arguments for task" }),
+  tasks: Schema.optionalKey(Schema.NonEmptyArray(Task)),
+  env: environment,
+}).check(
+  Schema.makeFilter(({ task, args, tasks }) => {
+    if ((task === undefined) === (tasks === undefined)) return "give either task or tasks";
+
+    return args === undefined || task !== undefined || "args goes with task; put each task's own args in tasks";
+  }),
+);
+
+/** The tasks a run names, whether as `task` or `tasks`. */
+const named = (input: typeof RunInput.Type): readonly (typeof Task.Type)[] =>
+  input.tasks ?? [{ name: input.task ?? "", args: input.args }];
+
+const runArgs = (input: typeof RunInput.Type) => [
+  "run",
+  ...named(input).flatMap((task, index) => [...(index > 0 ? [":::"] : []), task.name, ...(task.args ?? [])]),
+];
+
+const ExecInput = Schema.Struct({
+  directory,
+  tools: Schema.optionalKey(Schema.Array(Operand)).annotate({
+    description: "Tools such as node@24, besides those the config requests",
+  }),
+  command: Operand.annotate({ description: "The program to run, without its arguments" }),
+  args: Schema.optionalKey(Schema.Array(Schema.String)),
+  env: environment,
+});
+
+// No `--yes`: it would also answer mise's question about trusting a config file.
+const execJob = (input: typeof ExecInput.Type, dir: string) => ({
+  ...withEnvironment("mise", ["exec", ...(input.tools ?? []), "--", input.command, ...(input.args ?? [])], input.env),
+  cwd: dir,
+});
+
+const runJob = (input: typeof RunInput.Type, dir: string) => ({
+  ...withEnvironment("mise", ["--yes", ...runArgs(input)], input.env),
+  cwd: dir,
+});
+
+const installArgs = (input: { readonly tools?: readonly string[] }) => ["install", ...(input.tools ?? [])];
+
+const upgradeArgs = (input: { readonly tools?: readonly string[]; readonly bump?: boolean }) => [
+  "upgrade",
+  ...(input.bump ? ["--bump"] : []),
+  ...(input.tools ?? []),
+];
+
 /** mise tools, tasks, environment and config. */
 export const miseNamespace: ClientNamespace = {
   kind: "client",
   command: "mise",
   description:
-    "mise in the session's directory, or another with directory: list tasks, installed and outdated tools, the environment and config files, and run tasks, install, pin or upgrade tools, and trust config files.",
+    "mise in the session's directory, or another with directory: list tasks, installed and outdated tools, the environment and config files, and run tasks and commands, install, pin or upgrade tools, and trust config files.",
   available: commandExists("mise"),
   tools: [
     tool({
@@ -104,26 +170,35 @@ export const miseNamespace: ClientNamespace = {
     tool({
       name: "run",
       description:
-        "Run tasks and wait for their output. Several tasks run in parallel. Long-running servers belong in pitchfork instead.",
+        "Run one task (task, args) or several in parallel (tasks), and wait, returning the exit code and full output. Long-running servers belong in pitchfork instead.",
       access: "write",
       timeout: "30 minutes",
-      input: Schema.Struct({
-        directory,
-        tasks: Schema.NonEmptyArray(
-          Schema.Struct({
-            name: Schema.String,
-            args: Schema.optionalKey(Schema.Array(Schema.String)),
-          }),
-        ),
-      }),
-      resource: (input) => input.tasks.map((task) => [task.name, ...(task.args ?? [])].join(" ")).join(" ::: "),
-      summary: (input) => `mise run ${input.tasks.map((task) => task.name).join(" ::: ")}`,
-      run: (input, context) =>
-        mise(
-          ["run", ...input.tasks.flatMap((task, index) => [...(index > 0 ? [":::"] : []), task.name, ...(task.args ?? [])])],
-          cwd(input, context),
-          { timeout: "30 minutes", mergeStderr: true, scoped: context },
-        ),
+      input: RunInput,
+      resource: (input) =>
+        named(input)
+          .map((task) => [task.name, ...(task.args ?? [])].join(" "))
+          .join(" ::: "),
+      summary: (input) =>
+        `mise run ${named(input)
+          .map((task) => task.name)
+          .join(" ::: ")}`,
+      shell: (input, context) =>
+        input.env === undefined ? undefined : shellLine(["mise", ...runArgs(input)], input.env, cwd(input, context)),
+      job: (input, context) => runJob(input, cwd(input, context)),
+      run: (input, context) => runToEnd(runJob(input, cwd(input, context)), context),
+    }),
+    tool({
+      name: "exec",
+      description:
+        "Run a command with the tools and environment mise sets here, as mise exec does, returning its exit code and full output. The command is judged by the shell's permission rules. There's no shell, so no pipes, globs or variables.",
+      access: "write",
+      timeout: "30 minutes",
+      input: ExecInput,
+      resource: (input) => [...(input.tools ?? []), input.command].join(" "),
+      summary: (input) => `mise exec ${[...(input.tools ?? []), "--", input.command, ...(input.args ?? [])].join(" ")}`,
+      shell: (input, context) => shellLine([input.command, ...(input.args ?? [])], input.env, cwd(input, context)),
+      job: (input, context) => execJob(input, cwd(input, context)),
+      run: (input, context) => runToEnd(execJob(input, cwd(input, context)), context),
     }),
     tool({
       name: "install",
@@ -133,7 +208,8 @@ export const miseNamespace: ClientNamespace = {
       input: Schema.Struct({ directory, tools: Schema.optionalKey(tools) }),
       resource: (input) => (input.tools?.length ? input.tools.join(" ") : "config"),
       summary: (input) => `mise install ${(input.tools ?? []).join(" ")}`.trim(),
-      run: (input, context) => mise(["install", ...(input.tools ?? [])], cwd(input, context), { timeout: "15 minutes" }),
+      job: (input, context) => ({ command: "mise", args: ["--yes", ...installArgs(input)], cwd: cwd(input, context) }),
+      run: (input, context) => mise(installArgs(input), cwd(input, context), { timeout: "15 minutes" }),
     }),
     tool({
       name: "use",
@@ -165,10 +241,8 @@ export const miseNamespace: ClientNamespace = {
       input: Schema.Struct({ directory, tools: Schema.optionalKey(tools), bump: Schema.optionalKey(Schema.Boolean) }),
       resource: (input) => `${input.tools?.length ? input.tools.join(" ") : "all"}${input.bump ? " bump" : ""}`,
       summary: (input) => `mise upgrade ${input.bump ? "--bump " : ""}${(input.tools ?? []).join(" ")}`.trim(),
-      run: (input, context) =>
-        mise(["upgrade", ...(input.bump ? ["--bump"] : []), ...(input.tools ?? [])], cwd(input, context), {
-          timeout: "15 minutes",
-        }),
+      job: (input, context) => ({ command: "mise", args: ["--yes", ...upgradeArgs(input)], cwd: cwd(input, context) }),
+      run: (input, context) => mise(upgradeArgs(input), cwd(input, context), { timeout: "15 minutes" }),
     }),
     tool({
       name: "trust",

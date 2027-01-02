@@ -41,6 +41,39 @@ const cwd = (input: { readonly directory?: string }, context: { readonly directo
 const git = (args: readonly string[], dir: string, timeout: Duration.Input = "1 minute") =>
   runCliText("git", ["--no-pager", ...args], { cwd: dir, timeout });
 
+const fetchArgs = (input: {
+  readonly remote?: string;
+  readonly all?: boolean;
+  readonly prune?: boolean;
+  readonly tags?: boolean;
+}) => [
+  "fetch",
+  ...(input.all ? ["--all"] : [input.remote ?? "origin"]),
+  ...(input.prune ? ["--prune"] : []),
+  ...(input.tags ? ["--tags"] : []),
+];
+
+const pullArgs = (input: { readonly remote?: string; readonly branch?: string; readonly rebase?: boolean }) => [
+  "pull",
+  input.rebase ? "--rebase" : "--ff-only",
+  ...(input.remote === undefined && input.branch === undefined ? [] : [input.remote ?? "origin"]),
+  ...(input.branch === undefined ? [] : [input.branch]),
+];
+
+const submoduleArgs = (input: {
+  readonly paths?: readonly string[];
+  readonly init?: boolean;
+  readonly recursive?: boolean;
+}) => [
+  "submodule",
+  "update",
+  ...(input.init ? ["--init"] : []),
+  ...(input.recursive ? ["--recursive"] : []),
+  ...pathArgs(input),
+];
+
+const gitJob = (args: readonly string[], dir: string) => ({ command: "git", args: ["--no-pager", ...args], cwd: dir });
+
 const pathArgs = (input: { readonly paths?: readonly string[] }) =>
   input.paths === undefined || input.paths.length === 0 ? [] : ["--", ...input.paths];
 
@@ -788,17 +821,9 @@ export const gitNamespace: ClientNamespace = {
       resource: (input) => (input.all ? "--all" : (input.remote ?? "origin")),
       summary: (input) =>
         ["git fetch", ...(input.all ? ["--all"] : [input.remote ?? "origin"]), ...flag("--prune", input.prune), ...flag("--tags", input.tags)].join(" "),
+      job: (input, context) => gitJob(fetchArgs(input), cwd(input, context)),
       run: (input, context) =>
-        runCli(
-          "git",
-          [
-            "fetch",
-            ...(input.all ? ["--all"] : [input.remote ?? "origin"]),
-            ...flag("--prune", input.prune),
-            ...flag("--tags", input.tags),
-          ],
-          { cwd: cwd(input, context), timeout: "5 minutes" },
-        ).pipe(
+        runCli("git", fetchArgs(input), { cwd: cwd(input, context), timeout: "5 minutes" }).pipe(
           Effect.flatMap((run) =>
             run.exitCode === 0
               ? Effect.succeed((run.stdout + run.stderr).trim())
@@ -818,17 +843,8 @@ export const gitNamespace: ClientNamespace = {
         branch: Schema.optionalKey(Rev),
         rebase: Schema.optionalKey(Schema.Boolean).annotate({ description: "Rebase local commits instead of fast-forwarding" }),
       }),
-      run: (input, context) =>
-        gitChange(
-          [
-            "pull",
-            input.rebase ? "--rebase" : "--ff-only",
-            ...(input.remote === undefined && input.branch === undefined ? [] : [input.remote ?? "origin"]),
-            ...(input.branch === undefined ? [] : [input.branch]),
-          ],
-          cwd(input, context),
-          "5 minutes",
-        ),
+      job: (input, context) => gitJob(pullArgs(input), cwd(input, context)),
+      run: (input, context) => gitChange(pullArgs(input), cwd(input, context), "5 minutes"),
     }),
     tool({
       name: "clone",
@@ -1187,6 +1203,7 @@ export const gitNamespace: ClientNamespace = {
         );
       },
       summary: (input) => ["git", ...pushWithLeaseArgs(input)].join(" "),
+      job: (input, context) => gitJob(pushWithLeaseArgs(input), cwd(input, context)),
       run: (input, context) => gitChange(pushWithLeaseArgs(input), cwd(input, context), "5 minutes"),
     }),
     tool({
@@ -1200,12 +1217,8 @@ export const gitNamespace: ClientNamespace = {
         init: Schema.optionalKey(Schema.Boolean),
         recursive: Schema.optionalKey(Schema.Boolean),
       }),
-      run: (input, context) =>
-        gitChange(
-          ["submodule", "update", ...flag("--init", input.init), ...flag("--recursive", input.recursive), ...pathArgs(input)],
-          cwd(input, context),
-          "10 minutes",
-        ),
+      job: (input, context) => gitJob(submoduleArgs(input), cwd(input, context)),
+      run: (input, context) => gitChange(submoduleArgs(input), cwd(input, context), "10 minutes"),
     }),
   ],
 };

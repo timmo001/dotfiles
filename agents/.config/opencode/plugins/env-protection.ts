@@ -12,7 +12,7 @@ import { argRecord, stringArg, targetsProtectedEnv } from "../lib/guard-paths";
 import { SECRETS_MESSAGE } from "./lib/cli-tools/shell-steer";
 import { audited } from "./lib/permission-audit/record";
 
-interface ProtectedFile {
+export interface ProtectedFile {
   readonly path: string;
   readonly directory: string;
   readonly nameParts: ReadonlyArray<string>;
@@ -74,7 +74,7 @@ const toProtectedFile = (value: string): ProtectedFile => {
   };
 };
 
-const loadProtectedFiles = Effect.gen(function* () {
+export const loadProtectedFiles = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   if (!(yield* fs.exists(CONFIG_PATH))) return [];
@@ -120,6 +120,15 @@ const commandTargetsFile = (file: ProtectedFile, command: string, cwd: string) =
   const expanded = expandShellPath(command);
 
   return file.pathInCommand.test(expanded) || mentionsFile(expanded, file, cwd);
+};
+
+/** Why this guard stops `command` run in `cwd`, for tools that run a command line without the shell tool. */
+export const blockedCommandLine = (command: string, cwd: string, files: ReadonlyArray<ProtectedFile>) => {
+  if (targetsProtectedEnv(command) && ENV_COMMAND_PATTERN.test(command)) return SECRETS_MESSAGE;
+
+  const file = files.find((entry) => commandTargetsFile(entry, command, cwd));
+
+  return file === undefined ? undefined : `Do not read ${file.path}`;
 };
 
 const toolTargetsProtectedEnv = (
