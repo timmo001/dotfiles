@@ -8,8 +8,8 @@
 import { Plugin } from "@opencode/plugin/effect";
 import type { Session } from "@opencode/schema/session";
 import { Effect, Stream } from "effect";
-import { blockedDenial, createPrompts } from "./lib/permission-audit/prompts";
-import { claimRefusal, type Fields, record, refused, sawCall, shared } from "./lib/permission-audit/record";
+import { createPrompts, recordDenial } from "./lib/permission-audit/prompts";
+import { type Fields, record, sawCall, shared } from "./lib/permission-audit/record";
 import { defaultDirectory, prune } from "./lib/permission-audit/store";
 
 export default Plugin.define({
@@ -19,33 +19,25 @@ export default Plugin.define({
       const write = (sessionID: Session.ID, fields: Fields) => record(context, sessionID, fields);
       const prompts = createPrompts(write, context.location.directory);
 
-      yield* Effect.forkScoped(Effect.promise(() => prune(defaultDirectory())));
+      // Every location loads this plugin, so only the first in the process prunes.
+      if (!shared.pruned) {
+        shared.pruned = true;
+        yield* Effect.forkScoped(Effect.promise(() => prune(defaultDirectory())));
+      }
 
       yield* context.tool.hook("execute.before", (event) => sawCall(context, event));
 
       // A deny rule's refusal never reaches `permission.hook`, so it is read from the failed call.
       yield* context.tool.hook("execute.after", (event) =>
-        Effect.suspend(() => {
-          if (event.status !== "error") return Effect.void;
-
-          const denial = blockedDenial(event.error);
-
-          if (denial === undefined || !claimRefusal(event.sessionID, event.id, denial.action, denial.resources))
-            return Effect.void;
-
-          return refused(context, event.sessionID, {
-            agent: event.agent,
-            call: event.id,
-            action: denial.action,
-            resources: denial.resources,
-            // A reason is a hook's own; without one the rules refused it.
-            refusedBy: denial.reason === undefined ? "rule" : "unknown",
-            message: denial.reason ?? event.error.message,
-          });
-        }).pipe(Effect.catchCause(() => Effect.void)),
+        event.status === "error" ? recordDenial(context, event, event.error) : Effect.void,
       );
 
-      yield* context.event.subscribe().pipe(
+      // Only these, so the token deltas don't wake every location's instance.
+      const events = context.event.subscribe({
+        types: ["permission.asked", "permission.replied", "session.deleted", "session.execution.interrupted"],
+      });
+
+      yield* events.pipe(
         Stream.runForEach((event) => prompts.handle(event).pipe(Effect.catchCause(() => Effect.void))),
         Effect.catchCause(() => Effect.void),
         Effect.forkScoped,

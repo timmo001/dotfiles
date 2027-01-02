@@ -9,7 +9,7 @@ import { Session } from "@opencode/schema/session";
 import { Tool } from "@opencode/schema/tool";
 import { Effect, Schema } from "effect";
 import { type AuditEntry, callResource, clean, formatEntry } from "../lib/permission-audit/entry";
-import { Blocked, blockedDenial, createPrompts } from "../lib/permission-audit/prompts";
+import { Blocked, blockedDenial, createPrompts, recordDenial } from "../lib/permission-audit/prompts";
 import { audited, type Context, type Fields, refused, sawCall, shared } from "../lib/permission-audit/record";
 import { createStore, prune } from "../lib/permission-audit/store";
 
@@ -56,6 +56,7 @@ beforeEach(() => {
   shared.store = createStore(directory);
   shared.follows.clear();
   shared.claimed.clear();
+  shared.prompts.clear();
 });
 
 describe("masking and cutting", () => {
@@ -244,9 +245,10 @@ describe("prompts", () => {
   test("ends open prompts when the session is stopped or deleted, or the location closes", async () => {
     const stopped = { type: "session.execution.interrupted", data: { sessionID: session, reason: "user" } };
     const deleted = { type: "session.deleted", data: { sessionID: session } };
+    const shutdown = { type: "session.execution.interrupted", data: { sessionID: session, reason: "shutdown" } };
     const endings: unknown[] = [];
 
-    for (const [id, end] of [["per_2", stopped], ["per_3", deleted], ["per_4", undefined]] as const) {
+    for (const [id, end] of [["per_2", stopped], ["per_3", deleted], ["per_4", undefined], ["per_5", shutdown]] as const) {
       const { written, prompts } = follow();
 
       await Effect.runPromise(prompts.handle({ ...asked, data: { ...asked.data, id } }));
@@ -254,7 +256,68 @@ describe("prompts", () => {
       endings.push(written.at(-1)?.endedBy);
     }
 
-    expect(endings).toEqual(["stopped", "session-ended", "unknown"]);
+    expect(endings).toEqual(["stopped", "session-ended", "unknown", "restarted"]);
+  });
+
+  test("joins an answer heard only by another instance, and never reopens it", async () => {
+    const first = follow();
+    const second = follow();
+    const replied = { type: "permission.replied", data: { sessionID: session, requestID: "per_1", reply: "once" } };
+
+    await Effect.runPromise(first.prompts.handle(asked));
+    await Effect.runPromise(second.prompts.handle(replied));
+    await Effect.runPromise(second.prompts.handle(asked));
+    await Effect.runPromise(second.prompts.close);
+
+    expect(second.written).toMatchObject([
+      { event: "answered", call: "call_1", action: "shell", resources: ["git push"], save: ["git push *"] },
+    ]);
+    expect(shared.prompts.size).toBe(0);
+  });
+
+  test("keeps at most 500 open prompts, dropping the oldest", async () => {
+    const { prompts } = follow();
+
+    for (let id = 0; id <= 500; id++)
+      await Effect.runPromise(prompts.handle({ ...asked, data: { ...asked.data, id: `per_${id}` } }));
+
+    expect(shared.prompts.size).toBe(500);
+    expect(shared.prompts.has("per_0")).toBe(false);
+    expect(shared.prompts.has("per_500")).toBe(true);
+  });
+
+  test("puts a prompt's message on the asked line only", async () => {
+    const { written, prompts } = follow();
+    const replied = { type: "permission.replied", data: { sessionID: session, requestID: "per_1", reply: "once" } };
+
+    await Effect.runPromise(prompts.handle({ ...asked, data: { ...asked.data, message: "Pushes to main" } }));
+    await Effect.runPromise(prompts.handle(replied));
+
+    expect(written.map((fields) => fields.message)).toEqual(["Pushes to main", undefined]);
+  });
+
+  test("records a caught write denial once when the failed call is seen too", async () => {
+    const call = { sessionID: session, agent: "build", id: Tool.CallID.make("call_1") };
+
+    const denied = (resource: string) =>
+      new Tool.Error({
+        message: "Denied",
+        error: Blocked.make({ permission: "git.write push", resources: [resource] }),
+      });
+
+    // The assert, then the failed call, then another write of the same program.
+    for (const resource of ["git_push", "git_push", "git_tag"])
+      await Effect.runPromise(recordDenial(context, call, denied(resource)));
+
+    await Effect.runPromise(recordDenial(context, call, new Tool.Error({ message: "Rejected" })));
+
+    const written = await lines(directory);
+
+    expect(written.map((line) => JSON.stringify(line.resources)).sort((a, b) => a.localeCompare(b))).toEqual([
+      '["git_push"]',
+      '["git_tag"]',
+    ]);
+    expect(written[0]).toMatchObject({ event: "refused", call: "call_1", refusedBy: "rule", message: "Denied" });
   });
 
   test("finds a rule denial however it is wrapped, and no other failure", () => {
