@@ -134,7 +134,7 @@ describe("git.rm and worktree_prune", () => {
 
     expect(await resource({})).toBe("--worktree");
     expect(await resource({ force: true })).toBe("--force");
-    expect(await resource({ cached: true, force: true })).toBe("--cached");
+    expect(await resource({ cached: true, force: true })).toBe("--force");
   });
 
   test("untracks a file, and keeps an option-like path a path", async () => {
@@ -259,14 +259,30 @@ describe("systemd scope", () => {
     }
   });
 
-  test.each(["unit_start", "unit_stop", "unit_restart", "unit_enable", "unit_disable", "daemon_reload"])(
-    "%s takes no scope",
-    async (name) => {
-      const input: CliInput = name === "daemon_reload" ? { scope: "system" } : { unit: "a.service", scope: "system" };
+  const writes = ["unit_start", "unit_stop", "unit_restart", "unit_enable", "unit_disable", "daemon_reload"];
+  const writeInput = (name: string): CliInput => (name === "daemon_reload" ? {} : { unit: "a.service" });
 
-      expect(await failure(prepare(systemdNamespace, name, input))).toContain("Invalid input");
-    },
-  );
+  test.each(writes)("%s writes to the user manager only", async (name) => {
+    expect(await failure(prepare(systemdNamespace, name, { ...writeInput(name), scope: "system" }))).toContain(
+      "Invalid input",
+    );
+
+    for (const scope of [undefined, "user"]) {
+      await rm(join(root, "calls"), { force: true });
+      await call(systemdNamespace, name, scope === undefined ? writeInput(name) : { ...writeInput(name), scope });
+
+      const ran = (await readFile(join(root, "calls"), "utf8")).trim().split("\n").at(-1);
+
+      expect(ran?.startsWith("--user ")).toBe(true);
+    }
+  });
+
+  test.each(["enable", "disable"])("unit_%s passes the unit after --", async (verb) => {
+    await rm(join(root, "calls"), { force: true });
+    await call(systemdNamespace, `unit_${verb}`, { unit: "--host=x", now: true });
+
+    expect(await readFile(join(root, "calls"), "utf8")).toBe(`--user --no-pager ${verb} --now -- --host=x\n`);
+  });
 });
 
 describe("sqlite.query", () => {
@@ -417,6 +433,8 @@ describe("shell redirects", () => {
     ["journalctl -u sshd", ['tools.systemd.logs (scope: "system")']],
     ["journalctl -fu sshd", []],
     ["journalctl --vacuum-size=1G", []],
+    ["journalctl --user -f", []],
+    ["journalctl --user --host=x", []],
     ['sqlite3 data.db "select * from t"', ["tools.sqlite.query"]],
     ['sqlite3 data.db "delete from t"', []],
     ["sqlite3 data.db .dump", []],

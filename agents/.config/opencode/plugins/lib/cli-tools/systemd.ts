@@ -23,6 +23,11 @@ const scope = Schema.optionalKey(Schema.Literals(["user", "system"])).annotate({
   description: "The user manager by default, or the system one",
 });
 
+/** Write tools declare it so `scope: "system"` fails: Code Mode drops unknown properties before the schema sees them. */
+const userScope = Schema.optionalKey(Schema.Literal("user")).annotate({
+  description: "User manager only (system scope is read-only)",
+});
+
 type Scope = "user" | "system";
 
 const systemctlArgs = (args: readonly string[], managed: Scope) => [`--${managed}`, "--no-pager", ...args];
@@ -105,7 +110,7 @@ const control = (verb: "start" | "stop" | "restart") =>
     description: `${verb.charAt(0).toUpperCase()}${verb.slice(1)} a user unit and wait for the job to finish.`,
     access: "write",
     timeout: "5 minutes",
-    input: Schema.Struct({ unit }),
+    input: Schema.Struct({ unit, scope: userScope }),
     resource: (input) => input.unit,
     plan: (input, context) =>
       verb === "stop"
@@ -126,10 +131,11 @@ const enablement = (verb: "enable" | "disable") =>
     input: Schema.Struct({
       unit,
       now: Schema.optionalKey(Schema.Boolean),
+      scope: userScope,
     }),
     resource: (input) => input.unit,
     summary: (input) => `systemctl --user ${verb}${input.now ? " --now" : ""} ${input.unit}`,
-    run: (input) => systemctl([verb, ...(input.now ? ["--now"] : []), input.unit]),
+    run: (input) => systemctl([verb, ...(input.now ? ["--now"] : []), "--", input.unit]),
   });
 
 /** User systemd units and their journal through systemctl and journalctl. */
@@ -253,8 +259,7 @@ export const systemdNamespace: ClientNamespace = {
       name: "daemon_reload",
       description: "Reload the user manager's unit files after they change.",
       access: "write",
-      // An empty struct alone takes any key, and `scope` must be refused rather than ignored.
-      input: Schema.Struct({}).check(Schema.makeFilter((input) => Object.keys(input).length === 0 || "takes no input")),
+      input: Schema.Struct({ scope: userScope }),
       summary: () => "systemctl --user daemon-reload",
       run: () => systemctl(["daemon-reload"]),
     }),
