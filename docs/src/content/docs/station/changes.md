@@ -184,7 +184,7 @@ None.
 
 ## Added files
 
-119 files only on this branch.
+122 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -193,6 +193,7 @@ None.
 - [`agent-system/uinput.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agent-system/uinput.conf)
 - [`agents/.config/opencode/instructions/server.md`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/instructions/server.md)
 - [`agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/asked-message.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/asked-message.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/build-output.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/build-output.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-settings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-settings.ts)
@@ -204,12 +205,14 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
 - [`agents/.config/opencode/plugins/tests/agent-worktrees.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/agent-worktrees.test.ts)
+- [`agents/.config/opencode/plugins/tests/asked-message.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/asked-message.test.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/mise-which.test.ts)
 - [`agents/.config/opencode/plugins/tests/termctrl.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/termctrl.test.ts)
 - [`agents/.config/opencode/plugins/tests/unit-description.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/unit-description.test.ts)
 - [`agents/.config/opencode/plugins/tests/variables.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/variables.test.ts)
 - [`agents/.config/opencode/plugins/tests/whole-deletes.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/whole-deletes.test.ts)
+- [`agents/.config/opencode/plugins/tests/word-match.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/word-match.test.ts)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
 - [`docs/scripts/generate-distro-diff.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/scripts/generate-distro-diff.ts)
 - [`docs/src/content/docs/agents/opencode/setup.mdx`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/docs/src/content/docs/agents/opencode/setup.mdx)
