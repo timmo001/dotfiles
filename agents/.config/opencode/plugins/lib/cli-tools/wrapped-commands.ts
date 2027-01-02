@@ -207,6 +207,8 @@ interface Command extends Call {
   readonly held?: (name: string) => readonly Arg[] | undefined;
   /** For a `find`, the first word of each `-exec` that deletes what was found. */
   readonly removing?: ReadonlySet<Arg>;
+  /** Whether the program word couldn't be read, so this command itself caused an ask. */
+  readonly unreadable?: boolean;
 }
 
 /** A directory `env -C`, or `sudo`'s `-D` or `-R`, moves to before it runs the command. */
@@ -228,6 +230,10 @@ interface Found {
   readonly greps: Map<string, string>;
   readonly others: Set<string>;
   unreadable: boolean;
+  /** Whether something other than an unreadable program head couldn't be read. */
+  unreadableOther: boolean;
+  /** The command whose inner script or options couldn't be read, when known. */
+  unreadableAt?: string;
   denied?: string;
   /** The variables some assignment gives what looking up a program prints, and the refusal for running each. */
   readonly miseVariables: Map<string, string>;
@@ -265,6 +271,13 @@ const printedPath = (raw: string): string | undefined => {
 
 const ruleFor = (rules: readonly PermissionRule[], command: string): PermissionRule | undefined =>
   rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
+
+const markUnreadable = (found: Found, at?: string) => {
+  found.unreadable = true;
+  found.unreadableOther = true;
+
+  if (at !== undefined) found.unreadableAt ??= at;
+};
 
 /** Adds to the commands found from `from` on what only their wrapper knows. */
 const mark = (found: Found, from: number, known: Pick<Command, "guessed" | "fed" | "input">) => {
@@ -702,7 +715,6 @@ const sshOperands = (words: readonly Arg[]) => {
   return { host: Math.min(host, words.length), command: Math.min(at, words.length) };
 };
 
-/** Whether what `ssh` runs takes its script from its input: nothing follows the host, or a shell naming no file. */
 // `ssh -G` only prints the settings for a host and connects to nothing. Alone with its host, as another option
 // could name a config file that runs a command.
 const onlyPrints = (words: readonly Arg[]): boolean => {
@@ -713,6 +725,7 @@ const onlyPrints = (words: readonly Arg[]): boolean => {
   return (host.plain && !host.value.startsWith("-")) || /^"?\$(?:\w+|\{\w+\})"?$/.test(host.raw);
 };
 
+/** Whether what `ssh` runs takes its script from its input: nothing follows the host, or a shell naming no file. */
 const remoteReadsInput = (words: readonly Arg[]): boolean => {
   if (onlyPrints(words)) return false;
 
@@ -897,7 +910,7 @@ const read = async (
   found.scripts += 1;
 
   if (depth > MAX_DEPTH || found.scripts > MAX_SCRIPTS || script.length > MAX_LENGTH || overBudget(found)) {
-    found.unreadable = true;
+    markUnreadable(found);
 
     return;
   }
@@ -1367,8 +1380,9 @@ const read = async (
 
     // A variable in front of a literal name (`"$dir/gh"`) still says which program it is.
     const tail = head.plain ? undefined : /\/([\w.@+-]+)$/.exec(head.value)?.[1];
+    const unreadable = !head.plain && tail === undefined;
 
-    if (!head.plain && tail === undefined) found.unreadable = true;
+    if (unreadable) found.unreadable = true;
 
     const names = tail === undefined ? [programName(head.value)] : [head.raw, tail];
     const removing = names.includes("find") ? await removingIn(words.slice(1)) : undefined;
@@ -1380,12 +1394,14 @@ const read = async (
 
       const args = words.slice(1);
 
-      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed, place, held, removing });
+      found.commands.push({ text, unquoted, program: name, args, seen: seen(text), covered: allowed, wraps: wraps(name, words, depth), guessed, place, held, removing, unreadable });
     }
 
     const name = tail ?? programName(head.value);
+    const written = words.map((word) => word.raw).join(" ");
 
-    if (SHELLS.has(name)) {
+    try {
+      if (SHELLS.has(name)) {
       const args = words.slice(1).map((word) => word.value);
       const flag = args.findIndex((arg) => /^-[A-Za-z]*c[A-Za-z]*$/.test(arg));
 
@@ -1416,13 +1432,19 @@ const read = async (
         allowed,
         place,
       );
-    } else if (RUNNERS.has(name)) {
-      await runner(name, words, stmt, allowed, place);
+      } else if (RUNNERS.has(name)) {
+        await runner(name, words, stmt, allowed, place);
+      }
+    } catch (error) {
+      found.unreadableAt ??= written;
+
+      throw error;
     }
   };
 
   /** The words of `env`, `mise` and `ssh` that hold a command line or move somewhere else. */
   const ownOptions = async (name: string, given: readonly Arg[], stmt: Stmt, allowed: boolean, place: Place) => {
+    const written = given.map((word) => word.raw).join(" ");
     let words = given;
 
     // These take `NAME=value` words, which the shell doesn't see as assignments.
@@ -1481,7 +1503,7 @@ const read = async (
           .map((item) => item.value)
           .join(" ");
 
-        const { unreadable, mise } = found;
+        const { unreadable, unreadableOther, unreadableAt, mise } = found;
         const from = found.commands.length;
 
         // Only the reading from where the remote command starts is sure to be what runs there.
@@ -1505,10 +1527,14 @@ const read = async (
         }
 
         // Before a quoted script, a variable it sets can't be followed from here, and its own reading says enough.
-        if (quoted && !starts && !/\s/.test(word.value)) found.unreadable = unreadable;
+        if (quoted && !starts && !/\s/.test(word.value)) {
+          found.unreadable = unreadable;
+          found.unreadableOther = unreadableOther;
+          found.unreadableAt = unreadableAt;
+        }
       }
 
-      if (failed && !parsed) found.unreadable = true;
+      if (failed && !parsed) markUnreadable(found, written);
 
       // A remote shell with no script of its own runs what it is given.
       const last = words.findLast((word) => !word.value.startsWith("-"));
@@ -1540,7 +1566,7 @@ const read = async (
       try {
         await inner(typed, false, place);
       } catch {
-        found.unreadable = true;
+        markUnreadable(found, written);
       }
     } else if (name === "flock") {
       for (const [index, word] of words.entries()) {
@@ -1566,6 +1592,7 @@ const read = async (
   const runner = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean, place: Place) => {
     if (name === "command" && /^-[vV]$/.test(words[1]?.value ?? "")) return;
 
+    const written = words.map((word) => word.raw).join(" ");
     let segments: (readonly Arg[])[] = name === "ssh" ? [] : [words.slice(1)];
     const wrapped = name === "dot" ? dotProgram(words) : undefined;
 
@@ -1624,7 +1651,7 @@ const read = async (
       // Where the runner's own words say its program is. A command `find` runs starts its segment.
       const ownProgram = PROGRAM_INDEX.get(name)?.(words);
 
-      if (ownProgram === undefined && OPTIONS.has(name)) found.unreadable = true;
+      if (ownProgram === undefined && OPTIONS.has(name)) markUnreadable(found, written);
 
       let first =
         name === "find" ? 0 : ownProgram === undefined ? programFrom(0) : ownProgram - (words.length - segment.length);
@@ -1651,7 +1678,7 @@ const read = async (
         // Only guesses are cut short: the program, wherever the runners' words put it, is always read. A `mise exec`'s
         // `--` says where its program is.
         if (index >= MAX_WORDS && index !== first && index !== start && !runs.has(index)) {
-          if (unplaced && runs.size === 0) found.unreadable = true;
+          if (unplaced && runs.size === 0) markUnreadable(found, written);
 
           continue;
         }
@@ -1714,7 +1741,7 @@ const read = async (
           if (atProgram && !lookup) {
             if (at !== undefined) first = inSegment(at);
             else if (OPTIONS.has(found_)) {
-              found.unreadable = true;
+              markUnreadable(found, written);
               first = programFrom(index + 1);
             } else if (found_ === "dot" && rest[0]?.value === "run") unplaced = true;
           }
@@ -1781,7 +1808,7 @@ const read = async (
     if (stmt.cmd?.type !== "CallExpr") continue;
 
     if (overBudget(found)) {
-      found.unreadable = true;
+      markUnreadable(found);
 
       return;
     }
@@ -1980,7 +2007,8 @@ const judgeReading = async (
 
   if (parse === undefined) {
     found.commands.push(...resources.map((text) => ({ ...roughly(text), text, unquoted: text, seen: true, covered: false })));
-    found.unreadable = resources.some((resource) => MAY_WRAP.test(resource));
+
+    if (resources.some((resource) => MAY_WRAP.test(resource))) markUnreadable(found);
   } else {
     const seen = new Set(resources.map((resource) => resource.trim()));
 
@@ -1989,7 +2017,7 @@ const judgeReading = async (
         await read(parse, rules, seen, script, 0, false, placeAt(request.directory), found);
       }
     } catch {
-      found.unreadable = true;
+      markUnreadable(found);
     }
   }
 
@@ -1997,7 +2025,7 @@ const judgeReading = async (
 
   if (overBudget(found)) {
     found.commands.length = Math.min(found.commands.length, MAX_COMMANDS);
-    found.unreadable = true;
+    markUnreadable(found);
   }
 
   // Whether the rule that asks about this is one of the given form.
@@ -2141,8 +2169,10 @@ const judgeReading = async (
   );
 
   // Whether only a word that ends in `gh` made this ask: the other rules let it run, and what it runs is read.
+  // `$'...'` escapes can separate `gh` with a letter like `\n`, so never let one pass here.
   const midWord = (command: string) =>
     textOnly &&
+    !command.includes("$'") &&
     !GH_WORD.test(command) &&
     asksForForm(command, GH_OVER_SSH) &&
     evaluateRules(
@@ -2151,11 +2181,22 @@ const judgeReading = async (
       command,
     ) === "allow";
 
+  const midWordCommand = (applying: readonly PermissionRule[], command: Command) => {
+    if (command.text.includes("$'")) return false;
+
+    const forms = [command.text, command.unquoted];
+
+    return (
+      forms.some(midWord) &&
+      forms.every((form) => evaluateRules(applying, "shell", form) === "allow" || midWord(form))
+    );
+  };
+
   const commands = found.commands.map((command) => {
     const applying = heeded(command.blanked);
 
     const own =
-      (kept.has(spaced(command.text)) || (midWord(command.text) && midWord(command.unquoted))) &&
+      (kept.has(spaced(command.text)) || midWordCommand(applying, command)) &&
       shellEffect(applying, command) !== "deny";
 
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
@@ -2351,29 +2392,35 @@ const judgeReading = async (
   }
 
   if (effect === "ask" && request.report !== undefined) {
-    const asking = (part: string) => ({ part, rule: ruleFor(rules, part)?.resource });
+    const asking = (part: string): AskedPart => ({ part, rule: ruleFor(rules, part)?.resource });
+
+    // A word the shell has to fill in where the program goes, when its tail isn't readable either.
+    const unreadablePrograms: AskedPart[] = found.unreadable
+      ? found.commands.flatMap(({ program, text, unreadable }) => {
+          if (!unreadable) return [];
+
+          const name = /\$\{?=?(\w+)/.exec(program)?.[1];
+
+          return [{ part: text, reason: name === undefined ? "the program can't be read" : `\`$${name}\` can't be read` }];
+        })
+      : [];
 
     const asked: AskedPart[] = [
-      // A word the shell has to fill in, where the program goes.
-      ...found.commands.flatMap(({ program, text }) => {
-        const name = /\$\{?=?(\w+)/.exec(program)?.[1];
-
-        return name === undefined ? [] : [{ part: text, reason: `\`$${name}\` can't be read` }];
-      }),
+      ...found.commands
+        .filter(setsGit)
+        .map(({ text }) => ({ part: text, reason: "a git setting that could run a program" })),
       ...(settled ? [] : resources.filter((resource) => judge(resource) === "ask" && !settles(resource)).map(asking)),
       ...asks
         .filter((command) => command.listed !== "ask")
         .map((command) => asking(judge(command.text) === "ask" ? command.text : command.unquoted)),
+      ...unreadablePrograms,
+      ...(found.unreadable && (found.unreadableOther || unreadablePrograms.length === 0)
+        ? [{ part: found.unreadableAt ?? request.line ?? resources.join("; "), reason: "part of the line can't be read" }]
+        : []),
       ...found.directories
         .filter((_, index) => directories[index] === "ask")
         .map(({ path }) => ({ part: path, reason: "a folder the rules don't allow by themselves" })),
-      ...found.commands
-        .filter(setsGit)
-        .map(({ text }) => ({ part: text, reason: "a git setting that could run a program" })),
     ];
-
-    if (asked.length === 0 && found.unreadable)
-      asked.push({ part: request.line ?? resources.join("; "), reason: "part of the line can't be read" });
 
     for (const part of asked) request.report(part);
   }
@@ -2403,6 +2450,7 @@ const reading = (splitting: boolean): Found => ({
   greps: new Map(),
   others: new Set(),
   unreadable: false,
+  unreadableOther: false,
   miseVariables: new Map(),
   scripts: 0,
   deadline: Date.now() + TIME_LIMIT,

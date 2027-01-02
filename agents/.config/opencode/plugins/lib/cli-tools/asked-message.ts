@@ -10,25 +10,30 @@ const line = (text: string): string => {
   return flat.length > MOST_TEXT ? `${flat.slice(0, MOST_TEXT - 1)}…` : flat;
 };
 
+const NO_RULE = "Reason: no rule allows it";
+
 /**
  * Two lines for each part that asks, first `Asked by: <part>`, then `Rule: <pattern>` or `Reason: <words>`.
- * Upkeep reads them to put the part first on its card, so keep the form.
+ * Upkeep reads them to put the part first on its card, so keep the form, with any count line last.
  */
 export const askedMessage = (asked: readonly AskedPart[]): string | undefined => {
   const parts = new Map<string, string>();
 
   for (const { part, rule, reason } of asked) {
     const key = line(part);
-    const why = reason === undefined ? (rule === undefined ? undefined : `Rule: ${rule}`) : `Reason: ${reason}`;
+    const why = reason === undefined ? (rule === undefined ? NO_RULE : `Rule: ${rule}`) : `Reason: ${reason}`;
+    const existing = parts.get(key);
 
-    // The first said of a part stays: a reason names more than the rule behind it.
-    if (why !== undefined && !parts.has(key)) parts.set(key, why);
+    // The first said of a part stays: a reason names more than the rule behind it, and either beats no rule.
+    if (existing === undefined || (existing === NO_RULE && why !== NO_RULE)) parts.set(key, why);
   }
 
   if (parts.size === 0) return undefined;
 
-  return [...parts]
-    .slice(0, MOST_PARTS)
-    .map(([part, why]) => `Asked by: ${part}\n${why}`)
-    .join("\n");
+  const entries = [...parts];
+  const lines = entries.slice(0, MOST_PARTS).map(([part, why]) => `Asked by: ${part}\n${why}`);
+
+  if (entries.length > MOST_PARTS) lines.push(`And ${entries.length - MOST_PARTS} more`);
+
+  return lines.join("\n");
 };
