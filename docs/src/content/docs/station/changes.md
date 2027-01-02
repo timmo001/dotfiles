@@ -184,7 +184,7 @@ None.
 
 ## Added files
 
-117 files only on this branch.
+118 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -199,13 +199,14 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/ha-subcommand.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/own-units.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/own-units.ts)
-- [`agents/.config/opencode/plugins/lib/cli-tools/scratch-video.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/scratch-video.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/scratch-writes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/scratch-writes.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/termctrl.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/termctrl.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
 - [`agents/.config/opencode/plugins/tests/agent-worktrees.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/agent-worktrees.test.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/mise-which.test.ts)
+- [`agents/.config/opencode/plugins/tests/termctrl.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/termctrl.test.ts)
 - [`agents/.config/opencode/plugins/tests/unit-description.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/unit-description.test.ts)
 - [`agents/.config/opencode/plugins/tests/whole-deletes.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/whole-deletes.test.ts)
 - [`avahi/avahi-daemon--station.conf`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/avahi/avahi-daemon--station.conf)
