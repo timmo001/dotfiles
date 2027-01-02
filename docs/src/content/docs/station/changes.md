@@ -190,7 +190,7 @@ None.
 
 ## Added files
 
-129 files only on this branch.
+133 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -210,7 +210,9 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/termctrl.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/termctrl.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/whole-deletes.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/wrapped-commands.ts)
+- [`agents/.config/opencode/plugins/lib/permission-audit/claude-hook.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/permission-audit/claude-hook.ts)
 - [`agents/.config/opencode/plugins/lib/permission-audit/entry.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/permission-audit/entry.ts)
+- [`agents/.config/opencode/plugins/lib/permission-audit/origin.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/permission-audit/origin.ts)
 - [`agents/.config/opencode/plugins/lib/permission-audit/prompts.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/permission-audit/prompts.ts)
 - [`agents/.config/opencode/plugins/lib/permission-audit/record.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/permission-audit/record.ts)
 - [`agents/.config/opencode/plugins/lib/permission-audit/redact.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/permission-audit/redact.ts)
@@ -218,10 +220,12 @@ None.
 - [`agents/.config/opencode/plugins/permission-audit.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/permission-audit.ts)
 - [`agents/.config/opencode/plugins/tests/agent-worktrees.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/agent-worktrees.test.ts)
 - [`agents/.config/opencode/plugins/tests/asked-message.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/asked-message.test.ts)
+- [`agents/.config/opencode/plugins/tests/claude-permission-audit.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/claude-permission-audit.test.ts)
 - [`agents/.config/opencode/plugins/tests/git-saved.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/git-saved.test.ts)
 - [`agents/.config/opencode/plugins/tests/mise-which.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/mise-which.test.ts)
 - [`agents/.config/opencode/plugins/tests/permission-audit.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/permission-audit.test.ts)
 - [`agents/.config/opencode/plugins/tests/termctrl.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/termctrl.test.ts)
+- [`agents/.config/opencode/plugins/tests/typed-commands.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/typed-commands.test.ts)
 - [`agents/.config/opencode/plugins/tests/unit-description.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/unit-description.test.ts)
 - [`agents/.config/opencode/plugins/tests/variables.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/variables.test.ts)
 - [`agents/.config/opencode/plugins/tests/whole-deletes.test.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/tests/whole-deletes.test.ts)
