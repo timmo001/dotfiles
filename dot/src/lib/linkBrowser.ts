@@ -104,11 +104,17 @@ const HyprlandClients = Schema.fromJsonString(
       address: Schema.String,
       class: Schema.String,
       // Hyprland gives named workspaces, such as agent, no id
-      workspace: Schema.Struct({ id: Schema.optionalKey(Schema.Finite) }),
+      workspace: Schema.Struct({
+        id: Schema.optionalKey(Schema.Finite),
+        name: Schema.String,
+      }),
       focusHistoryID: Schema.Finite,
     }),
   ),
 );
+
+/** Workspaces on the off-screen desktops of `dot agent screen` and `dot overlay`, where no link of the user's belongs. */
+const HIDDEN_WORKSPACE = /^(agent(-\d+)?|overlay)$/;
 
 /** The focused Hyprland window, as `hyprctl activewindow -j` reports it. */
 const HyprlandActiveWindow = Schema.fromJsonString(
@@ -135,6 +141,9 @@ export interface LaunchBrowserOptions {
  * Start a named browser with extra arguments, detached so the caller returns
  * straight away. With a workspace, the link opens there: in the browser's
  * window on it that was focused last, or else in a new window moved to it.
+ * Without one, the browser chooses, unless it has windows on an off-screen
+ * desktop: then the link goes to the user's window that was focused last, or
+ * to a new window when they have none.
  * Placement needs the browser's `links.window_classes` pattern and Hyprland;
  * without either, the browser opens the link wherever it would anyway. In the
  * background, a placed link leaves focus and the cursor where they were.
@@ -163,32 +172,48 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
   // The browser and its event socket need these, and neither is a Hyprland command
   yield* useLiveHyprland;
 
-  const placement =
-    workspace !== undefined && Object.hasOwn(windowClasses, browser)
-      ? yield* executor.run("hyprctl", ["clients", "-j"]).pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(HyprlandClients)),
-          Effect.map((clients) => {
-            const windowClass = new RegExp(windowClasses[browser]);
+  const placement = Object.hasOwn(windowClasses, browser)
+    ? yield* executor.run("hyprctl", ["clients", "-j"]).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(HyprlandClients)),
+        Effect.map((clients) => {
+          const windowClass = new RegExp(windowClasses[browser]);
 
-            const windows = clients
-              .filter((client) => windowClass.test(client.class))
-              .sort((a, b) => a.focusHistoryID - b.focusHistoryID);
+          const windows = clients
+            .filter((client) => windowClass.test(client.class))
+            .sort((a, b) => a.focusHistoryID - b.focusHistoryID);
 
-            return {
-              workspace,
-              windowClass,
-              known: new Set(clients.map((client) => client.address)),
-              focused: clients.find((client) => client.focusHistoryID === 0)
-                ?.address,
-              window: windows.find(
-                (client) => client.workspace.id === workspace,
-              )?.address,
-              last: windows[0]?.address,
-            };
-          }),
-          Effect.orElseSucceed(() => undefined),
-        )
-      : undefined;
+          const users = windows.filter(
+            (client) => !HIDDEN_WORKSPACE.test(client.workspace.name),
+          );
+
+          const hidden = new Set(
+            windows
+              .filter((client) => !users.includes(client))
+              .map((client) => client.address),
+          );
+
+          if (workspace === undefined && hidden.size === 0) return undefined;
+
+          const window = (
+            workspace === undefined
+              ? users[0]
+              : users.find((client) => client.workspace.id === workspace)
+          )?.address;
+
+          return {
+            windowClass,
+            hidden,
+            known: new Set(clients.map((client) => client.address)),
+            focused: clients.find((client) => client.focusHistoryID === 0)
+              ?.address,
+            window,
+            newWindow: window === undefined,
+            last: windows[0]?.address,
+          };
+        }),
+        Effect.orElseSucceed(() => undefined),
+      )
+    : undefined;
 
   const cursor =
     background && placement
@@ -201,8 +226,8 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
       : Option.none();
 
   // A browser puts a link in its window that was focused last, so focus the
-  // one on the workspace first. In the background that is only needed when
-  // another of its windows was used since. With none there, ask for a new
+  // one chosen for it first. In the background that is only needed when
+  // another of its windows was used since. With none chosen, ask for a new
   // window.
   if (placement?.window && (!background || placement.window !== placement.last))
     yield* executor
@@ -212,14 +237,15 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
       ])
       .pipe(Effect.ignore);
 
-  const newWindow = placement !== undefined && !placement.window;
+  const newWindow = placement?.newWindow === true;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
+  // Only a link bound for a workspace needs the address of a window that opens
   const activation =
     background && !placement
       ? undefined
       : yield* watchActivationRequest(
-          placement?.windowClass,
+          workspace === undefined ? undefined : placement?.windowClass,
           background ? placement?.window : undefined,
         );
 
@@ -264,14 +290,20 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
 
   // A new window asks for focus before Hyprland reports it open, so tell new
   // windows apart by the ones that were there before the launch.
-  if (window && placement && !placement.known.has(window))
+  if (
+    window &&
+    placement &&
+    !placement.known.has(window) &&
+    workspace !== undefined
+  )
     yield* executor
       .run("hyprctl", [
         "dispatch",
-        `hl.dsp.window.move({ workspace = "${placement.workspace}", window = "address:${window}", follow = ${!background} })`,
+        `hl.dsp.window.move({ workspace = "${workspace}", window = "address:${window}", follow = ${!background} })`,
       ])
       .pipe(Effect.ignore);
-  else if (window && !background)
+  // Focusing a window on an off-screen desktop would take the cursor there
+  else if (window && !background && !placement?.hidden.has(window))
     yield* executor
       .run("hyprctl", [
         "dispatch",
