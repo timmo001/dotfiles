@@ -38,6 +38,9 @@ const BROWSER_DIR = join(homedir(), ".local", "share", "station-browser");
 const PROFILE_DIR = join(BROWSER_DIR, "profile");
 const EXTENSION_DIR = join(BROWSER_DIR, "extension");
 
+/** Arch's /usr/bin/chromium adds the desktop's chromium-flags.conf; this doesn't. */
+const CHROMIUM_BINARY = "/usr/lib/chromium/chromium";
+
 /** Not on PATH: Qt installs its QML runner here. */
 const QML_RUNNER = "/usr/lib/qt6/bin/qml";
 
@@ -346,7 +349,13 @@ export const agentBrowserOn = Effect.gen(function* () {
     });
   }
 
-  if (!(yield* unitActive(CHROMIUM_UNIT)))
+  if (!(yield* unitActive(CHROMIUM_UNIT))) {
+    const chromium = (yield* socketExists(CHROMIUM_BINARY))
+      ? CHROMIUM_BINARY
+      : "chromium";
+
+    // The agent bus has no Plasma services. A wallet or another extension's
+    // native host reaching for them crashes.
     yield* startUnit(
       CHROMIUM_UNIT,
       {
@@ -354,9 +363,11 @@ export const agentBrowserOn = Effect.gen(function* () {
         DBUS_SESSION_BUS_ADDRESS: BUS_ADDRESS,
       },
       [
-        "chromium",
+        chromium,
         "--ozone-platform=wayland",
         `--user-data-dir=${PROFILE_DIR}`,
+        "--password-store=basic",
+        `--disable-extensions-except=${EXTENSION_DIR}`,
         `--load-extension=${EXTENSION_DIR}`,
         "--no-first-run",
         "--no-default-browser-check",
@@ -367,6 +378,7 @@ export const agentBrowserOn = Effect.gen(function* () {
       ],
       KWIN_UNIT,
     );
+  }
 
   yield* waitUntil(
     browseConnected.pipe(Effect.map((browsers) => browsers.length > 0)),
