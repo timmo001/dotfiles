@@ -65,6 +65,11 @@ const script = (inputs: readonly string[]): string | undefined => {
   return typed;
 };
 
+// A word whose only expansion is `$HOME` before a path, so it is still one word the script can read.
+const AT_HOME = /^(?:--[a-z-]+=|-o=?)?("?)\$(?:HOME|\{HOME\})\/[\w./@+,:=% -]*\1$/;
+
+const OPTION = /^(?:--[a-z-]+=|-o=?)/;
+
 /** Where the command `termctrl` runs in a terminal starts, among the words after the program's name. */
 export const terminalProgram = (args: readonly Arg[]): number | undefined => {
   const at = args.findIndex((word) => word.raw === "--");
@@ -89,7 +94,7 @@ export const readTermctrl = (args: readonly Arg[], home: string): Termctrl | und
   const words = args.slice(1, runs === undefined ? undefined : runs - 1);
 
   // A word the shell expands could be any option, or the `--` before a command.
-  if (words.some((word) => !word.plain)) return undefined;
+  if (words.some((word) => !word.plain && !AT_HOME.test(word.raw))) return undefined;
 
   const positional: Arg[] = [];
   const inputs: string[] = [];
@@ -138,15 +143,16 @@ export const readTermctrl = (args: readonly Arg[], home: string): Termctrl | und
         index += 1;
       }
     } else if (flag === "format") formats.push(next);
-    else if (flag === "out") {
-      if (out !== undefined) return undefined;
+    else if (flag === "out" || flag === "record" || flag === "cwd") {
+      // The word as written, which says whether the shell expands the `~` or `$HOME` in it.
+      const raw = (words[index]?.raw ?? "").replace(OPTION, "");
+      const path = fixedPath(raw, home);
 
-      out = next;
-    } else if (flag === "record") {
-      if (record !== undefined) return undefined;
-
-      record = next;
-    } else if (flag === "cwd") cwd = { raw: next, value: next, plain: true };
+      if (flag === "cwd") cwd = { raw, value: path ?? next, plain: path !== undefined };
+      else if (path === undefined || (flag === "out" ? out : record) !== undefined) return undefined;
+      else if (flag === "out") out = path;
+      else record = path;
+    }
   }
 
   const [name, ...rest] = positional.map((word) => word.value);
@@ -163,20 +169,16 @@ export const readTermctrl = (args: readonly Arg[], home: string): Termctrl | und
 
   if (typed === undefined) return undefined;
 
-  const written: string[] = [];
+  const files: string[] = [];
 
-  if (record !== undefined) written.push(record);
+  if (record !== undefined) files.push(record);
 
   if (sub === "save" || sub === "video") {
-    if (out === undefined) return undefined;
+    if (out === undefined || (sub === "video" && !VIDEO.test(out))) return undefined;
 
     // Several formats make `--out` the stem of one file each.
-    written.push(out, ...(formats.length > 1 ? formats.map((format) => `${out}.${format}`) : []));
+    files.push(out, ...(formats.length > 1 ? formats.map((format) => `${out}.${format}`) : []));
   } else if (out !== undefined) return undefined;
-
-  const files = written.flatMap((path) => fixedPath(path, home) ?? []);
-
-  if (files.length !== written.length || (sub === "video" && !VIDEO.test(out ?? ""))) return undefined;
 
   return { session: name ?? "", typed, files, cwd };
 };

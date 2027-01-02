@@ -10,7 +10,7 @@ import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } 
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
 import { changesWorktrees, THEIRS, TRAILING_REDIRECTS, UNANSWERED, worktreeChange, worktreeVerb } from "./agent-worktrees";
-import { isScratch, scratchWrites } from "./scratch-writes";
+import { fixedPath, isScratch, scratchWrites } from "./scratch-writes";
 import { readTermctrl, terminalProgram } from "./termctrl";
 import {
   deletesFound,
@@ -1428,7 +1428,7 @@ const read = async (
 
       if (terminal === undefined) return;
 
-      if (terminal.cwd?.value.startsWith("/")) found.directories.push({ path: terminal.cwd.value, plain: true });
+      if (terminal.cwd) found.directories.push({ path: terminal.cwd.value, plain: terminal.cwd.plain });
 
       if (terminal.typed === "") return;
 
@@ -1789,6 +1789,11 @@ const TERMCTRL_RULE = /^termctrl \*$/;
 // What can put a link where a later `termctrl` writes.
 const LINKS = /^(?:ln|cp|mv|rsync|tar|unzip|bsdtar|git)$/;
 
+// `HOME` named other than to read it, so `$HOME` may not be the home folder.
+const HOME_SET = /(?<![$\w]|\$\{)HOME(?!\w)/;
+
+const FILE_REDIRECT = /[ \t]+(?:[12&])?>>?[ \t]*("[^"]*"|'[^']*'|[^\s'"<>|&;]+)$/;
+
 /**
  * What the `shell.listed` rules say of a command, and the text to prompt for; rules for every action don't
  * list anything.
@@ -1979,6 +1984,22 @@ const judgeReading = async (
   const spaced = (command: string) => command.replace(/\s+/g, " ");
 
   const linked = found.commands.some(({ program }) => LINKS.test(programName(program)));
+  const homeSet = HOME_SET.test(request.line ?? "");
+
+  /** Whether a path as written is a scratch file the line may write. */
+  const scratchFile = (path: string | undefined) =>
+    !linked && path !== undefined && isScratch(path, "file", homedir()) && writable(path);
+
+  /** A command without the redirects after it that only send its output to nowhere or to a scratch file. */
+  const unredirected = (command: string): string => {
+    const bare = command.replace(TRAILING_REDIRECTS, "");
+    const redirect = FILE_REDIRECT.exec(bare);
+    const target = redirect?.[1] ?? "";
+
+    return redirect !== null && !(homeSet && /[$~]/.test(target)) && scratchFile(fixedPath(target, homedir()))
+      ? unredirected(bare.slice(0, redirect.index))
+      : bare;
+  };
 
   // A terminal is somewhere a password could be asked for and typed, so one beside `sudo` still asks.
   const raises = found.commands.some(({ program }) => SUDO.test(programName(program)));
@@ -1990,13 +2011,11 @@ const judgeReading = async (
 
     if (raises || program !== "termctrl" || !onlyForm(text) || !onlyForm(unquoted)) return false;
 
+    if (homeSet && args.some((word) => /[$~]/.test(word.raw))) return false;
+
     const terminal = readTermctrl(args, homedir());
 
-    return (
-      terminal !== undefined &&
-      (terminal.files.length === 0 ||
-        (!linked && terminal.files.every((file) => isScratch(file, "file", homedir()) && writable(file))))
-    );
+    return terminal !== undefined && terminal.files.every(scratchFile);
   };
 
   // The commands as written that may go ahead: none whose words also stand for one that may not.
@@ -2140,8 +2159,7 @@ const judgeReading = async (
   const settles = (resource: string) => {
     const bare = resource.trim().replace(ASSIGNMENTS, "");
 
-    const terminal =
-      kept.has(spaced(bare.replace(TRAILING_REDIRECTS, ""))) && asksForForm(resource, TERMCTRL_RULE);
+    const terminal = kept.has(spaced(unredirected(bare))) && asksForForm(resource, TERMCTRL_RULE);
 
     return (
       asksForForm(resource, /^env\b/) ||
