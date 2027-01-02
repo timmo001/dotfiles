@@ -29,9 +29,13 @@ const GameState = Schema.Struct({
   stopped: Schema.Array(Schema.String),
   hdr: Schema.Boolean,
   profile: Schema.optionalKey(Schema.String),
+  /** Set when agents were limited: their runtime CPU drop-in from before. */
+  agentQuota: Schema.optionalKey(
+    Schema.Struct({ previous: Schema.NullOr(Schema.String) }),
+  ),
 });
 
-/** Gaming mode's state: its holders, the units it stopped, whether it turned HDR on, and the power profile to go back to. */
+/** Gaming mode's state: its holders, the units it stopped, whether it turned HDR on, and the power profile and agents' CPU limit to go back to. */
 export interface GameState extends Schema.Schema.Type<typeof GameState> {}
 
 const GamingList = Schema.Struct({
@@ -89,11 +93,14 @@ const APP_URL = "app:";
 const GAME_URL =
   /(steam:\/\/rungameid\/\d+|heroic:\/\/launch\?[^\s"']+|lutris:rungameid\/\d+)/;
 
-function stateFile(): string {
-  const runtimeDir =
-    envString(ENV.XDG_RUNTIME_DIR) ?? `/run/user/${process.getuid?.() ?? 1000}`;
+function runtimeDir(): string {
+  return (
+    envString(ENV.XDG_RUNTIME_DIR) ?? `/run/user/${process.getuid?.() ?? 1000}`
+  );
+}
 
-  return join(runtimeDir, "dot-game.json");
+function stateFile(): string {
+  return join(runtimeDir(), "dot-game.json");
 }
 
 const emptyState: GameState = { holders: [], stopped: [], hdr: false };
@@ -254,6 +261,99 @@ const restoreProfile = Effect.fn("Game.restoreProfile")(
   (effect) => effect.pipe(Effect.timeout(PROFILE_WAIT), Effect.ignore),
 );
 
+const AGENTS_SLICE = "app-agents.slice";
+
+/** CPU time a second agents get while gaming mode is on, as `CPUQuota=200%`. */
+const GAMING_QUOTA_SECONDS = 2;
+
+/** Where `set-property --runtime` keeps the CPU quota, which wins over the stowed drop-ins. */
+const quotaFile = () =>
+  join(
+    runtimeDir(),
+    "systemd",
+    "user.control",
+    `${AGENTS_SLICE}.d`,
+    "50-CPUQuota.conf",
+  );
+
+const SECONDS_PER = new Map([
+  ["us", 0.000_001],
+  ["ms", 0.001],
+  ["s", 1],
+  ["min", 60],
+  ["h", 3600],
+]);
+
+/** Agents' CPU quota in seconds a second, from systemd's `infinity`, `2s` or `1min 40s`. */
+const agentsQuota = CommandExecutor.pipe(
+  Effect.flatMap((executor) =>
+    executor.run("systemctl", [
+      "--user",
+      "show",
+      "--property=CPUQuotaPerSecUSec",
+      "--value",
+      AGENTS_SLICE,
+    ]),
+  ),
+  Effect.map((output) => {
+    const text = output.trim();
+
+    if (text === "infinity") return Number.POSITIVE_INFINITY;
+
+    return text.split(" ").reduce((seconds, part) => {
+      const unit = part.replace(/^[\d.]+/, "");
+
+      return seconds + Number.parseFloat(part) * (SECONDS_PER.get(unit) ?? NaN);
+    }, 0);
+  }),
+);
+
+/**
+ * Limit agents' CPU while a game runs, returning what to put back. None when
+ * their limit is already as low, or can't be changed.
+ */
+const limitAgents = Effect.gen(function* () {
+  const executor = yield* CommandExecutor;
+  const fs = yield* FileSystem.FileSystem;
+
+  if (!((yield* agentsQuota) > GAMING_QUOTA_SECONDS)) return Option.none();
+
+  const previous = yield* fs.readFileString(quotaFile()).pipe(Effect.option);
+
+  yield* executor.run("systemctl", [
+    "--user",
+    "set-property",
+    "--runtime",
+    AGENTS_SLICE,
+    `CPUQuota=${GAMING_QUOTA_SECONDS * 100}%`,
+  ]);
+
+  return Option.some({ previous: Option.getOrNull(previous) });
+}).pipe(
+  Effect.orElseSucceed(() => Option.none<{ previous: string | null }>()),
+  Effect.withSpan("Game.limitAgents"),
+);
+
+/**
+ * Put agents' CPU limit back, unless it was changed while gaming mode was on.
+ * With no runtime drop-in before, ours is removed so the stowed value counts
+ * again; `systemctl revert` would take the stowed drop-in too.
+ */
+const releaseAgents = Effect.fn("Game.releaseAgents")(
+  function* (previous: string | null) {
+    const executor = yield* CommandExecutor;
+    const fs = yield* FileSystem.FileSystem;
+
+    if ((yield* agentsQuota) !== GAMING_QUOTA_SECONDS) return;
+
+    if (previous === null) yield* fs.remove(quotaFile(), { force: true });
+    else yield* fs.writeFileString(quotaFile(), previous);
+
+    yield* executor.run("systemctl", ["--user", "daemon-reload"]);
+  },
+  (effect) => effect.pipe(Effect.ignore),
+);
+
 /** Start gaming mode for `pid`, or join it when it's already on. */
 const enter = Effect.fn("Game.enter")(function* (
   pid: number,
@@ -282,10 +382,16 @@ const enter = Effect.fn("Game.enter")(function* (
 
   const profile = Option.getOrElse(yield* boostProfile, () => state.profile);
 
+  const agentQuota = Option.getOrElse(
+    yield* limitAgents,
+    () => state.agentQuota,
+  );
+
   const next: GameState = {
     holders: [pid],
     stopped: [...stopped],
     hdr: turnOnHdr || state.hdr,
+    ...(agentQuota && { agentQuota }),
   };
 
   yield* writeState(profile === undefined ? next : { ...next, profile });
@@ -314,6 +420,8 @@ const restore = Effect.fn("Game.restore")(function* (state: GameState) {
     ]);
 
   if (state.profile !== undefined) yield* restoreProfile(state.profile);
+
+  if (state.agentQuota) yield* releaseAgents(state.agentQuota.previous);
 
   if (state.hdr) yield* hdr("off");
 
