@@ -703,7 +703,19 @@ const sshOperands = (words: readonly Arg[]) => {
 };
 
 /** Whether what `ssh` runs takes its script from its input: nothing follows the host, or a shell naming no file. */
+// `ssh -G` only prints the settings for a host and connects to nothing. Alone with its host, as another option
+// could name a config file that runs a command.
+const onlyPrints = (words: readonly Arg[]): boolean => {
+  const [, option, host, ...rest] = words;
+
+  if (option?.value !== "-G" || host === undefined || rest.length > 0) return false;
+
+  return (host.plain && !host.value.startsWith("-")) || /^"?\$(?:\w+|\{\w+\})"?$/.test(host.raw);
+};
+
 const remoteReadsInput = (words: readonly Arg[]): boolean => {
+  if (onlyPrints(words)) return false;
+
   const { host, command } = sshOperands(words);
 
   if (words[host] === undefined) return false;
@@ -1430,6 +1442,8 @@ const read = async (
 
         return held !== undefined && (held.length === 1 || /^\$\{?=/.test(word.raw)) ? held : [word];
       });
+
+      if (onlyPrints(words)) return;
 
       // The remote shell runs what follows the host, joined. Which word the host is takes a table of ssh's
       // options, so the line from each word on is read as that script.
