@@ -11,7 +11,6 @@ import {
   runCliOutput,
   runToEnd,
   shellLine,
-  withEnvironment,
 } from "./tool";
 
 const tool = clientTools(Layer.empty);
@@ -55,7 +54,7 @@ const job = (
   argv: readonly string[],
   input: { readonly directory?: string; readonly env?: Environment },
   context: ClientContext,
-) => ({ ...withEnvironment(command, argv, input.env), cwd: cwd(input, context) });
+) => ({ command, args: argv, env: input.env, cwd: cwd(input, context) });
 
 /** Variables make a call more than its script or command, so the line they make is judged by the shell's rules. */
 const judgedWithEnv = (
@@ -102,13 +101,14 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
   tool({
     name: "exec",
     description:
-      "Run a binary from the project's dependencies, such as eslint or tsc, returning its exit code and full output. Never downloads a missing one.",
+      "Run a binary from the project's dependencies, such as eslint or tsc, returning its exit code and full output. Never downloads a missing one. The command is judged by the shell's permission rules.",
     access: "write",
     timeout: "30 minutes",
     input: Schema.Struct({ directory, command: Operand, args, env: environment }),
     resource: (input) => input.command,
     summary: (input) => commandLine(pm.command, pm.exec(input.command, input.args ?? [])),
-    shell: (input, context) => judgedWithEnv(pm.command, pm.exec(input.command, input.args ?? []), input, context),
+    // A name not in the dependencies is found on PATH, so the command is judged every time, as the shell's own.
+    shell: (input, context) => shellLine([input.command, ...(input.args ?? [])], input.env, cwd(input, context)),
     job: (input, context) => job(pm.command, pm.exec(input.command, input.args ?? []), input, context),
     run: (input, context) =>
       runToEnd(job(pm.command, pm.exec(input.command, input.args ?? []), input, context), context),

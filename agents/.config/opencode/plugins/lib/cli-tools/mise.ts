@@ -9,7 +9,6 @@ import {
   runToEnd,
   shellLine,
   toToolError,
-  withEnvironment,
 } from "./tool";
 
 const tool = clientTools(Layer.empty);
@@ -26,15 +25,20 @@ const tools = Schema.Array(Schema.String).annotate({ description: "Tools such as
 const cwd = (input: { readonly directory?: string }, context: { readonly directory: string }) =>
   input.directory ?? context.directory;
 
+// mise trusts an untrusted config for good when told `--yes`, and by itself for `run`, `exec` and `install`.
+// This, which its MCP server sets on its own children, makes it trust nothing on its own: only `trust` does.
+const NO_TRUST = { __MISE_REQUIRE_EXPLICIT_TRUST: "agent" };
+
 const mise = (
   args: readonly string[],
   dir: string,
   options: { json?: boolean; timeout?: Duration.Input } = {},
 ) =>
-  runCliOutput("mise", ["--yes", ...args], {
+  runCliOutput("mise", args, {
     cwd: dir,
     json: options.json,
     timeout: options.timeout,
+    env: NO_TRUST,
   });
 
 const trust = (path: string | undefined, dir: string) => mise(["trust", ...(path === undefined ? [] : [path])], dir);
@@ -79,14 +83,17 @@ const ExecInput = Schema.Struct({
   env: environment,
 });
 
-// No `--yes`: it would also answer mise's question about trusting a config file.
 const execJob = (input: typeof ExecInput.Type, dir: string) => ({
-  ...withEnvironment("mise", ["exec", ...(input.tools ?? []), "--", input.command, ...(input.args ?? [])], input.env),
+  command: "mise",
+  args: ["exec", ...(input.tools ?? []), "--", input.command, ...(input.args ?? [])],
+  env: { ...input.env, ...NO_TRUST },
   cwd: dir,
 });
 
 const runJob = (input: typeof RunInput.Type, dir: string) => ({
-  ...withEnvironment("mise", ["--yes", ...runArgs(input)], input.env),
+  command: "mise",
+  args: runArgs(input),
+  env: { ...input.env, ...NO_TRUST },
   cwd: dir,
 });
 
@@ -194,7 +201,9 @@ export const miseNamespace: ClientNamespace = {
       access: "write",
       timeout: "30 minutes",
       input: ExecInput,
-      resource: (input) => [...(input.tools ?? []), input.command].join(" "),
+      // Extra tools may be installed first, so a call naming them is its own shape: `tools:...`.
+      resource: (input) =>
+        input.tools?.length ? `tools:${input.tools.join(" ")} ${input.command}` : input.command,
       summary: (input) => `mise exec ${[...(input.tools ?? []), "--", input.command, ...(input.args ?? [])].join(" ")}`,
       shell: (input, context) => shellLine([input.command, ...(input.args ?? [])], input.env, cwd(input, context)),
       job: (input, context) => execJob(input, cwd(input, context)),
@@ -208,7 +217,7 @@ export const miseNamespace: ClientNamespace = {
       input: Schema.Struct({ directory, tools: Schema.optionalKey(tools) }),
       resource: (input) => (input.tools?.length ? input.tools.join(" ") : "config"),
       summary: (input) => `mise install ${(input.tools ?? []).join(" ")}`.trim(),
-      job: (input, context) => ({ command: "mise", args: ["--yes", ...installArgs(input)], cwd: cwd(input, context) }),
+      job: (input, context) => ({ command: "mise", args: installArgs(input), env: NO_TRUST, cwd: cwd(input, context) }),
       run: (input, context) => mise(installArgs(input), cwd(input, context), { timeout: "15 minutes" }),
     }),
     tool({
@@ -241,7 +250,7 @@ export const miseNamespace: ClientNamespace = {
       input: Schema.Struct({ directory, tools: Schema.optionalKey(tools), bump: Schema.optionalKey(Schema.Boolean) }),
       resource: (input) => `${input.tools?.length ? input.tools.join(" ") : "all"}${input.bump ? " bump" : ""}`,
       summary: (input) => `mise upgrade ${input.bump ? "--bump " : ""}${(input.tools ?? []).join(" ")}`.trim(),
-      job: (input, context) => ({ command: "mise", args: ["--yes", ...upgradeArgs(input)], cwd: cwd(input, context) }),
+      job: (input, context) => ({ command: "mise", args: upgradeArgs(input), env: NO_TRUST, cwd: cwd(input, context) }),
       run: (input, context) => mise(upgradeArgs(input), cwd(input, context), { timeout: "15 minutes" }),
     }),
     tool({
