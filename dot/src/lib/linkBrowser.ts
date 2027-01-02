@@ -116,6 +116,11 @@ const HyprlandClients = Schema.fromJsonString(
 /** Workspaces on the off-screen desktops of `dot agent screen` and `dot overlay`, where no link of the user's belongs. */
 const HIDDEN_WORKSPACE = /^(agent(-\d+)?|overlay)$/;
 
+/** The workspace on the focused monitor, as `hyprctl activeworkspace -j` reports it. */
+const HyprlandWorkspace = Schema.fromJsonString(
+  Schema.Struct({ id: Schema.Finite, name: Schema.String }),
+);
+
 /** The focused Hyprland window, as `hyprctl activewindow -j` reports it. */
 const HyprlandActiveWindow = Schema.fromJsonString(
   Schema.Struct({
@@ -238,14 +243,28 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
       .pipe(Effect.ignore);
 
   const newWindow = placement?.newWindow === true;
+
+  const current =
+    newWindow && workspace === undefined
+      ? yield* executor.run("hyprctl", ["activeworkspace", "-j"]).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(HyprlandWorkspace)),
+          Effect.map((active) =>
+            HIDDEN_WORKSPACE.test(active.name) ? undefined : active.id,
+          ),
+          Effect.orElseSucceed(() => undefined),
+        )
+      : undefined;
+
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-  // Only a link bound for a workspace needs the address of a window that opens
+  // Only a link that may have to move needs the address of a window that opens
   const activation =
     background && !placement
       ? undefined
       : yield* watchActivationRequest(
-          workspace === undefined ? undefined : placement?.windowClass,
+          workspace === undefined && !newWindow
+            ? undefined
+            : placement?.windowClass,
           background ? placement?.window : undefined,
         );
 
@@ -288,22 +307,40 @@ export const launchBrowser = Effect.fn("launchBrowser")(function* (
         )
       : undefined;
 
+  // A new window can be held on an agent workspace as it opens, as monitors.lua
+  // does with a popup nothing of the user's accounts for
+  const landed =
+    window && newWindow && workspace === undefined
+      ? yield* executor.run("hyprctl", ["clients", "-j"]).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(HyprlandClients)),
+          Effect.map(
+            (clients) =>
+              clients.find((client) => client.address === window)?.workspace
+                .name,
+          ),
+          Effect.orElseSucceed(() => undefined),
+        )
+      : undefined;
+
+  const held = landed !== undefined && HIDDEN_WORKSPACE.test(landed);
+  const target = workspace ?? (held ? current : undefined);
+
   // A new window asks for focus before Hyprland reports it open, so tell new
   // windows apart by the ones that were there before the launch.
   if (
     window &&
     placement &&
     !placement.known.has(window) &&
-    workspace !== undefined
+    target !== undefined
   )
     yield* executor
       .run("hyprctl", [
         "dispatch",
-        `hl.dsp.window.move({ workspace = "${workspace}", window = "address:${window}", follow = ${!background} })`,
+        `hl.dsp.window.move({ workspace = "${target}", window = "address:${window}", follow = ${!background} })`,
       ])
       .pipe(Effect.ignore);
   // Focusing a window on an off-screen desktop would take the cursor there
-  else if (window && !background && !placement?.hidden.has(window))
+  else if (window && !background && !held && !placement?.hidden.has(window))
     yield* executor
       .run("hyprctl", [
         "dispatch",
