@@ -190,7 +190,7 @@ None.
 
 ## Added files
 
-133 files only on this branch.
+134 files only on this branch.
 
 - [`.dot-branch.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-branch.yml)
 - [`.dot-private.yml`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/.dot-private.yml)
@@ -201,6 +201,7 @@ None.
 - [`agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/agent-worktrees.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/asked-message.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/asked-message.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/build-output.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/build-output.ts)
+- [`agents/.config/opencode/plugins/lib/cli-tools/external-directory.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/external-directory.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-saved.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/git-settings.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/git-settings.ts)
 - [`agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/lib/cli-tools/grep-text.ts)
