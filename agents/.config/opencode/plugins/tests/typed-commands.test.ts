@@ -323,7 +323,11 @@ describe("bun and pnpm", () => {
     ["bun.run", { script: "-e" }],
     ["pnpm.exec", { command: "-c", args: ["rm -rf ~"] }],
   ] as const)("%s takes no option in place of a name: %j", async (name, input) => {
-    expect((await run(name, input)).refused).toContain("Invalid input");
+    const error = await Effect.runPromise(
+      find(own, name).prepare(input, { directory, sessionID: "ses_test" }).pipe(Effect.flip),
+    );
+
+    expect(error.message).toContain("Invalid input");
   });
 });
 
