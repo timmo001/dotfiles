@@ -33,6 +33,7 @@ const rules: PermissionRule[] = [
   { action: "shell", resource: "slice-asks *", effect: "ask" },
   { action: "shell.listed", resource: "*ha core restart*", effect: "ask" },
   { action: "external_directory", resource: "*", effect: "ask" },
+  { action: "read", resource: "**/unreadable/**", effect: "deny" },
 ];
 
 interface Request {
@@ -585,5 +586,44 @@ describe("jobs.start", () => {
       .toStartWith("deny");
     expect((await run("jobs.start", { tool: "bun.eval", input: { code: "1", env: { PATH: "/tmp" } } })).refused)
       .toStartWith("ask");
+  });
+});
+
+describe("sqlite.query through the plugin", () => {
+  const database = async (folder: string) => {
+    await mkdir(folder, { recursive: true });
+
+    const path = join(folder, "data.db");
+
+    await Bun.$`sqlite3 ${path} ${"create table t (n integer); insert into t values (1)"}`.quiet();
+
+    return path;
+  };
+
+  const query = (path: string) => run("sqlite.query", { database: path, sql: "select n from t" });
+
+  test("reads a database in the project without a read request", async () => {
+    await database(directory);
+
+    expect(await query("data.db")).toEqual({
+      output: { rows: [{ n: 1 }], rowCount: 1, truncated: false, totalRows: 1 },
+      refused: "",
+    });
+    expect(requests).toEqual([]);
+  });
+
+  test("refuses one the read rules deny", async () => {
+    const path = await database(join(directory, "unreadable"));
+
+    expect((await query(path)).refused).toContain("The read rules deny");
+  });
+
+  test("asks about one outside the project", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "typed-sqlite-"));
+    const path = await database(outside);
+
+    expect((await query(path)).refused).toStartWith("ask");
+    expect(requests.map((request) => request.action)).toEqual(["external_directory"]);
+    await rm(outside, { recursive: true, force: true });
   });
 });

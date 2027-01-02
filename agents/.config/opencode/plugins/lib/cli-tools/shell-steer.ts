@@ -56,7 +56,9 @@ const words = (resource: string): string[] =>
 
 /** Whether a command reads a secrets file, or prints a secret variable or the whole environment. */
 const readsSecret = (resource: string): boolean => {
-  const [first = "", ...rest] = words(resource);
+  // A heredoc's body is data fed to the command, not files it reads, so only the command's own line counts.
+  const line = resource.includes("<<") ? (resource.split("\n", 1)[0] ?? "") : resource;
+  const [first = "", ...rest] = words(line);
 
   if (READERS.has(first)) return rest.some((word) => SECRET_PATH.test(word));
 

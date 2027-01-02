@@ -36,6 +36,7 @@ import { type PermissionRule, strictest } from "./lib/cli-tools/permission-polic
 import { pitchforkNamespace } from "./lib/cli-tools/pitchfork";
 import { type CodeModeCatalogue, type CodeModeTool, shellNudge } from "./lib/cli-tools/shell-nudge";
 import { shellSteer } from "./lib/cli-tools/shell-steer";
+import { readDenied, sqliteNamespace } from "./lib/cli-tools/sqlite";
 import { systemdNamespace } from "./lib/cli-tools/systemd";
 import {
   CliInput,
@@ -124,6 +125,7 @@ export default Plugin.define({
         yarnNamespace,
         omarchyNamespace,
         gitNamespace,
+        sqliteNamespace,
         opencode2Namespace,
         pacmanNamespace,
       ];
@@ -253,6 +255,20 @@ export default Plugin.define({
             const prepared = yield* tool.prepare(input, { directory, sessionID: call.sessionID });
 
             if (prepared.directory !== undefined) yield* assertDirectory(prepared.directory, directory, call);
+
+            if (prepared.reads !== undefined) {
+              const rules = yield* readRules(call);
+
+              if (rules === undefined || readDenied(rules, prepared.reads, directory))
+                return yield* Effect.fail(
+                  new Tool.Error({
+                    message:
+                      rules === undefined
+                        ? "Could not read the permission rules, so nothing was read"
+                        : `The read rules deny ${prepared.reads.at(-1)}`,
+                  }),
+                );
+            }
 
             const permission = prepared.redirect ?? prepared.permission;
             const owner = permission?.namespace ?? namespace.command;

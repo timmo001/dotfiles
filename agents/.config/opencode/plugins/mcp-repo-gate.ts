@@ -7,6 +7,7 @@ import { Tool } from "@opencode/schema/tool";
 import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, FileSystem, Result } from "effect";
 import { dirname, join } from "node:path";
+import { argRecord } from "../lib/guard-paths";
 import { audited } from "./lib/permission-audit/record";
 
 export const GATED_SERVERS = [
@@ -140,6 +141,12 @@ export const serverForTool = (tool: string): GatedServer | undefined => {
   }
 };
 
+const ANYWHERE = /^pitchfork(?:[._:/-]|__)(?:list|logs)$/;
+
+/** Whether a call reads daemons from the whole machine, which needs no repository: only `project` narrows it to one. */
+export const worksAnywhere = (tool: string, args: ReturnType<typeof argRecord> = {}) =>
+  ANYWHERE.test(tool) && args.project !== true;
+
 export const filterRepoTools = (
   tools: Record<string, RepoTool>,
   directory: string,
@@ -150,7 +157,7 @@ export const filterRepoTools = (
     for (const tool of Object.keys(tools)) {
       const server = serverForTool(tool);
 
-      if (!server) continue;
+      if (!server || worksAnywhere(tool)) continue;
 
       const available =
         enabled.get(server) ??
@@ -199,7 +206,7 @@ export default Plugin.define({
         Effect.gen(function* () {
           const server = serverForTool(event.tool);
 
-          if (!server) return;
+          if (!server || worksAnywhere(event.tool, argRecord(event.input))) return;
 
           const session = yield* context.session
             .get({ sessionID: event.sessionID })

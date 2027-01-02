@@ -54,7 +54,9 @@ const RunInput = Schema.Struct({
   directory,
   task: Schema.optionalKey(Operand).annotate({ description: "One task to run, with args. Or give tasks" }),
   args: Schema.optionalKey(Schema.Array(Schema.String)).annotate({ description: "Arguments for task" }),
-  tasks: Schema.optionalKey(Schema.NonEmptyArray(Task)),
+  tasks: Schema.optionalKey(Schema.NonEmptyArray(Schema.Union([Operand, Task]))).annotate({
+    description: "Several tasks, each a name, or a name with args",
+  }),
   env: environment,
 }).check(
   Schema.makeFilter(({ task, args, tasks }) => {
@@ -66,7 +68,9 @@ const RunInput = Schema.Struct({
 
 /** The tasks a run names, whether as `task` or `tasks`. */
 const named = (input: typeof RunInput.Type): readonly (typeof Task.Type)[] =>
-  input.tasks ?? [{ name: input.task ?? "", args: input.args }];
+  input.tasks?.map((task) => (Schema.is(Schema.String)(task) ? { name: task } : task)) ?? [
+    { name: input.task ?? "", args: input.args },
+  ];
 
 const runArgs = (input: typeof RunInput.Type) => [
   "run",
@@ -176,6 +180,7 @@ export const miseNamespace: ClientNamespace = {
     }),
     tool({
       name: "run",
+      pinned: true,
       description:
         "Run one task (task, args) or several in parallel (tasks), and wait, returning the exit code and full output. Long-running servers belong in pitchfork instead.",
       access: "write",
@@ -196,6 +201,7 @@ export const miseNamespace: ClientNamespace = {
     }),
     tool({
       name: "exec",
+      pinned: true,
       description:
         "Run a command with the tools and environment mise sets here, as mise exec does, returning its exit code and full output. The command is judged by the shell's permission rules. There's no shell, so no pipes, globs or variables.",
       access: "write",

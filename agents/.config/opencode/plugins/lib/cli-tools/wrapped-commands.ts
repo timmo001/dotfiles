@@ -2258,7 +2258,7 @@ const judgeReading = async (
   if (prompting !== undefined) {
     return {
       effect: "deny",
-      message: `Nothing was run: write \`${prompting.text}\` with the program and any folder written out and no git settings, or use the tool (\`tools.git.worktree_add\`, \`tools.git.worktree_remove\` or \`tools.mise.trust\` through execute).`,
+      message: `Nothing was run: write \`${prompting.text}\` with the program and any folder written out and no git settings, or use the tool (\`tools.git.worktree_add\`, \`tools.git.worktree_remove\`, \`tools.git.worktree_prune\` or \`tools.mise.trust\` through execute).`,
       listed: [],
     };
   }
