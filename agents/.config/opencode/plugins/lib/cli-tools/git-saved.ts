@@ -232,13 +232,24 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
 
       const unmerged = new Set(conflicts.map((entry) => entry.path));
 
-      // A tree holds one version of each file, so a file in conflict is staged as ours.
+      const ours = new Set(conflicts.filter((entry) => entry.stage === "2").map((entry) => entry.path));
+
+      // A tree holds one version of each file, so a file in conflict is staged as ours, or theirs where ours is deleted.
       const stagedTree = () =>
         tree(
           "staged",
           [...unmerged],
-          conflicts.filter((entry) => entry.stage === "2"),
+          conflicts.filter((entry) => entry.stage === (ours.has(entry.path) ? "2" : "3")),
           true,
+        );
+
+      // Restoring the index settles its conflicts, so every side is kept too, as <stage>/<path>.
+      const sidesTree = () =>
+        tree(
+          "sides",
+          [],
+          conflicts.map((entry) => ({ ...entry, path: `${entry.stage}/${entry.path}` })),
+          false,
         );
 
       const identity = {
@@ -253,7 +264,7 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
           env: identity,
         });
 
-      // Unstaging leaves the working tree alone, so only a staged version it doesn't also hold goes.
+      // Unstaging leaves the working tree alone, so only a staged version it doesn't also hold goes, or a conflict.
       if (restore?.staged && !restore.both) {
         const hidden = new Set(
           (yield* scoped(["ls-files", "-v", "-z", "--full-name"]))
@@ -265,14 +276,18 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
           (entry) => /^[MTA][MTD]/.test(entry) || (/^[MTA] /.test(entry) && hidden.has(entry.slice(3))),
         );
 
-        if (only.length === 0) return { lost: [], state: head } satisfies Copy;
+        const resolves = status.some((entry) => unmerged.has(entry.slice(3)));
+
+        if (only.length === 0 && !resolves) return { lost: [], state: head } satisfies Copy;
 
         const staged = yield* stagedTree();
-        const state = JSON.stringify([head, staged, only]);
+        const sides = resolves ? yield* sidesTree() : undefined;
+        const state = JSON.stringify([head, staged, sides, only]);
 
         if (!save) return { lost: [], state } satisfies Copy;
 
-        const ref = yield* keep(top, "restore", basename(top), yield* commit(staged, [head]));
+        const parents = sides === undefined ? [head] : [head, yield* commit(sides, [])];
+        const ref = yield* keep(top, "restore", basename(top), yield* commit(staged, parents));
         const recover = command(dir, ["restore", `--source=${ref}`, "--staged", "--", ...paths]);
 
         return { lost: [], state, ref, recover } satisfies Copy;
@@ -415,16 +430,7 @@ export const saveWork = (dir: string, discard: Discard, save: boolean) =>
 
       const resolves = unmerged.size > 0 && restore?.both === true;
       const staged = unmerged.size > 0 && !resolves ? undefined : yield* stagedTree();
-
-      // Restoring the index settles its conflicts, so every side is kept too, as <stage>/<path>.
-      const sides = resolves
-        ? yield* tree(
-            "sides",
-            [],
-            conflicts.map((entry) => ({ ...entry, path: `${entry.stage}/${entry.path}` })),
-            false,
-          )
-        : undefined;
+      const sides = resolves ? yield* sidesTree() : undefined;
 
       const gone = [...lost];
       const headTree = yield* git(top, ["rev-parse", "HEAD^{tree}"]);
