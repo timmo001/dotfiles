@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { argRecord, stringArg, targetsProtectedEnv } from "../lib/guard-paths";
 import { SECRETS_MESSAGE } from "./lib/cli-tools/shell-steer";
+import { audited } from "./lib/permission-audit/record";
 
 interface ProtectedFile {
   readonly path: string;
@@ -142,7 +143,7 @@ export default Plugin.define({
     Effect.gen(function* () {
       const protectedFiles = yield* loadProtectedFiles;
 
-      yield* context.tool.hook("execute.before", (event) =>
+      yield* context.tool.hook("execute.before", audited(context, "env-protection", (event) =>
         Effect.gen(function* () {
           const args = argRecord(event.input);
           const command = stringArg(args.command);
@@ -194,7 +195,7 @@ export default Plugin.define({
           );
 
           if (blocked) return yield* Effect.fail(new Tool.Error({ message: `Do not read ${blocked.path}` }));
-        }),
+        })),
       );
     }),
 });

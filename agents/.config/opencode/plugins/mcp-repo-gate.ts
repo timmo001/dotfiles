@@ -7,6 +7,7 @@ import { Tool } from "@opencode/schema/tool";
 import { NodeFileSystem } from "@effect/platform-node";
 import { Effect, FileSystem, Result } from "effect";
 import { dirname, join } from "node:path";
+import { audited } from "./lib/permission-audit/record";
 
 export const GATED_SERVERS = [
   "pitchfork",
@@ -194,7 +195,7 @@ export default Plugin.define({
         }).pipe(Effect.provide(NodeFileSystem.layer)),
       );
 
-      yield* context.tool.hook("execute.before", (event) =>
+      yield* context.tool.hook("execute.before", audited(context, "mcp-repo-gate", (event) =>
         Effect.gen(function* () {
           const server = serverForTool(event.tool);
 
@@ -213,7 +214,7 @@ export default Plugin.define({
           if (!(yield* hasMarkerNearby(directory, REPO_REQUIRED_MARKERS[server]))) {
             return yield* Effect.fail(blockedToolError(event.tool, directory));
           }
-        }).pipe(Effect.provide(NodeFileSystem.layer)),
+        }).pipe(Effect.provide(NodeFileSystem.layer))),
       );
     }),
 });

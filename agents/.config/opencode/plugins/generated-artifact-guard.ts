@@ -13,6 +13,7 @@ import {
   generatedArtifactFromShell,
 } from "../lib/generated-artifacts";
 import { argRecord, stringArg } from "../lib/guard-paths";
+import { audited } from "./lib/permission-audit/record";
 
 const findDotfilesRoot = (directory: string) =>
   Effect.gen(function* () {
@@ -41,7 +42,7 @@ export default Plugin.define({
   id: "generated-artifact-guard",
   effect: (context) =>
     Effect.gen(function* () {
-      yield* context.tool.hook("execute.before", (event) =>
+      yield* context.tool.hook("execute.before", audited(context, "generated-artifact-guard", (event) =>
         Effect.gen(function* () {
           const session = yield* context.session.get({ sessionID: event.sessionID }).pipe(Effect.orDie);
           const baseDirectory = session.location.directory;
@@ -75,7 +76,7 @@ export default Plugin.define({
               }),
             );
           }
-        }).pipe(Effect.provide(NodeFileSystem.layer)),
+        }).pipe(Effect.provide(NodeFileSystem.layer))),
       );
     }),
 });
