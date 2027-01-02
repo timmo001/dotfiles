@@ -103,12 +103,18 @@ local function is_agent_workspace(workspace)
 end
 
 local function is_hidden_workspace(workspace)
-  return is_agent_workspace(workspace) or (workspace ~= nil and workspace.name == "overlay")
+  return is_agent_workspace(workspace)
+    or (workspace ~= nil and (workspace.name == "overlay" or workspace.name == "overlay-ws"))
 end
 
 local function is_hidden_monitor(monitor)
   return monitor ~= nil
-    and (monitor.name:match("^AGENT") ~= nil or monitor.name == "OVERLAY" or monitor.name == "STATION")
+    and (
+      monitor.name:match("^AGENT") ~= nil
+      or monitor.name == "OVERLAY"
+      or monitor.name == "OVERLAY-WS"
+      or monitor.name == "STATION"
+    )
 end
 
 local function is_browser(window)

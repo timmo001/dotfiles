@@ -119,10 +119,10 @@ const HyprlandClients = Schema.fromJsonString(
 );
 
 /** Workspaces on the off-screen desktops of `dot agent screen` and `dot overlay`, where no link of the user's belongs. */
-const HIDDEN_WORKSPACE = /^(agent(-\d+)?|overlay)$/;
+const HIDDEN_WORKSPACE = /^(agent(-\d+)?|overlay(-ws)?)$/;
 
 /** Monitors that aren't the user's own desktop screens. */
-const HIDDEN_MONITOR = /^(AGENT(-\d+)?|OVERLAY|STATION)$/;
+const HIDDEN_MONITOR = /^(AGENT(-\d+)?|OVERLAY(-WS)?|STATION)$/;
 
 /** The agent screens' monitors, as `dot agent screen` names them. */
 const AGENT_MONITOR = /^AGENT(-\d+)?$/;
