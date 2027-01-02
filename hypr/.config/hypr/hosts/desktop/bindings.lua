@@ -4,10 +4,5 @@ o.bind("SUPER + SHIFT + H", "Home Assistant DEV Terminal", "omarchy-launch-tui h
 -- Needs onboard profiles off in Solaar, or the mouse handles it and sends nothing.
 o.bind("mouse:276", "Hex dictation", hl.dsp.global("anomaly.hex:dictation"))
 
--- The mouse's back button (BTN_SIDE) does what F10 does here, instead of play
--- and pause, which the macro pad has.
-hl.unbind("mouse:275")
-o.bind("mouse:275", "Hex annotate", hl.dsp.global("anomaly.hex:capture"))
-
 -- Local automations
 o.bind("SUPER + ALT + C", "Doorbell camera", [[mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}"; nohup setsid ~/.config/dotfiles/scripts/.local/bin/doorbell-popup --open-only --no-auto-close >"${XDG_STATE_HOME:-$HOME/.local/state}/doorbell-camera-popup.log" 2>&1 < /dev/null &]])

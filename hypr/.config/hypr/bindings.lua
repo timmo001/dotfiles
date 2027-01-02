@@ -40,8 +40,6 @@ o.bind("ALT + SPACE", "Hex dictation", hl.dsp.global("anomaly.hex:dictation"))
 o.bind("F9", "Hex dictation", hl.dsp.global("anomaly.hex:dictation"))
 o.bind("SHIFT + F9", "Hex dictation without processing", hl.dsp.global("anomaly.hex:raw-dictation"))
 o.bind("SUPER + F9", "Hex paste last dictation", hl.dsp.global("anomaly.hex:paste-last"))
--- Hex Annotate: draw on the screen while talking.
-o.bind("F10", "Hex annotate", hl.dsp.global("anomaly.hex:capture"))
 
 local terminal = "uwsm app -p OOMPolicy=continue -- ghostty-host-config"
 local file_manager = "uwsm app -- thunar"
