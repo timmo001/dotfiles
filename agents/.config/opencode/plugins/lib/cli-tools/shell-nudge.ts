@@ -243,6 +243,12 @@ const aliasTool = ({ executable, args }: Stage): readonly [string, string] | und
   return undefined;
 };
 
+/** What the tool's path needs said for it to read what the command did: the systemd tools default to the user manager. */
+const inputNote = ({ executable, args }: Stage) =>
+  (executable === "systemctl" || executable === "journalctl") && !args.some((arg) => arg.startsWith("--user"))
+    ? ' (scope: "system")'
+    : "";
+
 /** One Code Mode tool that covers a shell command. */
 export interface Covering {
   readonly path: string;
@@ -262,7 +268,7 @@ const codeModeTools = (stages: readonly Stage[], catalogue: CodeModeCatalogue): 
     if (alias !== undefined) {
       const found = catalogue.get(alias[0])?.get(alias[1]);
 
-      return found === undefined ? [] : [{ path: toolPath(...alias), ...found }];
+      return found === undefined ? [] : [{ path: `${toolPath(...alias)}${inputNote(stage)}`, ...found }];
     }
 
     const tools = catalogue.get(stage.executable);
