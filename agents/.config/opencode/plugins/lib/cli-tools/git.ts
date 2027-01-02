@@ -1137,7 +1137,7 @@ export const gitNamespace: ClientNamespace = {
         force: Schema.optionalKey(Schema.Boolean).annotate({ description: "Remove even with uncommitted changes" }),
         ignoreUnmatch: Schema.optionalKey(Schema.Boolean),
       }),
-      resource: (input) => (input.cached ? "--cached" : input.force ? "--force" : "--worktree"),
+      resource: (input) => (input.force ? "--force" : input.cached ? "--cached" : "--worktree"),
       run: (input, context) =>
         gitChange(
           [

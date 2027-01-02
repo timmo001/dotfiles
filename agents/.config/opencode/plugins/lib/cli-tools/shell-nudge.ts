@@ -195,9 +195,7 @@ const aliasTool = ({ executable, args }: Stage): readonly [string, string] | und
   }
 
   if (executable === "journalctl") {
-    const covered =
-      args.some((arg) => arg.startsWith("--user")) ||
-      !args.some((arg) => JOURNAL_LACKS.test(arg) || SYSTEMD_ELSEWHERE.test(arg));
+    const covered = !args.some((arg) => JOURNAL_LACKS.test(arg) || SYSTEMD_ELSEWHERE.test(arg));
 
     return covered ? ["systemd", "logs"] : undefined;
   }
