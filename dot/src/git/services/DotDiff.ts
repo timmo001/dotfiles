@@ -35,6 +35,30 @@ const log = (msg: string) => {
 };
 
 // ---------------------------------------------------------------------------
+// Reading git status
+// ---------------------------------------------------------------------------
+
+/**
+ * Read `git status --porcelain=v2 --branch`: the changed files, and the
+ * upstream with the commits ahead of and behind it. Git leaves those counts
+ * out when the upstream is gone, which reads as no upstream.
+ */
+export function parseBranchStatus(output: string) {
+  const aheadBehind = /^# branch\.ab \+(\d+) -(\d+)$/m.exec(output);
+
+  return {
+    modified: output
+      .split("\n")
+      .filter((line) => line.length > 0 && !line.startsWith("# ")).length,
+    upstream: aheadBehind
+      ? /^# branch\.upstream (.+)$/m.exec(output)?.[1]
+      : undefined,
+    ahead: Number(aheadBehind?.[1] ?? 0),
+    behind: Number(aheadBehind?.[2] ?? 0),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Fetch TTL cache for upstream git fetches
 // ---------------------------------------------------------------------------
 
@@ -145,6 +169,8 @@ export interface DiffScanOptions {
   readonly scheduledOnly?: boolean;
   /** Restrict discovery before fetching or scanning repositories. */
   readonly categories?: ReadonlySet<RepoCategory>;
+  /** Repositories just scanned, used as they are rather than scanned again. */
+  readonly scanned?: readonly DiffRepo[];
 }
 
 /** Service interface for computing diff state across tracked repositories */
@@ -338,53 +364,48 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
         }
 
         // Background scans must not refresh the index and contend with writers.
-        const statusResult = yield* executor
-          .run("git", ["--no-optional-locks", "status", "--porcelain"], {
-            cwd: repoPath,
-          })
-          .pipe(Effect.orElseSucceed(() => ""));
+        const status = yield* executor
+          .run(
+            "git",
+            ["--no-optional-locks", "status", "--porcelain=v2", "--branch"],
+            { cwd: repoPath },
+          )
+          .pipe(Effect.orElseSucceed(() => null));
 
-        const statusLines = statusResult
-          .trim()
-          .split("\n")
-          .filter((l) => l.length > 0);
-
-        const modified = statusLines.length;
+        const parsed = parseBranchStatus(status ?? "");
+        const modified = parsed.modified;
         const isDirty = modified > 0;
+        let { ahead, behind } = parsed;
 
-        // Check ahead/behind counts
-        let ahead = 0;
-        let behind = 0;
+        // A status that fails, as with a broken submodule, still leaves the
+        // upstream to read.
+        const upstream =
+          status === null
+            ? yield* executor
+                .run("git", ["rev-parse", "--abbrev-ref", "@{u}"], {
+                  cwd: repoPath,
+                })
+                .pipe(
+                  Effect.map((ref) => ref.trim()),
+                  Effect.orElseSucceed(() => ""),
+                )
+            : parsed.upstream;
 
-        // First check if there's an upstream configured
-        const hasUpstream = yield* executor.exitCode(
-          "git",
-          ["rev-parse", "@{u}"],
-          { cwd: repoPath },
-        );
-
-        if (hasUpstream === 0) {
+        if (upstream) {
           // Fetch from remote to ensure tracking ref is up to date (TTL-cached)
-          const upstreamRef = yield* executor
-            .run("git", ["rev-parse", "--abbrev-ref", "@{u}"], {
-              cwd: repoPath,
-            })
-            .pipe(Effect.orElseSucceed(() => ""));
-
-          const trimmedRef = upstreamRef.trim();
-
           const nowSeconds = Math.floor(
             (yield* Clock.currentTimeMillis) / 1000,
           );
 
-          if (
-            trimmedRef &&
-            (yield* shouldFetch(repoPath, trimmedRef, nowSeconds).pipe(
-              Effect.provideService(FileSystem.FileSystem, fs),
-            ))
-          ) {
-            const [remoteName] = trimmedRef.split("/", 1);
-            const remoteBranch = trimmedRef.slice(remoteName.length + 1);
+          const fetching = yield* shouldFetch(
+            repoPath,
+            upstream,
+            nowSeconds,
+          ).pipe(Effect.provideService(FileSystem.FileSystem, fs));
+
+          if (fetching) {
+            const [remoteName] = upstream.split("/", 1);
+            const remoteBranch = upstream.slice(remoteName.length + 1);
 
             const fetchError = (target: readonly string[]) =>
               gitRemoteOutput(
@@ -411,26 +432,22 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
               );
             }
 
-            yield* recordFetch(repoPath, trimmedRef, nowSeconds).pipe(
+            yield* recordFetch(repoPath, upstream, nowSeconds).pipe(
               Effect.provideService(FileSystem.FileSystem, fs),
             );
           }
 
-          const aheadStr = yield* executor
-            .run("git", ["rev-list", "--count", "@{u}..HEAD"], {
-              cwd: repoPath,
-            })
-            .pipe(Effect.orElseSucceed(() => "0"));
+          if (fetching || status === null) {
+            const counts = yield* executor
+              .run(
+                "git",
+                ["rev-list", "--left-right", "--count", "HEAD...@{u}"],
+                { cwd: repoPath },
+              )
+              .pipe(Effect.orElseSucceed(() => ""));
 
-          ahead = parseInt(aheadStr.trim(), 10) || 0;
-
-          const behindStr = yield* executor
-            .run("git", ["rev-list", "--count", "HEAD..@{u}"], {
-              cwd: repoPath,
-            })
-            .pipe(Effect.orElseSucceed(() => "0"));
-
-          behind = parseInt(behindStr.trim(), 10) || 0;
+            [ahead = 0, behind = 0] = counts.trim().split(/\s+/).map(Number);
+          }
         }
 
         return {
@@ -471,11 +488,21 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
           (repo) => !opts?.categories || opts.categories.has(repo.category),
         );
 
+        const scanned = new Map(
+          opts?.scanned?.map((repo) => [repo.path, repo]),
+        );
+
         log(`Scanning ${repoList.length} repositories...`);
 
         const results = yield* Effect.forEach(
           repoList,
-          (r) => scanRepo(r.name, r.path, r.category),
+          (r) => {
+            const done = scanned.get(r.path);
+
+            return done
+              ? Effect.succeed(done)
+              : scanRepo(r.name, r.path, r.category);
+          },
           { concurrency: SCAN_CONCURRENCY },
         );
 

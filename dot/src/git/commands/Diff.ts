@@ -16,16 +16,19 @@ const handleDiffError = handleCommandError("dot git diff");
 
 /** Machine output: status bar JSON. */
 export const diffBarJson = (opts?: DiffScanOptions) =>
-  diffBarValue(opts).pipe(Effect.flatMap(writeJsonLine), handleDiffError);
+  Effect.gen(function* () {
+    const dotDiff = yield* DotDiff;
+    const repos = yield* dotDiff.getAll({ ...opts, scheduledOnly: true });
+
+    yield* writeJsonLine(yield* diffBarValue(repos));
+  }).pipe(handleDiffError);
 
 /** Status bar state for the repositories with changes, as `--bar-json` prints it. */
 export const diffBarValue = Effect.fn("diff.barJson")(function* (
-  opts?: DiffScanOptions,
+  repos: readonly DiffRepo[],
 ) {
   const config = yield* Config;
-  const dotDiff = yield* DotDiff;
   const executor = yield* CommandExecutor;
-  const repos = yield* dotDiff.getAll({ ...opts, scheduledOnly: true });
 
   const includeBarRepo = Effect.fn("diff.includeBarRepo")(function* (
     repo: DiffRepo,

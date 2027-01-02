@@ -16,6 +16,8 @@ import {
 import { diffBarValue, diffPanelValue } from "../git/commands/Diff.js";
 import { queryGitLog } from "../git/commands/Log.js";
 import { formatCommandError } from "../git/commands/rows.js";
+import { DotDiff } from "../git/services/DotDiff.js";
+import type { DiffRepo } from "../types.js";
 import type { GitSection, GitSnapshot } from "./Rpcs.js";
 
 const decodeJson = Schema.decodeUnknownEffect(
@@ -50,12 +52,29 @@ const make = Effect.gen(function* () {
         ),
       );
 
+    // The bar's quicker scan comes first; the panel's full list follows and
+    // scans only the repositories the bar didn't.
+    const diff = Effect.gen(function* () {
+      const dotDiff = yield* DotDiff;
+      let scanned: readonly DiffRepo[] = [];
+
+      yield* section(
+        "diff",
+        dotDiff.getAll({ scheduledOnly: true }).pipe(
+          Effect.tap((repos) =>
+            Effect.sync(() => {
+              scanned = repos;
+            }),
+          ),
+          Effect.flatMap(diffBarValue),
+        ),
+      );
+      yield* section("panel", diffPanelValue({ scanned }));
+    });
+
     return Effect.all(
       [
-        // The panel's full list follows the bar's quicker scan, as before.
-        section("diff", diffBarValue()).pipe(
-          Effect.andThen(section("panel", diffPanelValue())),
-        ),
+        diff,
         section(
           "log",
           queryGitLog(force).pipe(
