@@ -394,6 +394,29 @@ test("a file restored mid rebase comes back with its conflict, and every side is
   expect(["1", "2", "3"].map((stage) => sh(`git show '${ref}^3:${stage}/gone.md'`))).toEqual(["gone", "ours", "theirs"]);
 });
 
+test("unstaging a file in conflict keeps every side, also one we deleted", async () => {
+  sh("git checkout --quiet -b work && echo theirs > gone.md && echo theirs > file.txt && git commit --quiet -am theirs");
+  sh("git checkout --quiet main && git rm --quiet gone.md && echo ours > file.txt && git commit --quiet -am ours");
+  sh("git merge work >/dev/null 2>&1 || true");
+
+  const recover = await discardAndRecover("restore", { paths: ["gone.md", "file.txt"], staged: true, source: "HEAD~1" });
+
+  expect(sh("git ls-files -u")).toBe("");
+  recover();
+  expect(sh("git show :file.txt")).toBe("ours");
+  expect(sh("git show :gone.md")).toBe("theirs");
+
+  const ref = sh("git for-each-ref --format='%(refname)' refs/dot/saved/");
+
+  expect(sh(`git ls-tree -r --name-only '${ref}^2'`).split("\n")).toEqual([
+    "1/file.txt",
+    "1/gone.md",
+    "2/file.txt",
+    "3/file.txt",
+    "3/gone.md",
+  ]);
+});
+
 test("a worktree mid merge asks", async () => {
   const tree = join(root, "tree");
   sh(`git worktree add --quiet -b work '${tree}'`);
