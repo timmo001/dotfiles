@@ -5,7 +5,7 @@
  */
 import { homedir } from "node:os";
 import { posix } from "node:path";
-import type { BinaryCmd, File as Script, ForClause, IfClause, Node, Redirect, Stmt, Word } from "sh-syntax";
+import type { Assign, BinaryCmd, File as Script, ForClause, IfClause, Node, Redirect, Stmt, Word } from "sh-syntax";
 import { clonesWithProgram, setsFromEnvironment, setsProgram, withoutSettings } from "./git-settings";
 import { withoutText, writesFile } from "./grep-text";
 import { type Call, hidesSubcommand, UNREAD_PREFIX, xargsPlaceholders } from "./ha-subcommand";
@@ -239,6 +239,29 @@ interface Found {
 }
 
 const overBudget = (found: Found): boolean => found.commands.length > MAX_COMMANDS || Date.now() > found.deadline;
+
+/**
+ * The path a substitution prints when it only looks a program up and writes the file's name out, such as
+ * `$(print -l dir-*\/bin/name | tail -n 1)` or `$(find dir -type f -name name | head -1)`.
+ */
+const printedPath = (raw: string): string | undefined => {
+  const inner = /^"?\$\(([^()]*)\)"?$/.exec(raw)?.[1]?.trim();
+
+  if (inner === undefined) return undefined;
+
+  const [command = "", ...pipes] = inner.split("|").map((part) => part.trim());
+
+  if (!pipes.every((part) => /^(?:head|tail)(?: -n ?\d+| -\d+)?$/.test(part))) return undefined;
+
+  const listed = /^(?:print -l|ls -d) ([\w./*@+~,=-]*\/[\w.@+-]+)(?: 2>\/dev\/null)?$/.exec(command)?.[1];
+
+  const [, folder, name] =
+    /^find ([\w./@+~,=-]+?)\/? (?:-maxdepth \d+ )?-type f -name ([\w.@+-]+)(?: 2>\/dev\/null)?$/.exec(command) ?? [];
+
+  const path = listed ?? (folder === undefined || name === undefined ? undefined : `${folder}/${name}`);
+
+  return path?.split("/").includes("..") ? undefined : path;
+};
 
 const ruleFor = (rules: readonly PermissionRule[], command: string): PermissionRule | undefined =>
   rules.findLast((rule) => wildcardMatch("shell", rule.action) && wildcardMatch(command, rule.resource));
@@ -964,9 +987,9 @@ const read = async (
     return words.map((word) => ({ raw: word, value: word, plain: PLAIN_TEXT.test(word) && !word.startsWith("~") }));
   };
 
-  /** The value of a variable where the script uses it: only when the script sets it once, before then. */
-  const assigned = (expansion: string, at: number): Arg | undefined => {
-    const name = /^\$(?:=?(\w+)|\{=?(\w+)\})$/.exec(expansion)?.slice(1).find(Boolean);
+  /** The assignment a variable has where the script uses it: only when the script sets it once, before then. */
+  const assignment = (expansion: string, at: number): Assign | undefined => {
+    const name = /^\$(?:=?(\w+)|\{=?(\w+)\}|\{(\w+)\[@\]\})$/.exec(expansion)?.slice(1).find(Boolean);
 
     if (name === undefined || overBudget(found) || rewritten()) return undefined;
 
@@ -988,22 +1011,74 @@ const read = async (
 
       const assign = assigns.find((item) => item.name?.value === name);
 
-      if (assign?.value === undefined || assign.value === null || assign.append || assign.index) continue;
+      if (assign === undefined || assign.append || assign.index) continue;
 
-      return readWord(assign.value, source);
+      return assign;
     }
 
     return undefined;
   };
 
+  /** A word with each other variable in it filled in, when the script writes that one's value out too. */
+  const filled = (word: Word, depth: number): Arg => {
+    const read = readWord(word, source);
+    const lookup = printedPath(read.raw);
+
+    if (lookup !== undefined) return { raw: lookup, value: lookup, plain: false };
+
+    // Single quotes keep a `$` as it is, and a substitution can't be worked out.
+    if (read.plain || depth > MAX_DEPTH || /'|`|\$\(/.test(read.raw)) return read;
+
+    let unread = false;
+
+    const value = read.value.replace(/\$(?:(\w+)|\{(\w+)\})/g, (written, bare?: string, braced?: string) => {
+      const name = bare ?? braced ?? "";
+
+      if (name === "HOME" || name === "PWD") return written;
+
+      const assign = assignment(`$${name}`, word.start);
+      const inner = assign?.value ? filled(assign.value, depth + 1) : undefined;
+
+      if (inner === undefined || !(inner.plain || inner.raw.startsWith("~/"))) unread = true;
+
+      return inner?.value ?? written;
+    });
+
+    return unread || value === read.value ? read : { raw: value, value, plain: !/[$`*?[{]/.test(value) };
+  };
+
+  /** The value of a variable where the script uses it. */
+  const assigned = (expansion: string, at: number): Arg | undefined => {
+    const value = assignment(expansion, at)?.value;
+
+    return value ? filled(value, 0) : undefined;
+  };
+
   /**
-   * The words a variable holds, when its value is plain text or a path `heldPath` reads. Text with spaces is split
-   * as the shell splits it.
+   * The words a variable holds, when its value is plain text, an array of it or a path `heldPath` reads. Text with
+   * spaces is split as the shell splits it.
    */
   const variable = (arg: Arg, at: number): readonly Arg[] | undefined => {
+    const printed = printedPath(arg.raw);
+
+    if (printed !== undefined) return [{ raw: printed, value: printed, plain: false }];
+
+    const elements = assignment(arg.value, at)?.array?.elems;
+
+    if (elements !== undefined && elements !== null) {
+      const words = elements.flatMap((element) => (element.value ? [filled(element.value, 0)] : []));
+
+      return words.length > 0 && words.every((word) => word.plain) ? words : undefined;
+    }
+
     const value = assigned(arg.value, at);
 
     if (value === undefined) return undefined;
+
+    // A path one of the usual lookups prints, whose file name is written out.
+    const word = assignment(arg.value, at)?.value;
+
+    if (!value.plain && word && printedPath(source(word)) !== undefined) return [value];
 
     const path = heldPath(value);
 
@@ -1335,7 +1410,9 @@ const read = async (
   };
 
   /** The words of `env`, `mise` and `ssh` that hold a command line or move somewhere else. */
-  const ownOptions = async (name: string, words: readonly Arg[], stmt: Stmt, allowed: boolean, place: Place) => {
+  const ownOptions = async (name: string, given: readonly Arg[], stmt: Stmt, allowed: boolean, place: Place) => {
+    let words = given;
+
     // These take `NAME=value` words, which the shell doesn't see as assignments.
     if (/^(?:env|sudo|doas|pkexec)$/.test(name)) {
       for (const word of words) {
@@ -1346,6 +1423,14 @@ const read = async (
     }
 
     if (name === "ssh") {
+      // Options and a host held in variables stand for the words the script gave them: `$=name` is split, and a
+      // `$name` that holds one word is that word.
+      words = words.flatMap((word) => {
+        const held = UNQUOTED_VARIABLE.test(word.raw) ? variable(word, stmt.start) : undefined;
+
+        return held !== undefined && (held.length === 1 || /^\$\{?=/.test(word.raw)) ? held : [word];
+      });
+
       // The remote shell runs what follows the host, joined. Which word the host is takes a table of ssh's
       // options, so the line from each word on is read as that script.
       const quoted = /\s/.test(words.at(-1)?.value ?? "");
