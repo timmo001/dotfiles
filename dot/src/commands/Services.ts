@@ -1237,7 +1237,11 @@ export const collectServiceStatus = Effect.fn("Services.collect")(function* (
       const staleAfter =
         descriptor.staleAfter && Duration.toMillis(descriptor.staleAfter);
 
-      const results = yield* readResults(service, history * 2);
+      // The search reads a unit's whole journal when nothing matches, so only
+      // jobs that run and finish are searched.
+      const results = oneshot
+        ? yield* readResults(service, history * 2)
+        : new Map<string, string>();
 
       const { runs, restarts } = buildRuns(
         yield* readJournal(service, Math.max(200, history * 8)),
