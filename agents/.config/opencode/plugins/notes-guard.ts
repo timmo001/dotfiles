@@ -13,6 +13,7 @@ import {
   stringArg,
   targetIsInsideDirectory,
 } from "../lib/guard-paths";
+import { audited } from "./lib/permission-audit/record";
 
 const PATH_ARG_TOOLS = new Set(["read", "write", "edit", "grep", "glob", "list"]);
 
@@ -46,7 +47,7 @@ export default Plugin.define({
       const block = (tool: string) =>
         Effect.fail(new Tool.Error({ message: message(tool) }));
 
-      yield* context.tool.hook("execute.before", (event) => {
+      yield* context.tool.hook("execute.before", audited(context, "notes-guard", (event) => {
         if (!PATH_ARG_TOOLS.has(event.tool)) return Effect.void;
 
         const args = argRecord(event.input);
@@ -76,6 +77,6 @@ export default Plugin.define({
               Effect.orDie,
               Effect.flatMap((session) => check(session.location.directory)),
             );
-      });
+      }));
     }),
 });

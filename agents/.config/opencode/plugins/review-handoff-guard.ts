@@ -4,6 +4,7 @@
 
 import { Plugin } from "@opencode/plugin/effect";
 import { Effect, Option, Schema, Stream } from "effect";
+import { hinted } from "./lib/permission-audit/record";
 
 const REVIEW_NUDGE =
   "You changed files in this turn but haven't handed the change over. " +
@@ -68,6 +69,11 @@ export default Plugin.define({
             yield* context.session
               .synthetic({ sessionID: event.data.sessionID, text: REVIEW_NUDGE, resume: true })
               .pipe(Effect.ignore);
+
+            yield* hinted(context, event.data.sessionID, {
+              refusedBy: "review-handoff-guard",
+              message: REVIEW_NUDGE,
+            });
           }),
         ),
         Effect.orDie,

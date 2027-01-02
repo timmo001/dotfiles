@@ -10,6 +10,7 @@ search:
     - "generated-artifact-guard"
     - "mcp-repo-gate"
     - "notes-guard"
+    - "permission-audit"
     - "pitchfork-dev-server-guard"
     - "review-handoff-guard"
     - "skill-updates"
@@ -32,6 +33,7 @@ Plugins provide context, evidence, or enforcement hooks for OpenCode. Server plu
 | [`generated-artifact-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/generated-artifact-guard.ts) | Blocks direct mutation of generated dotfiles artefacts |
 | [`mcp-repo-gate`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/mcp-repo-gate.ts) | Per-repo MCP server gating for OpenCode |
 | [`notes-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/notes-guard.ts) | Blocks direct file access to the repository notes vault |
+| [`permission-audit`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/permission-audit.ts) | Keeps a local 90-day audit log of permission prompts, answers, refusals and hints |
 | [`pitchfork-dev-server-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/pitchfork-dev-server-guard.ts) | Enforces a project's declared pitchfork dev-server workflow for agents |
 | [`review-handoff-guard`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/review-handoff-guard.ts) | Nudges a session that goes idle with edited files it hasn't handed over |
 | [`skill-updates`](https://github.com/timmo001/dotfiles/blob/distro/arch-station/agents/.config/opencode/plugins/skill-updates/tui.tsx) | Shows pending update and missing install counts in the prompt footer, from the dot daemon's status file, or `dot updates status --json` while the daemon is down |

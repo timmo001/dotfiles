@@ -4,6 +4,7 @@
 
 import { resolve } from "node:path";
 import { Plugin } from "@opencode/plugin/effect";
+import type { PermissionEvaluation } from "@opencode/plugin/effect/permission";
 import { Tool } from "@opencode/schema/tool";
 import { Effect, Option, Result, Schema } from "effect";
 import { argRecord, stringArg } from "../lib/guard-paths";
@@ -45,6 +46,8 @@ import {
   runCliOutput,
   strictToolInput,
 } from "./lib/cli-tools/tool";
+import { blockedDenial } from "./lib/permission-audit/prompts";
+import { callFields, claimRefusal, hinted, refused } from "./lib/permission-audit/record";
 
 /** A tool result's content with a note for the agent added at the end. */
 const withNote = (content: Tool.Result["content"], note: string) =>
@@ -190,11 +193,18 @@ export default Plugin.define({
             const output = yield* prepared.run;
             const { redirect } = prepared;
 
-            if (redirect !== undefined)
-              redirectNotes.set(call.id, [
-                ...(redirectNotes.get(call.id) ?? []),
-                `cli-tools: ${namespace.command}.${tool.name} ran tools.${redirect.namespace}.${redirect.tool}(${JSON.stringify(redirect.input)}) instead, since ${redirect.reason}. Call that directly next time.`,
-              ]);
+            if (redirect !== undefined) {
+              const note = `cli-tools: ${namespace.command}.${tool.name} ran tools.${redirect.namespace}.${redirect.tool}(${JSON.stringify(redirect.input)}) instead, since ${redirect.reason}. Call that directly next time.`;
+
+              redirectNotes.set(call.id, [...(redirectNotes.get(call.id) ?? []), note]);
+              yield* hinted(context, call.sessionID, {
+                agent: call.agent,
+                call: call.id,
+                action: `${namespace.command}.${tool.name}`,
+                refusedBy: "cli-tools",
+                message: note,
+              });
+            }
 
             return { output };
           });
@@ -388,6 +398,19 @@ export default Plugin.define({
       // route, is denied with that route: the agent retries instead of waiting on a prompt. One the rules list
       // under `shell.listed` gets a prompt of its own, raised here, after every deny. Requests the rules
       // themselves deny never reach this hook, so they carry no message.
+      // Each denial goes in the audit log once.
+      const recordDenial = (event: PermissionEvaluation) =>
+        claimRefusal(event.sessionID, event.source?.id, event.action, event.resources)
+          ? refused(context, event.sessionID, {
+              agent: event.agent,
+              call: event.source?.id,
+              action: event.action,
+              resources: event.resources,
+              refusedBy: "cli-tools",
+              message: event.message,
+            })
+          : Effect.void;
+
       yield* context.permission.hook("evaluate", (event) =>
         Effect.gen(function* () {
           if (event.action !== "shell" || event.effect === "deny") return;
@@ -446,6 +469,7 @@ export default Plugin.define({
             if (isUpkeepRun(metadata)) {
               event.effect = "deny";
               event.message = "The permission rules of this run couldn't be read, so the command is refused.";
+              yield* recordDenial(event);
 
               return;
             }
@@ -453,7 +477,11 @@ export default Plugin.define({
 
           const unapproved = verdict.listed.filter((command) => !call?.approved.has(command));
 
-          if (unapproved.length === 0) return;
+          if (unapproved.length === 0) {
+            if (verdict.effect === "deny") yield* recordDenial(event);
+
+            return;
+          }
 
           // Denied until approved, so that whatever stops the prompt leaves the command refused.
           event.effect = "deny";
@@ -472,8 +500,15 @@ export default Plugin.define({
             .pipe(
               Effect.matchEffect({
                 onFailure: (error) =>
-                  Effect.sync(() => {
+                  Effect.suspend(() => {
                     event.message = error.message;
+
+                    // A rejected prompt is already an answer in the log; only a deny rule is a refusal.
+                    if (blockedDenial(error) !== undefined) return recordDenial(event);
+
+                    claimRefusal(event.sessionID, event.source?.id, event.action, event.resources);
+
+                    return Effect.void;
                   }),
                 onSuccess: () =>
                   Effect.sync(() => {
@@ -548,6 +583,8 @@ export default Plugin.define({
           if (nudge === undefined) return;
 
           event.result = { ...event.result, content: withNote(event.result.content, nudge) };
+
+          yield* hinted(context, event.sessionID, { ...callFields(event), refusedBy: "cli-tools", message: nudge });
         }),
       );
 

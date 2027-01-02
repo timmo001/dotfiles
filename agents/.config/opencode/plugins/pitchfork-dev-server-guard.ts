@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { argRecord, stringArg } from "../lib/guard-paths";
 import { createToast } from "./lib/toast";
+import { audited, callFields, hinted } from "./lib/permission-audit/record";
 
 interface PitchforkProject {
   readonly root: string;
@@ -291,7 +292,7 @@ export default Plugin.define({
       const redirects = new Map<Tool.CallID, RedirectNotice>();
       const showToast = yield* createToast;
 
-      yield* context.tool.hook("execute.before", (event) =>
+      yield* context.tool.hook("execute.before", audited(context, "pitchfork-dev-server-guard", (event) =>
         Effect.gen(function* () {
           if (event.tool !== "shell" && event.tool !== "bash") return;
 
@@ -326,11 +327,11 @@ export default Plugin.define({
             variant: "info",
             duration: 5000,
           });
-        }).pipe(Effect.provide(NodeFileSystem.layer)),
+        }).pipe(Effect.provide(NodeFileSystem.layer))),
       );
 
       yield* context.tool.hook("execute.after", (event) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           if (event.tool !== "shell" && event.tool !== "bash") return;
 
           const notice = redirects.get(event.id);
@@ -360,6 +361,13 @@ export default Plugin.define({
               pitchfork_dev_server_guard: notice,
             },
           };
+
+          yield* hinted(context, event.sessionID, {
+            ...callFields(event),
+            resources: [notice.command],
+            refusedBy: "pitchfork-dev-server-guard",
+            message,
+          });
         }),
       );
     }),
