@@ -42,6 +42,16 @@ const prepare = (namespace: ClientNamespace, name: string, input: CliInput, dire
 const call = async (namespace: ClientNamespace, name: string, input: CliInput, directory = repo) =>
   Effect.runPromise((await prepare(namespace, name, input, directory)).run);
 
+const failure = async (run: Promise<unknown>) => {
+  try {
+    await run;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  throw new Error("Expected call to fail");
+};
+
 const git = (...args: string[]) => Bun.$`git ${args}`.cwd(repo).quiet().text();
 
 beforeAll(async () => {
@@ -85,7 +95,7 @@ describe("git.ls_tree and rev_parse", () => {
 
     expect(await call(gitNamespace, "rev_parse", { rev: "HEAD" })).toEqual({ HEAD: sha });
     expect(await call(gitNamespace, "rev_parse", { revs: ["main"] })).toEqual({ main: sha });
-    await expect(call(gitNamespace, "rev_parse", {})).rejects.toThrow("needs rev or revs");
+    expect(await failure(call(gitNamespace, "rev_parse", {}))).toContain("needs rev or revs");
   });
 });
 
@@ -99,7 +109,7 @@ describe("git.config", () => {
     expect(await call(gitNamespace, "config", { key: "user.name", scope: "local" })).toBe("Test");
     expect(await call(gitNamespace, "config", { key: "no.such" })).toBeNull();
     expect(await call(gitNamespace, "config", { key: "no.such", all: true })).toEqual([]);
-    await expect(call(gitNamespace, "config", {})).rejects.toThrow("needs a key");
+    expect(await failure(call(gitNamespace, "config", {}))).toContain("needs a key");
   });
 
   test("redacts credentials, listing or getting", async () => {
@@ -114,7 +124,7 @@ describe("git.config", () => {
   });
 
   test("takes no value to write", async () => {
-    await expect(call(gitNamespace, "config", { key: "user.name", value: "Other" })).rejects.toThrow("Invalid input");
+    expect(await failure(call(gitNamespace, "config", { key: "user.name", value: "Other" }))).toContain("Invalid input");
   });
 });
 
@@ -161,12 +171,12 @@ describe("git.push", () => {
   test.each(["+main", "+main:main", ":main", "main:+x", "-f", "--delete", "refs/heads/*:refs/heads/*", ""])(
     "refuses the refspec %p",
     async (refspec) => {
-      await expect(prepare(gitNamespace, "push", { refspecs: [refspec] })).rejects.toThrow("Invalid input");
+      expect(await failure(prepare(gitNamespace, "push", { refspecs: [refspec] }))).toContain("Invalid input");
     },
   );
 
   test.each(["force", "delete", "mirror", "all"])("has no %s input", async (name) => {
-    await expect(prepare(gitNamespace, "push", { [name]: true })).rejects.toThrow("Invalid input");
+    expect(await failure(prepare(gitNamespace, "push", { [name]: true }))).toContain("Invalid input");
   });
 
   test("names the repository and branches it pushes", async () => {
@@ -199,7 +209,7 @@ describe("git.push", () => {
     const pushed = (await git("rev-parse", "HEAD")).trim();
 
     await git("commit", "-q", "--amend", "-m", "rewritten");
-    await expect(call(gitNamespace, "push", { remote: "origin" })).rejects.toThrow("rejected");
+    expect(await failure(call(gitNamespace, "push", { remote: "origin" }))).toContain("rejected");
     expect((await Bun.$`git -C ${remote} rev-parse main`.text()).trim()).toBe(pushed);
   });
 });
@@ -254,7 +264,7 @@ describe("systemd scope", () => {
     async (name) => {
       const input: CliInput = name === "daemon_reload" ? { scope: "system" } : { unit: "a.service", scope: "system" };
 
-      await expect(prepare(systemdNamespace, name, input)).rejects.toThrow("Invalid input");
+      expect(await failure(prepare(systemdNamespace, name, input))).toContain("Invalid input");
     },
   );
 });
@@ -291,25 +301,25 @@ describe("sqlite.query", () => {
   });
 
   test("writes, attaches and reads no other files", async () => {
-    await expect(query({ sql: "insert into t values (4)" })).rejects.toThrow("readonly");
-    await expect(query({ sql: `attach database '${join(root, "private", "token.db")}' as other` })).rejects.toThrow(
+    expect(await failure(query({ sql: "insert into t values (4)" }))).toContain("readonly");
+    expect(await failure(query({ sql: `attach database '${join(root, "private", "token.db")}' as other` }))).toContain(
       "safe mode",
     );
-    await expect(query({ sql: "select readfile('a.txt')" })).rejects.toThrow("sqlite3 exited");
+    expect(await failure(query({ sql: "select readfile('a.txt')" }))).toContain("sqlite3 exited");
   });
 
   test.each([".shell id", "select 1;\n  .dump", "select 1;\r.tables"])("runs no dot-command in %p", async (sql) => {
-    await expect(query({ sql })).rejects.toThrow("Dot-commands");
+    expect(await failure(query({ sql }))).toContain("Dot-commands");
   });
 
   test("refuses a result over the cap", async () => {
-    await expect(query({ sql: "select printf('%.*c', 3000000, 'x') as big" })).rejects.toThrow("Add a LIMIT");
+    expect(await failure(query({ sql: "select printf('%.*c', 3000000, 'x') as big" }))).toContain("Add a LIMIT");
   });
 
   test("stops at its timeout", async () => {
     const sql = "with recursive r(n) as (select 1 union all select n + 1 from r) select count(*) from r";
 
-    await expect(query({ sql, timeoutSeconds: 1 })).rejects.toThrow("timed out after 1s");
+    expect(await failure(query({ sql, timeoutSeconds: 1 }))).toContain("timed out after 1s");
   }, 20_000);
 
   test("asks about the database's directory and reports what it reads", async () => {
@@ -321,10 +331,10 @@ describe("sqlite.query", () => {
   });
 
   test("refuses protected files, through links too, and what isn't a file", async () => {
-    await expect(query({ database: "linked.db", sql: "select 1" })).rejects.toThrow("Do not read");
-    await expect(query({ database: "sub", sql: "select 1" })).rejects.toThrow("not a regular file");
-    await expect(query({ database: "/dev/null", sql: "select 1" })).rejects.toThrow("not a regular file");
-    await expect(query({ database: "missing.db", sql: "select 1" })).rejects.toThrow("No database");
+    expect(await failure(query({ database: "linked.db", sql: "select 1" }))).toContain("Do not read");
+    expect(await failure(query({ database: "sub", sql: "select 1" }))).toContain("not a regular file");
+    expect(await failure(query({ database: "/dev/null", sql: "select 1" }))).toContain("not a regular file");
+    expect(await failure(query({ database: "missing.db", sql: "select 1" }))).toContain("No database");
     expect(blockedFilePath(join(repo, ".env"), repo, [])).toContain(".env");
   });
 
