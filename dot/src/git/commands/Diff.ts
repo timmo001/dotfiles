@@ -5,6 +5,7 @@ import { DotDiff, type DiffScanOptions } from "../services/DotDiff.js";
 import { OutputLog } from "../../services/OutputLog.js";
 import { managedGitRepoForPath } from "../../services/GitConfig.js";
 import { displayPath } from "../../lib/paths.js";
+import { failureLine, fetchFailures } from "../../lib/fetchFailures.js";
 import { cliStyler, colorEnabled } from "../../lib/ansi.js";
 import type { DiffRepo } from "../../types.js";
 import { textLooksLikeBotActivity } from "../services/botActivity.js";
@@ -160,6 +161,10 @@ export const diffRaw = (opts?: DiffScanOptions) =>
     const executor = yield* CommandExecutor;
     const log = yield* OutputLog;
     const repos = yield* dotDiff.getAll(opts);
+
+    for (const failure of fetchFailures(repos))
+      yield* log.warn(`Could not fetch ${failureLine(failure)}`);
+
     const style = cliStyler();
     const color = `color.ui=${colorEnabled() ? "always" : "never"}`;
 

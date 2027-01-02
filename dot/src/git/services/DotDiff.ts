@@ -13,14 +13,13 @@ import { createHash } from "crypto";
 import type { DiffRepo, Repo, RepoCategory } from "../../types.js";
 import { CommandExecutor } from "../../services/CommandExecutor.js";
 import { Config } from "../../services/Config.js";
-import { OutputLog } from "../../services/OutputLog.js";
 import {
   gitCurrentBranch,
   gitRemoteOutput,
   isGitRepo,
   isRemoteTimeout,
 } from "../../lib/git.js";
-import { CACHE_DIR, displayPath } from "../../lib/paths.js";
+import { CACHE_DIR } from "../../lib/paths.js";
 import { ENV, envInt, envString } from "../../lib/env.js";
 import { isWorkTime } from "../../lib/workTime.js";
 import {
@@ -64,6 +63,8 @@ export function parseBranchStatus(output: string) {
 
 const FETCH_TTL_SECONDS = envInt(ENV.DOT_FETCH_TTL_SECONDS, 300);
 
+const FAILED_FETCH_TTL_SECONDS = 60;
+
 const FETCH_TIMEOUT_SECONDS = 20;
 
 const FETCH_TIMEOUT = Duration.seconds(FETCH_TIMEOUT_SECONDS);
@@ -82,13 +83,18 @@ function fetchCacheFile(repoPath: string, upstreamRef: string): string {
   return join(FETCH_CACHE_DIR, cacheKey);
 }
 
-/** Check if a fetch is needed based on TTL cache */
+/**
+ * Check if a fetch is needed based on TTL cache. A cached attempt that failed
+ * carries its error, and is retried sooner.
+ */
 const shouldFetch = Effect.fn("DotDiff.shouldFetch")(function* (
   repoPath: string,
   upstreamRef: string,
   nowSeconds: number,
 ) {
-  if (FETCH_TTL_SECONDS <= 0) return true;
+  const miss = { fetch: true, error: null };
+
+  if (FETCH_TTL_SECONDS <= 0) return miss;
 
   const fs = yield* FileSystem.FileSystem;
 
@@ -96,30 +102,38 @@ const shouldFetch = Effect.fn("DotDiff.shouldFetch")(function* (
     .makeDirectory(FETCH_CACHE_DIR, { recursive: true })
     .pipe(Effect.orDie);
 
-  const lastAttempt = yield* fs
+  const cached = yield* fs
     .readFileString(fetchCacheFile(repoPath, upstreamRef))
     .pipe(
-      Effect.map((content) => parseInt(content.trim(), 10)),
       // Cache miss or unreadable — proceed with fetch
-      Effect.orElseSucceed(() => NaN),
+      Effect.orElseSucceed(() => ""),
     );
 
-  if (!isNaN(lastAttempt) && nowSeconds - lastAttempt < FETCH_TTL_SECONDS) {
+  const [attempted = "", ...rest] = cached.split("\n");
+  const lastAttempt = parseInt(attempted, 10);
+  const error = rest.join("\n").trim() || null;
+
+  const ttl = error
+    ? Math.min(FAILED_FETCH_TTL_SECONDS, FETCH_TTL_SECONDS)
+    : FETCH_TTL_SECONDS;
+
+  if (!isNaN(lastAttempt) && nowSeconds - lastAttempt < ttl) {
     log(
-      `${repoPath}: fetch cache hit (${nowSeconds - lastAttempt}s < ${FETCH_TTL_SECONDS}s TTL)`,
+      `${repoPath}: fetch cache hit (${nowSeconds - lastAttempt}s < ${ttl}s TTL)`,
     );
 
-    return false;
+    return { fetch: false, error };
   }
 
-  return true;
+  return miss;
 });
 
-/** Record a fetch attempt timestamp in the TTL cache */
+/** Record a fetch attempt, and why it failed, in the TTL cache */
 const recordFetch = Effect.fn("DotDiff.recordFetch")(function* (
   repoPath: string,
   upstreamRef: string,
   nowSeconds: number,
+  error: string | null = null,
 ) {
   if (FETCH_TTL_SECONDS <= 0) return;
 
@@ -129,7 +143,7 @@ const recordFetch = Effect.fn("DotDiff.recordFetch")(function* (
     Effect.andThen(
       fs.writeFileString(
         fetchCacheFile(repoPath, upstreamRef),
-        `${nowSeconds}\n`,
+        `${nowSeconds}\n${error ?? ""}\n`,
       ),
     ),
     // Non-fatal — cache write failure doesn't block diff
@@ -194,7 +208,6 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
     Effect.gen(function* () {
       const config = yield* Config;
       const executor = yield* CommandExecutor;
-      const outputLog = yield* OutputLog;
       const platform = NodeServices.layer;
       const fs = yield* FileSystem.FileSystem;
 
@@ -391,23 +404,28 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
                 )
             : parsed.upstream;
 
+        let fetchError: string | null = null;
+
         if (upstream) {
           // Fetch from remote to ensure tracking ref is up to date (TTL-cached)
           const nowSeconds = Math.floor(
             (yield* Clock.currentTimeMillis) / 1000,
           );
 
-          const fetching = yield* shouldFetch(
+          const cached = yield* shouldFetch(
             repoPath,
             upstream,
             nowSeconds,
           ).pipe(Effect.provideService(FileSystem.FileSystem, fs));
 
+          const fetching = cached.fetch;
+          fetchError = cached.error;
+
           if (fetching) {
             const [remoteName] = upstream.split("/", 1);
             const remoteBranch = upstream.slice(remoteName.length + 1);
 
-            const fetchError = (target: readonly string[]) =>
+            const attempt = (target: readonly string[]) =>
               gitRemoteOutput(
                 ["fetch", "--quiet", ...target],
                 { cwd: repoPath },
@@ -418,21 +436,29 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
                 Effect.provideService(CommandExecutor, executor),
               );
 
-            const branchError = yield* fetchError([remoteName, remoteBranch]);
+            const branchError = yield* attempt([remoteName, remoteBranch]);
 
             // Fallback: fetch without branch if specific branch fetch failed
-            const error =
+            fetchError =
               branchError && !isRemoteTimeout(branchError)
-                ? yield* fetchError([remoteName])
+                ? yield* attempt([remoteName])
                 : branchError;
 
-            if (error && isRemoteTimeout(error)) {
-              yield* outputLog.warn(
-                `Fetch timed out after ${FETCH_TIMEOUT_SECONDS}s for ${name}: ${displayPath(repoPath)}`,
-              );
-            }
+            // An upstream that's a local branch has no remote to fail.
+            if (
+              fetchError &&
+              (yield* executor
+                .run("git", ["rev-parse", "--symbolic-full-name", "@{u}"], {
+                  cwd: repoPath,
+                })
+                .pipe(
+                  Effect.map((ref) => ref.startsWith("refs/heads/")),
+                  Effect.orElseSucceed(() => false),
+                ))
+            )
+              fetchError = null;
 
-            yield* recordFetch(repoPath, upstream, nowSeconds).pipe(
+            yield* recordFetch(repoPath, upstream, nowSeconds, fetchError).pipe(
               Effect.provideService(FileSystem.FileSystem, fs),
             );
           }
@@ -458,6 +484,7 @@ export class DotDiff extends Context.Service<DotDiff, DotDiffService>()(
           modified,
           ahead,
           behind,
+          ...(fetchError && { fetchError }),
         };
       });
 

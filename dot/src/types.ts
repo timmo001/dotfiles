@@ -35,6 +35,8 @@ export interface DiffRepo {
   readonly ahead: number;
   /** Number of commits behind upstream */
   readonly behind: number;
+  /** The failed fetch's message, when `behind` may be out of date. */
+  readonly fetchError?: string;
 }
 
 // --- GitHub notification types ---

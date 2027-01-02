@@ -33,6 +33,8 @@ export const DotStatus = Schema.Struct({
   pending: Schema.Array(Schema.String),
   /** Repositories behind their upstream whose local work blocks the pull. */
   blocked: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Repositories that couldn't be fetched, so their state is out of date. */
+  unfetched: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 /** Dotfiles check result. */
@@ -112,10 +114,13 @@ export interface PendingStatus extends Schema.Schema.Type<
   typeof PendingStatus
 > {}
 
-/** Read the items `dot update --check` lists under its "N <kind> updates:" heading. */
-const listedItems = (output: string, kind: "pending" | "blocked") => {
+/** Read the items `dot update --check` lists under its "N <kind>:" heading. */
+const listedItems = (
+  output: string,
+  kind: "pending updates" | "blocked updates" | "fetch failures",
+) => {
   const all = output.split("\n").map((line) => line.trim());
-  const heading = new RegExp(`^\\d+ ${kind} updates:$`);
+  const heading = new RegExp(`^\\d+ ${kind}:$`);
   const start = all.findIndex((line) => heading.test(line));
 
   if (start === -1) return [];
@@ -126,7 +131,7 @@ const listedItems = (output: string, kind: "pending" | "blocked") => {
     (line) =>
       line === "" ||
       line.startsWith("Run `dot ") ||
-      /^\d+ \w+ updates:$/.test(line),
+      /^\d+ (?:\w+ updates|fetch failures):$/.test(line),
   );
 
   return end === -1 ? items : items.slice(0, end);
@@ -140,17 +145,32 @@ export const dotfiles = Effect.fn("PendingUpdates.dotfiles")(function* (
   timeout: number,
 ) {
   const result = yield* query("dot", ["up", "--check-all"], timeout);
+  const unfetched = listedItems(result.stdout, "fetch failures");
+
+  // Exit 2 for failed fetches alone still checked everything else; those
+  // are listed by name instead of making every dotfiles stage unavailable.
+  const fetchesOnly =
+    unfetched.length > 0 &&
+    !`${result.stdout}${result.stderr}`.includes("Could not check ");
 
   const state = Match.value(result.code).pipe(
     Match.when(0, () => "current" as const),
     Match.when(10, () => "available" as const),
+    Match.when(
+      (code) => code === 2 && fetchesOnly,
+      () => "current" as const,
+    ),
     Match.orElse(() => "unknown" as const),
   );
 
   return {
     state,
-    pending: state === "available" ? listedItems(result.stdout, "pending") : [],
-    blocked: listedItems(result.stdout, "blocked"),
+    pending:
+      state === "available"
+        ? listedItems(result.stdout, "pending updates")
+        : [],
+    blocked: listedItems(result.stdout, "blocked updates"),
+    unfetched,
   } satisfies DotStatus;
 });
 
@@ -527,6 +547,8 @@ export interface PendingGroup {
   readonly unknown: boolean;
   /** Why the check couldn't run, when it says. */
   readonly reason?: string;
+  /** Checkouts that couldn't be fetched, one line each. */
+  readonly unfetched?: readonly string[];
 }
 
 const plural = (count: number, word: string) =>
@@ -547,6 +569,7 @@ export const pendingGroups = (
     missing: [],
     blocked: status.dot.blocked ?? [],
     unknown: status.dot.state === "unknown",
+    unfetched: status.dot.unfetched,
   },
   {
     id: "skills",

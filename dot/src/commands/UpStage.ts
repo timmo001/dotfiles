@@ -48,6 +48,7 @@ import {
 } from "../lib/podman.js";
 import { plural } from "../lib/runSummary.js";
 import { trustRepoMiseConfigs } from "../lib/miseTrust.js";
+import { failureLine, fetchFailures } from "../lib/fetchFailures.js";
 import { syncNotesRepositoryDirectories } from "../lib/notesRepositoryDirectories.js";
 import { cloneMissingGitConfigRepos } from "../lib/privateGitRepos.js";
 import { formatCause } from "../lib/schema.js";
@@ -315,6 +316,15 @@ const reposStage = (paths: readonly string[]) =>
     yield* trustRepoMiseConfigs(cloned);
 
     const repos = yield* (yield* DotDiff).getAll();
+
+    for (const failure of fetchFailures(
+      repos.filter((repo) => repo.category !== "dotfiles"),
+    )) {
+      const line = `Could not fetch ${failureLine(failure)}`;
+
+      yield* log.warn(line);
+      actions.push(warn(line));
+    }
 
     const checked = yield* Effect.forEach(
       repos.filter((repo) => repo.category !== "dotfiles" && repo.behind > 0),

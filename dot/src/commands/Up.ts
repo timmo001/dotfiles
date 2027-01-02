@@ -12,6 +12,11 @@ import { isAgent } from "../lib/agent.js";
 import { cliStyler, type Styler } from "../lib/ansi.js";
 import { writeText } from "../git/commands/rows.js";
 import { gitOutput } from "../lib/git.js";
+import {
+  failureLine,
+  failureName,
+  fetchFailures,
+} from "../lib/fetchFailures.js";
 import { plural } from "../lib/runSummary.js";
 import { renderTable, truncate, type Cell } from "../lib/table.js";
 import { SKILLS_CHECKOUT } from "../lib/skillsMaintenance.js";
@@ -345,6 +350,8 @@ interface PendingRow {
   readonly group: string;
   /** A pending work line, split into item and change. */
   readonly line?: string;
+  /** The item shown when there's no work line, such as a repository not fetched. */
+  readonly item?: string;
   /** The change shown when there's no work line. */
   readonly change?: Cell;
 }
@@ -364,7 +371,7 @@ const pendingTable = (
       group: row.group,
       cells:
         row.line === undefined
-          ? ["", row.change ?? ""]
+          ? [row.item ?? "", row.change ?? ""]
           : workCells(style, row.line),
     })),
     style,
@@ -638,14 +645,44 @@ const checkOverview = Effect.gen(function* () {
   const style = cliStyler();
   let unavailable = false;
 
+  // A checkout that couldn't be fetched may be behind, so its group never
+  // reads as up to date.
+  const unfetched = fetchFailures(repos);
+
+  const unfetchedRows = (group: UpGroup) =>
+    group !== "dotfiles" && group !== "repos"
+      ? []
+      : unfetched.flatMap((failure): PendingRow[] => {
+          const inGroup = failure.repos.filter(
+            (repo) =>
+              CORE_CHECK_CATEGORIES.has(repo.category) ===
+              (group === "dotfiles"),
+          );
+
+          return inGroup.length === 0
+            ? []
+            : [
+                {
+                  group: GROUP_INFO[group].title,
+                  item: failureName({ ...failure, repos: inGroup }),
+                  change: { text: "fetch failed", paint: style.warn },
+                },
+              ];
+        });
+
   const rows = UP_GROUPS.flatMap((group): PendingRow[] => {
     const sources = CHECK_SOURCES[group];
     const title = GROUP_INFO[group].title;
 
     if (sources === undefined) return [];
 
+    const notFetched = unfetchedRows(group);
+
     if (work[group].length > 0)
-      return work[group].map((line) => ({ group: title, line }));
+      return [
+        ...work[group].map((line) => ({ group: title, line })),
+        ...notFetched,
+      ];
 
     if (sources.some((id) => failed.has(id))) {
       unavailable = true;
@@ -662,11 +699,18 @@ const checkOverview = Effect.gen(function* () {
       }));
     }
 
+    if (notFetched.length > 0) return notFetched;
+
     return [{ group: title, change: { text: "up to date", paint: style.dim } }];
   });
 
   for (const line of pendingTable(style, "Updates", rows))
     yield* log.info(line);
+
+  for (const failure of unfetched) {
+    unavailable = true;
+    yield* log.warn(`Could not fetch ${failureLine(failure)}`);
+  }
 
   const hasWork = UP_GROUPS.some((group) => work[group].length > 0);
 

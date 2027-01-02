@@ -27,6 +27,7 @@ import {
 } from "../lib/skillsMaintenance.js";
 import { cloneMissingGitConfigRepos } from "../lib/privateGitRepos.js";
 import { ensureGlobalHkHooks } from "../lib/gitHooks.js";
+import { failureLine, fetchFailures } from "../lib/fetchFailures.js";
 import { trustRepoMiseConfigs } from "../lib/miseTrust.js";
 import { loadPrivatePackageRepoConfig } from "../doctor/checks/packages.js";
 import { cliStyler } from "../lib/ansi.js";
@@ -1238,6 +1239,7 @@ export const updateCheck = (opts?: UpdateCheckOptions) =>
     );
     const pending: string[] = [];
     const blocked: string[] = [];
+    const unfetched = fetchFailures(scoped).map(failureLine);
     let failed = false;
 
     for (const repo of scoped) {
@@ -1280,17 +1282,25 @@ export const updateCheck = (opts?: UpdateCheckOptions) =>
     }
 
     const reportBlocked = Effect.gen(function* () {
-      if (blocked.length === 0) return;
+      if (blocked.length > 0) {
+        yield* log.info(`${blocked.length} blocked updates:`);
 
-      yield* log.info(`${blocked.length} blocked updates:`);
+        for (const item of blocked) {
+          yield* log.info(`  ${item}`);
+        }
+      }
 
-      for (const item of blocked) {
+      if (unfetched.length === 0) return;
+
+      yield* log.info(`${unfetched.length} fetch failures:`);
+
+      for (const item of unfetched) {
         yield* log.info(`  ${item}`);
       }
     });
 
     if (pending.length === 0) {
-      if (failed) {
+      if (failed || unfetched.length > 0) {
         yield* Effect.sync(() => {
           process.exitCode = UPDATE_CHECK_ERROR_EXIT;
         });
@@ -1487,6 +1497,13 @@ export const update = (updateOpts?: UpdateOptions) =>
             );
           }
 
+          const unfetched = fetchFailures(repos).map(failureLine);
+
+          for (const line of unfetched) {
+            yield* log.warn(`Could not fetch ${line}`);
+            pullRecap.push(warn(`Could not fetch ${line}`));
+          }
+
           // Race the best-effort branch refresh against the pull: whichever finishes
           // first, the update continues. `git remote set-head --auto` re-points each
           // repo's local <remote>/HEAD at the remote default branch (so a rename does
@@ -1560,7 +1577,7 @@ export const update = (updateOpts?: UpdateOptions) =>
                       ),
                     );
                   }
-                } else {
+                } else if (unfetched.length === 0) {
                   yield* log.success("All repositories are up to date");
                 }
               } else {

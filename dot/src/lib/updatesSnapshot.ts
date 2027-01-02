@@ -16,6 +16,7 @@ import {
   groupLines,
   hasWork,
   pendingGroups,
+  type PendingGroup,
   PendingStatus,
   skills,
   tools,
@@ -84,21 +85,34 @@ export const updatesPaths = (cacheDir?: string) => {
 const render = (status: PendingStatus) => {
   const groups = pendingGroups(status);
 
+  // A failed fetch leaves a group as unsure as a check that couldn't run.
+  const unsure = (group: PendingGroup) =>
+    group.unknown || (group.unfetched?.length ?? 0) > 0;
+
+  const failures = (group: PendingGroup) =>
+    (group.unfetched ?? []).map((line) => `Could not fetch ${line}`);
+
   const attention = groups.flatMap((group) => {
     const count = group.pending.length + group.missing.length;
     const blocked = group.blocked.length > 0 ? "!" : "";
 
     if (count > 0 || blocked) return [`${group.icon} ${count}${blocked}`];
 
-    return group.unknown ? [`${group.icon} ?`] : [];
+    return unsure(group) ? [`${group.icon} ?`] : [];
   });
 
   const tooltip = groups
     .map((group) => {
-      if (hasWork(group) || group.blocked.length > 0) {
+      if (
+        hasWork(group) ||
+        group.blocked.length > 0 ||
+        group.unfetched?.length
+      ) {
         return [
           `${group.title}:`,
-          ...groupLines(group).map((line) => `  ${line}`),
+          ...[...failures(group), ...groupLines(group)].map(
+            (line) => `  ${line}`,
+          ),
         ].join("\n");
       }
 
@@ -121,7 +135,7 @@ const render = (status: PendingStatus) => {
     text:
       total > 0 || blocked
         ? `${DOT_ICON} ${total}${blocked}`
-        : groups.some((group) => group.unknown)
+        : groups.some(unsure)
           ? `${DOT_ICON} ?`
           : DOT_ICON,
     tooltip: working ? `${tooltip}\n\nClick to run dot up` : tooltip,
@@ -131,7 +145,7 @@ const render = (status: PendingStatus) => {
       ? "updates-missing"
       : working
         ? "updates"
-        : groups.some((group) => group.unknown)
+        : groups.some(unsure)
           ? "updates-unknown"
           : "updates-current",
   };
