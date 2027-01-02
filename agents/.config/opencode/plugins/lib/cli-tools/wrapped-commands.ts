@@ -1874,6 +1874,11 @@ const TERMCTRL_RULE = /^termctrl \*$/;
 // What can put a link where a later `termctrl` writes.
 const LINKS = /^(?:ln|cp|mv|rsync|tar|unzip|bsdtar|git)$/;
 
+// The ask for `gh` over `ssh`, which its pattern also gives a word that only ends in it, such as `high `.
+const GH_OVER_SSH = /^ssh \*gh \*$/;
+
+const GH_WORD = /(?<![\w-])gh(?![\w-])/;
+
 // `HOME` named other than to read it, so `$HOME` may not be the home folder.
 const HOME_SET = /(?<![$\w]|\$\{)HOME(?!\w)/;
 
@@ -2110,10 +2115,23 @@ const judgeReading = async (
     found.commands.filter(keeps).flatMap(({ text }) => (withheld.has(spaced(text)) ? [] : [spaced(text)])),
   );
 
+  // Whether only a word that ends in `gh` made this ask: the other rules let it run, and what it runs is read.
+  const midWord = (command: string) =>
+    textOnly &&
+    !GH_WORD.test(command) &&
+    asksForForm(command, GH_OVER_SSH) &&
+    evaluateRules(
+      rules.filter((rule) => !GH_OVER_SSH.test(rule.resource)),
+      "shell",
+      command,
+    ) === "allow";
+
   const commands = found.commands.map((command) => {
     const applying = heeded(command.blanked);
 
-    const own = kept.has(spaced(command.text)) && shellEffect(applying, command) !== "deny";
+    const own =
+      (kept.has(spaced(command.text)) || (midWord(command.text) && midWord(command.unquoted))) &&
+      shellEffect(applying, command) !== "deny";
 
     // A `git` that runs without its harmless settings and what it looks for is listed for neither.
     const plainGit = textOnly && command.blanked?.startsWith("git ") === true && passes(command.blanked);
@@ -2215,8 +2233,9 @@ const judgeReading = async (
 
     if (blanked === undefined || judge(resource) !== "ask") return false;
 
+    // A `git` that only lost its settings reads the same wherever its output goes.
     return blanked.startsWith("git ")
-      ? textOnly && passes(blanked)
+      ? (textOnly || !/ _(?= |$)/.test(blanked)) && passes(blanked)
       : evaluateRules(heeded(blanked), "shell", resource) === "allow";
   };
 
@@ -2251,6 +2270,7 @@ const judgeReading = async (
       runsOnly(resource) ||
       prompted.has(spaced(bare)) ||
       terminal ||
+      midWord(resource.trim()) ||
       onlyText(resource) ||
       onlyBody(resource)
     );
