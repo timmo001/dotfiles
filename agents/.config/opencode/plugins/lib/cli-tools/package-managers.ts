@@ -1,5 +1,18 @@
-import { Effect, Layer, Schema } from "effect";
-import { type ClientNamespace, type ClientTool, clientTools, commandExists, runCli, runCliOutput } from "./tool";
+import { Layer, Schema } from "effect";
+import {
+  type ClientContext,
+  type ClientNamespace,
+  type ClientTool,
+  clientTools,
+  commandExists,
+  type Environment,
+  environment,
+  Operand,
+  runCliOutput,
+  runToEnd,
+  shellLine,
+  withEnvironment,
+} from "./tool";
 
 const tool = clientTools(Layer.empty);
 
@@ -36,15 +49,21 @@ interface PackageManager {
   readonly why: (name: string) => readonly string[];
 }
 
-/**
- * Run a script or binary and return its exit code with all of its output, so failing lints and
- * tests come back in full rather than as an error's last lines.
- */
-const runToEnd = (command: string, argv: readonly string[], dir: string, caller: { readonly sessionID: string }) =>
-  Effect.map(
-    runCli(command, argv, { cwd: dir, timeout: "30 minutes", mergeStderr: true, scoped: caller }),
-    (run) => ({ exitCode: run.exitCode, output: run.stdout.trimEnd() }),
-  );
+/** The command a call runs, with its variables. */
+const job = (
+  command: string,
+  argv: readonly string[],
+  input: { readonly directory?: string; readonly env?: Environment },
+  context: ClientContext,
+) => ({ ...withEnvironment(command, argv, input.env), cwd: cwd(input, context) });
+
+/** Variables make a call more than its script or command, so the line they make is judged by the shell's rules. */
+const judgedWithEnv = (
+  command: string,
+  argv: readonly string[],
+  input: { readonly directory?: string; readonly env?: Environment },
+  context: ClientContext,
+) => (input.env === undefined ? undefined : shellLine([command, ...argv], input.env, cwd(input, context)));
 
 const commandLine = (command: string, argv: readonly string[]) => [command, ...argv].join(" ");
 
@@ -73,10 +92,12 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
       "Run a package.json script and wait for it, returning its exit code and full output. Long-running servers belong in pitchfork instead.",
     access: "write",
     timeout: "30 minutes",
-    input: Schema.Struct({ directory, script: Schema.String, args }),
+    input: Schema.Struct({ directory, script: Operand, args, env: environment }),
     resource: (input) => input.script,
     summary: (input) => commandLine(pm.command, pm.run(input.script, input.args ?? [])),
-    run: (input, context) => runToEnd(pm.command, pm.run(input.script, input.args ?? []), cwd(input, context), context),
+    shell: (input, context) => judgedWithEnv(pm.command, pm.run(input.script, input.args ?? []), input, context),
+    job: (input, context) => job(pm.command, pm.run(input.script, input.args ?? []), input, context),
+    run: (input, context) => runToEnd(job(pm.command, pm.run(input.script, input.args ?? []), input, context), context),
   }),
   tool({
     name: "exec",
@@ -84,10 +105,13 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
       "Run a binary from the project's dependencies, such as eslint or tsc, returning its exit code and full output. Never downloads a missing one.",
     access: "write",
     timeout: "30 minutes",
-    input: Schema.Struct({ directory, command: Schema.String, args }),
+    input: Schema.Struct({ directory, command: Operand, args, env: environment }),
     resource: (input) => input.command,
     summary: (input) => commandLine(pm.command, pm.exec(input.command, input.args ?? [])),
-    run: (input, context) => runToEnd(pm.command, pm.exec(input.command, input.args ?? []), cwd(input, context), context),
+    shell: (input, context) => judgedWithEnv(pm.command, pm.exec(input.command, input.args ?? []), input, context),
+    job: (input, context) => job(pm.command, pm.exec(input.command, input.args ?? []), input, context),
+    run: (input, context) =>
+      runToEnd(job(pm.command, pm.exec(input.command, input.args ?? []), input, context), context),
   }),
   tool({
     name: "install",
@@ -97,6 +121,7 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
     input: Schema.Struct({ directory, frozen: Schema.optionalKey(Schema.Boolean) }),
     resource: (input) => (input.frozen ? "frozen" : "lockfile"),
     summary: (input) => commandLine(pm.command, pm.install(input.frozen ?? false)),
+    job: (input, context) => job(pm.command, pm.install(input.frozen ?? false), input, context),
     run: (input, context) =>
       runCliOutput(pm.command, pm.install(input.frozen ?? false), {
         cwd: cwd(input, context),
@@ -159,6 +184,18 @@ const namespace = (pm: PackageManager, extra: readonly ClientTool[] = []): Clien
 
 const flagWhen = (set: boolean, flag: string) => (set ? [flag] : []);
 
+const testArgs = (input: { readonly filters?: readonly string[]; readonly args?: readonly string[] }) => [
+  "test",
+  ...(input.filters ?? []),
+  ...(input.args ?? []),
+];
+
+// A bare name could be one of bun's own commands, such as `x`, so it is always written as a path.
+const scriptArgs = (input: { readonly path: string; readonly args?: readonly string[] }) => [
+  input.path.includes("/") ? input.path : `./${input.path}`,
+  ...(input.args ?? []),
+];
+
 /** pnpm in the session's directory, or another with directory. */
 export const pnpmNamespace = namespace({
   command: "pnpm",
@@ -220,7 +257,7 @@ export const bunNamespace = namespace(
   {
     command: "bun",
     description:
-      "bun in the session's directory, or another with directory: run package.json scripts, dependency binaries and bun test with their full output, install, add or remove dependencies, and list outdated ones or why one is installed.",
+      "bun in the session's directory, or another with directory: run package.json scripts, dependency binaries, bun test, script files and one-off code with their full output, install, add or remove dependencies, and list outdated ones or why one is installed.",
     run: (script, rest) => ["run", script, ...rest],
     exec: (command, rest) => ["x", "--no-install", command, ...rest],
     install: (frozen) => ["install", ...flagWhen(frozen, "--frozen-lockfile")],
@@ -239,11 +276,43 @@ export const bunNamespace = namespace(
         directory,
         filters: Schema.optionalKey(Schema.Array(Schema.String)).annotate({ description: "Test file paths or name filters" }),
         args,
+        env: environment,
       }),
       resource: (input) => (input.filters?.length ? input.filters.join(" ") : "all"),
-      summary: (input) => commandLine("bun", ["test", ...(input.filters ?? []), ...(input.args ?? [])]),
-      run: (input, context) =>
-        runToEnd("bun", ["test", ...(input.filters ?? []), ...(input.args ?? [])], cwd(input, context), context),
+      summary: (input) => commandLine("bun", testArgs(input)),
+      shell: (input, context) => judgedWithEnv("bun", testArgs(input), input, context),
+      job: (input, context) => job("bun", testArgs(input), input, context),
+      run: (input, context) => runToEnd(job("bun", testArgs(input), input, context), context),
+    }),
+    tool({
+      name: "script",
+      description:
+        "Run a script file with bun, returning its exit code and full output. The line is judged by the shell's permission rules.",
+      access: "write",
+      timeout: "30 minutes",
+      input: Schema.Struct({
+        directory,
+        path: Operand.annotate({ description: "A script file, such as scripts/report.ts" }),
+        args,
+        env: environment,
+      }),
+      resource: (input) => input.path,
+      summary: (input) => commandLine("bun", scriptArgs(input)),
+      shell: (input, context) => shellLine(["bun", ...scriptArgs(input)], input.env, cwd(input, context)),
+      job: (input, context) => job("bun", scriptArgs(input), input, context),
+      run: (input, context) => runToEnd(job("bun", scriptArgs(input), input, context), context),
+    }),
+    tool({
+      name: "eval",
+      description:
+        "Run a piece of JavaScript or TypeScript with bun -e, returning its exit code and full output. The line is judged by the shell's permission rules.",
+      access: "write",
+      timeout: "30 minutes",
+      input: Schema.Struct({ directory, code: Schema.NonEmptyString, env: environment }),
+      summary: (input) => commandLine("bun", ["-e", input.code]),
+      shell: (input, context) => shellLine(["bun", "-e", input.code], input.env, cwd(input, context)),
+      job: (input, context) => job("bun", ["-e", input.code], input, context),
+      run: (input, context) => runToEnd(job("bun", ["-e", input.code], input, context), context),
     }),
   ],
 );

@@ -196,6 +196,79 @@ export interface Redirect {
   readonly reason: string;
 }
 
+/** A command line a call runs, which the shell's rules judge as they would if it were typed. */
+export interface ShellLine {
+  /** The command without its variables, as the rules match it. */
+  readonly command: string;
+  /** The whole line, with the variables the call sets. */
+  readonly line: string;
+  readonly directory: string;
+  /** Variables that change what runs, so the call asks every time. */
+  readonly swaps: readonly string[];
+}
+
+/** A command a job can run detached, in place of running the call here. */
+export interface JobCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+}
+
+/** Variables a call sets for what it runs. */
+export type Environment = Readonly<Record<string, string>>;
+
+export const environment = Schema.optionalKey(
+  Schema.Record(Schema.String.check(Schema.isPattern(/^[A-Za-z_]\w*$/)), Schema.String).annotate({
+    description: "Variables to set for the command. Values are passed as written, never expanded",
+  }),
+);
+
+/** A word that can't be read as one of the program's own options. */
+export const Operand = Schema.String.check(Schema.isPattern(/^[^-]/));
+
+// Variables that load code, swap the program that runs, give it a command of their own to run, or turn off a
+// confirmation: what runs is then not what the rules read.
+const SWAPS =
+  /^(?:PATH|ENV|BASH_ENV|NODE_OPTIONS|BUN_OPTIONS|(?:LD|DYLD)_\w+|GIT_(?:SSH(?:_COMMAND)?|EXTERNAL_DIFF|ASKPASS|EXEC_PATH|CONFIG\w*)|MISE_(?:YES|\w*(?:CONFIG|TRUST)\w*))$/;
+
+const PLAIN_WORD = /^[\w./=:@%+,~-]+$/;
+
+const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
+
+const shellWord = (word: string) => (PLAIN_WORD.test(word) ? word : quoted(word));
+
+/** The line `argv` with `env` set would be in a shell, each word quoted so the shell reads it as it is. */
+export const shellLine = (argv: readonly string[], env: Environment | undefined, directory: string): ShellLine => {
+  const [program = "", ...rest] = argv;
+  // A program with `=` in it would read as a variable.
+  const command = [program.includes("=") ? quoted(program) : shellWord(program), ...rest.map(shellWord)].join(" ");
+  const variables = Object.entries(env ?? {});
+
+  return {
+    command,
+    line: [...variables.map(([name, value]) => `${name}=${shellWord(value)}`), command].join(" "),
+    directory,
+    swaps: variables.map(([name]) => name).filter((name) => SWAPS.test(name)),
+  };
+};
+
+/** `command` with `env` set for it alone, through `env` so that a scope's own `systemd-run` doesn't get them. */
+export const withEnvironment = (command: string, args: readonly string[], env: Environment | undefined) => {
+  const variables = Object.entries(env ?? {}).map(([name, value]) => `${name}=${value}`);
+
+  return variables.length === 0 ? { command, args } : { command: "env", args: [...variables, command, ...args] };
+};
+
+/**
+ * Run a command and return its exit code with all of its output, so failing lints, tests and tasks
+ * come back in full rather than as an error's last lines.
+ */
+export const runToEnd = (job: JobCommand, caller: Caller) =>
+  Effect.map(
+    runCli(job.command, job.args, { cwd: job.cwd, timeout: "30 minutes", mergeStderr: true, scoped: caller }),
+    (run) => ({ exitCode: run.exitCode, output: run.stdout.trimEnd() }),
+  );
+
 /** What a client tool call does, prepared before the permission check. */
 export interface ClientCall {
   /** The call as the permission prompt shows it. */
@@ -208,6 +281,10 @@ export interface ClientCall {
   readonly permission?: { readonly namespace: string; readonly tool: string; readonly alwaysAsk?: boolean };
   /** The tool this call was redirected to, which asks its permission and is named to the agent. */
   readonly redirect?: Redirect;
+  /** The command line the shell's rules must also let through. */
+  readonly shell?: ShellLine;
+  /** The command a job runs for this call. */
+  readonly job?: JobCommand;
   readonly run: Effect.Effect<unknown, Tool.Error>;
 }
 
@@ -233,6 +310,8 @@ export interface ClientTool {
   readonly available?: Effect.Effect<boolean>;
   /** Asks on every call, never saving an "always" answer. */
   readonly alwaysAsk?: boolean;
+  /** Whether `jobs.start` can run it. */
+  readonly detachable?: boolean;
   readonly prepare: (input: CliInput, context: ClientContext) => Effect.Effect<ClientCall, Tool.Error>;
 }
 
@@ -301,6 +380,10 @@ export const clientTools =
     readonly summary?: (input: S["Type"]) => string;
     /** Another namespace's tool that covers this call better, when `run` runs its operation instead. */
     readonly redirect?: (input: S["Type"]) => Redirect | undefined;
+    /** The command line the call runs, when it must pass the shell's rules too. */
+    readonly shell?: (input: S["Type"], context: ClientContext) => ShellLine | undefined;
+    /** The command a detached job runs for the call. */
+    readonly job?: (input: S["Type"], context: ClientContext) => JobCommand;
     readonly run: (input: S["Type"], context: ClientContext) => Effect.Effect<A, E, R>;
     /**
      * Work done before the permission check that decides what the call asks and how it runs, in
@@ -331,6 +414,7 @@ export const clientTools =
       tool.input.ast.propertySignatures.some((property) => property.name === "directory"),
     available: tool.available,
     alwaysAsk: tool.alwaysAsk,
+    detachable: tool.job !== undefined,
     prepare: (input, context) =>
       Schema.decodeUnknownEffect(tool.input)(input, strictInput).pipe(
         Effect.mapError(
@@ -355,6 +439,8 @@ export const clientTools =
             resource: planned === undefined ? tool.resource?.(decoded, context) : planned.resource,
             permission: planned?.permission,
             redirect: tool.redirect?.(decoded),
+            shell: tool.shell?.(decoded, context),
+            job: tool.job?.(decoded, context),
             run: bounded(
               Effect.map(planned?.run ?? tool.run(decoded, context), (output) =>
                 output === undefined ? { ok: true } : plain(output),

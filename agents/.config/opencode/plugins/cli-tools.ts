@@ -8,6 +8,7 @@ import type { PermissionEvaluation } from "@opencode/plugin/effect/permission";
 import { Tool } from "@opencode/schema/tool";
 import { Effect, Option, Result, Schema } from "effect";
 import { argRecord, stringArg } from "../lib/guard-paths";
+import { blockedCommandLine, loadProtectedFiles } from "./env-protection";
 import { ghJobs } from "./lib/cli-tools/gh";
 import { registeredCatalogue } from "./lib/cli-tools/catalogue";
 import { gitNamespace } from "./lib/cli-tools/git";
@@ -44,6 +45,7 @@ import {
   type ClientTool,
   type Namespace,
   runCliOutput,
+  type ShellLine,
   strictToolInput,
 } from "./lib/cli-tools/tool";
 import { blockedDenial, recordDenial as recordRuleDenial } from "./lib/permission-audit/prompts";
@@ -66,11 +68,20 @@ const manifestCommands = [
   },
 ] as const;
 
+/** What a typed tool hands the shell hook in place of a shell call's line: only plugins set a request's metadata. */
+const TypedRequest = Schema.Struct({
+  typedLine: Schema.Struct({ line: Schema.String, directory: Schema.String, swaps: Schema.Array(Schema.String) }),
+});
+
+const decodeTypedRequest = Schema.decodeUnknownOption(TypedRequest);
+
 export default Plugin.define({
   id: "cli-tools",
   effect: (context) =>
     Effect.gen(function* () {
       const dotTools = yield* loadDotTools.pipe(Effect.result);
+      const protectedFiles = yield* loadProtectedFiles;
+      const parser = loadParser();
 
       if (Result.isFailure(dotTools))
         yield* Effect.logWarning(`cli-tools: no dot tools: ${dotTools.failure.message}`);
@@ -119,6 +130,7 @@ export default Plugin.define({
       const namespaces: readonly Namespace[] = [
         ...ownNamespaces,
         jobsNamespace([
+          ...ownNamespaces.filter((namespace): namespace is ClientNamespace => namespace.kind === "client"),
           ...ownNamespaces.flatMap((namespace): CliNamespace[] => {
             if (namespace.kind !== "cli") return [];
 
@@ -173,6 +185,41 @@ export default Plugin.define({
       // the tools a Code Mode program calls share its execute call's ID.
       const redirectNotes = new Map<Tool.CallID, string[]>();
 
+      // The shell's rules on a command a typed tool runs: the same request a shell call makes, which the hook below
+      // judges line and all, after the secrets guard that reads shell calls.
+      const assertShell = (shell: ShellLine, call: Tool.Context) =>
+        Effect.gen(function* () {
+          const blocked = blockedCommandLine(shell.line, shell.directory, protectedFiles);
+
+          if (blocked !== undefined) return yield* Effect.fail(new Tool.Error({ message: blocked }));
+
+          yield* context.permission
+            .assert({
+              sessionID: call.sessionID,
+              agent: call.agent,
+              action: "shell",
+              resources: [shell.command],
+              save: shell.swaps.length > 0 ? [] : [shell.command],
+              metadata: { command: shell.line, typedLine: shell },
+              source: { type: "tool", messageID: call.messageID, id: call.id },
+            })
+            .pipe(
+              Effect.tapError((error) => recordRuleDenial(context, call, error)),
+              Effect.catch((error) =>
+                Effect.gen(function* () {
+                  const rules = yield* readRules(call);
+
+                  const message =
+                    rules === undefined
+                      ? undefined
+                      : yield* Effect.promise(() => denialMessage(error.error, rules, parser));
+
+                  return yield* Effect.fail(message === undefined ? error : new Tool.Error({ message, error: error.error }));
+                }),
+              ),
+            );
+        });
+
       const executeClient = (namespace: ClientNamespace, tool: ClientTool) => {
         return (input: CliInput, call: Tool.Context) =>
           Effect.gen(function* () {
@@ -182,6 +229,8 @@ export default Plugin.define({
             const owner = permission?.namespace ?? namespace.command;
             const name = permission?.tool ?? tool.name;
             const target = prepared.resource === undefined ? name : `${name} ${prepared.resource}`;
+
+            if (prepared.shell !== undefined) yield* assertShell(prepared.shell, call);
 
             yield* assertWrite(
               owner,
@@ -366,7 +415,6 @@ export default Plugin.define({
 
       const decodeShellInput = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }));
       const isUpkeepRun = Schema.is(Schema.Struct({ upkeep: Schema.Struct({ run: Schema.String }) }));
-      const parser = loadParser();
 
       yield* context.tool.hook("execute.before", (event) =>
         Effect.gen(function* () {
@@ -420,7 +468,15 @@ export default Plugin.define({
 
           const rules = yield* readRules(event);
           const catalogue = yield* listed;
-          const call = event.source === undefined ? undefined : calls.get(event.source.id);
+
+          // A typed tool's request carries its own line. Its calls share their `execute` call's ID.
+          const typed = Option.getOrUndefined(decodeTypedRequest(event.metadata))?.typedLine;
+
+          const call =
+            typed !== undefined
+              ? { line: typed.line, workdir: typed.directory, approved: new Set<string>() }
+              : calls.get(event.source?.id ?? "");
+
           const incoming = event.effect;
 
           const location =
@@ -458,9 +514,16 @@ export default Plugin.define({
             Effect.orElseSucceed((): ShellVerdict => ({ effect: strictest([incoming, "ask"]), listed: [] })),
           );
 
-          event.effect = verdict.effect;
+          // A variable that changes what runs makes an ask of what the rules would let go.
+          const swaps = verdict.effect === "allow" ? (typed?.swaps ?? []) : [];
+          const effect = swaps.length > 0 ? "ask" : verdict.effect;
+
+          event.effect = effect;
           // A prompt shows its message, so an ask says which part of the line it is for.
-          event.message = verdict.message ?? (verdict.effect === "ask" ? askedMessage(asked) : undefined);
+          event.message =
+            swaps.length > 0
+              ? `${swaps.join(", ")} can change what this runs.`
+              : (verdict.message ?? (verdict.effect === "ask" ? askedMessage(asked) : undefined));
 
           // An Upkeep run has nobody to answer for rules that can't be read, so it is refused.
           if (rules === undefined && verdict.effect === "ask") {
@@ -515,7 +578,7 @@ export default Plugin.define({
                   }),
                 onSuccess: () =>
                   Effect.sync(() => {
-                    event.effect = verdict.effect;
+                    event.effect = effect;
 
                     for (const command of unapproved) call?.approved.add(command);
                   }),

@@ -6,10 +6,12 @@ import { Clock, Duration, Effect, FileSystem, Option, Random, Schema } from "eff
 import {
   CliInput,
   type CliNamespace,
+  type ClientContext,
   type ClientNamespace,
   type ClientTool,
   clientTools,
   commandExists,
+  type Namespace,
   runCli,
   tailLines,
   unitDescription,
@@ -175,11 +177,83 @@ const StartInput = Schema.Struct({
   }),
 });
 
+/** The tools a job can run, as `namespace.tool`, with CLI namespaces named whole. */
+const detachable = (namespaces: readonly Namespace[]) =>
+  namespaces.flatMap((namespace) =>
+    namespace.kind === "cli"
+      ? [`${namespace.command}.*`]
+      : namespace.tools.filter((entry) => entry.detachable).map((entry) => `${namespace.command}.${entry.name}`),
+  );
+
+/** What a job runs for a tool, with the permission that tool would have asked for itself. */
+const detached = Effect.fn("jobs.detached")(function* (
+  namespaces: readonly Namespace[],
+  name: string,
+  input: CliInput,
+  context: ClientContext,
+) {
+  const [namespaceName = "", toolName = ""] = name.split(/\.(.*)/s);
+  const matching = namespaces.filter((entry) => entry.command === namespaceName);
+
+  const cli = matching
+    .filter((entry): entry is CliNamespace => entry.kind === "cli")
+    .flatMap((entry) => entry.tools.map((tool) => ({ namespace: entry.command, tool })))
+    .find((entry) => entry.tool.name === toolName);
+
+  if (cli !== undefined) {
+    const invocation = yield* cli.tool.invocation(input);
+
+    return {
+      namespace: cli.namespace,
+      name: cli.tool.name,
+      command: [cli.namespace, ...invocation.args],
+      cwd: invocation.cwd ?? context.directory,
+      stdin: invocation.stdin,
+      json: cli.tool.json,
+      exitCodes: cli.tool.exitCodes ?? [0],
+      timeout: cli.tool.timeout,
+      access: cli.tool.access,
+      alwaysAsk: cli.tool.alwaysAsk,
+      resource: undefined,
+      shell: undefined,
+    };
+  }
+
+  const client = matching
+    .filter((entry): entry is ClientNamespace => entry.kind === "client")
+    .flatMap((entry) => entry.tools.map((tool) => ({ namespace: entry.command, tool })))
+    .find((entry) => entry.tool.name === toolName && entry.tool.detachable);
+
+  const prepared = client === undefined ? undefined : yield* client.tool.prepare(input, context);
+
+  if (client === undefined || prepared?.job === undefined)
+    return yield* Effect.fail(
+      new Tool.Error({
+        message: `No CLI-backed tool ${name}. Jobs can run: ${detachable(namespaces).join(", ")}`,
+      }),
+    );
+
+  return {
+    namespace: client.namespace,
+    name: client.tool.name,
+    command: [prepared.job.command, ...prepared.job.args],
+    cwd: prepared.job.cwd,
+    stdin: undefined,
+    json: false,
+    exitCodes: [0],
+    timeout: client.tool.timeout,
+    access: prepared.access ?? client.tool.access,
+    alwaysAsk: client.tool.alwaysAsk,
+    resource: prepared.resource,
+    shell: prepared.shell,
+  };
+});
+
 /**
  * Start a CLI-backed tool as a detached job. The call asks or runs exactly as the tool it starts
  * would, so its permission is that tool's.
  */
-const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
+const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
   name: "start",
   description:
     "Start a CLI-backed Code Mode tool as a detached job and return its id at once. It keeps running through OpenCode restarts and shows a Herdr notification when it ends. Run the returned follow command, unchanged, in a background shell: it streams the job's output live and its end wakes the session. Don't wait on the job in the same turn.",
@@ -193,20 +267,8 @@ const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
         Effect.mapError((error) => new Tool.Error({ message: `Invalid input for start: ${error.message}` })),
       );
 
-      const [namespaceName = "", toolName = ""] = input.tool.split(/\.(.*)/s);
-      const namespace = namespaces.find((entry) => entry.command === namespaceName);
-      const target = namespace?.tools.find((entry) => entry.name === toolName);
-
-      if (namespace === undefined || target === undefined)
-        return yield* Effect.fail(
-          new Tool.Error({
-            message: `No CLI-backed tool ${input.tool}. Jobs can run tools from: ${namespaces.map((entry) => entry.command).join(", ")}`,
-          }),
-        );
-
-      const invocation = yield* target.invocation(input.input ?? {});
-      const command = [namespace.command, ...invocation.args];
-      const cwd = invocation.cwd ?? context.directory;
+      const target = yield* detached(namespaces, input.tool, input.input ?? {}, context);
+      const { command, cwd } = target;
 
       const timeout =
         input.timeoutMinutes === undefined
@@ -218,18 +280,18 @@ const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
         const now = yield* Clock.currentTimeMillis;
         const suffix = (yield* Random.nextIntBetween(0, 36 ** 4)).toString(36).padStart(4, "0");
         const stamp = new Date(now).toISOString().replace(/\D/g, "").slice(0, 14);
-        const id = `${namespace.command}-${target.name}-${stamp}-${suffix}`;
+        const id = `${target.namespace}-${target.name}-${stamp}-${suffix}`;
         const directory = jobDirectory(id);
 
         const job: Job = {
           id,
-          tool: `${namespace.command}.${target.name}`,
+          tool: `${target.namespace}.${target.name}`,
           command,
           cwd,
           unit: `codemode-job-${id}.service`,
           startedAt: new Date(now).toISOString(),
           json: target.json,
-          exitCodes: target.exitCodes ?? [0],
+          exitCodes: [...target.exitCodes],
         };
 
         yield* prune;
@@ -237,7 +299,7 @@ const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
         yield* fs.writeFileString(join(directory, "job.json"), `${JSON.stringify(job, null, 2)}\n`);
         yield* fs.writeFileString(join(directory, "follow"), followScript(job));
 
-        if (invocation.stdin !== undefined) yield* fs.writeFileString(join(directory, "stdin"), invocation.stdin);
+        if (target.stdin !== undefined) yield* fs.writeFileString(join(directory, "stdin"), target.stdin);
 
         const started = yield* runCli(
           "systemd-run",
@@ -251,6 +313,9 @@ const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
             `--working-directory=${cwd}`,
             `--setenv=PATH=${process.env.PATH ?? ""}`,
             "--setenv=NO_COLOR=1",
+            // As the git tools run it: a job can't answer a prompt or an editor.
+            "--setenv=GIT_TERMINAL_PROMPT=0",
+            "--setenv=GIT_EDITOR=true",
             `--setenv=OPENCODE_SESSION_ID=${context.sessionID}`,
             `--property=RuntimeMaxSec=${Math.ceil(Duration.toSeconds(timeout))}`,
             "bash",
@@ -291,7 +356,9 @@ const startTool = (namespaces: readonly CliNamespace[]): ClientTool => ({
       return {
         summary: `jobs start ${command.join(" ")}`,
         access: target.access,
-        permission: { namespace: namespace.command, tool: target.name },
+        resource: target.resource,
+        permission: { namespace: target.namespace, tool: target.name, alwaysAsk: target.alwaysAsk },
+        shell: target.shell,
         run,
       };
     }),
@@ -305,7 +372,7 @@ export const jobsAvailable = Effect.zipWith(
 );
 
 /** Detached jobs running CLI-backed tools from the other namespaces. */
-export const jobsNamespace = (namespaces: readonly CliNamespace[]): ClientNamespace => ({
+export const jobsNamespace = (namespaces: readonly Namespace[]): ClientNamespace => ({
   kind: "client",
   command: "jobs",
   description:
