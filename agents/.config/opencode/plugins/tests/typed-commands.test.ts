@@ -109,15 +109,15 @@ beforeAll(async () => {
   );
   await writeFile(join(directory, "hello.ts"), "console.log(process.argv[2], process.env.GREETING);\n");
 
-  // The tools trust no config on their own.
-  await Bun.$`mise trust`.cwd(directory).quiet();
+  // The tools trust no config on their own; name mise.toml explicitly so CI=true still writes a trust record.
+  await Bun.$`mise trust mise.toml`.cwd(directory).quiet();
 
   // @ts-expect-error -- the fake has only what this plugin uses of the host
   await Effect.runPromise(Effect.scoped(plugin.effect(context)));
 }, 60_000);
 
 afterAll(async () => {
-  await Bun.$`mise trust --untrust`.cwd(directory).quiet().nothrow();
+  await Bun.$`mise trust --untrust mise.toml`.cwd(directory).quiet().nothrow();
   await rm(directory, { recursive: true, force: true });
 });
 
