@@ -114,8 +114,13 @@ const PACKAGE_MANAGER_COMMANDS = new Map([
 const aliasTool = ({ executable, args }: Stage): readonly [string, string] | undefined => {
   const word = args.find((arg) => SUBCOMMAND.test(arg));
 
-  if (executable === "gh" && args.filter((arg) => SUBCOMMAND.test(arg)).slice(0, 2).join(" ") === "api graphql")
-    return ["gh", "graphql"];
+  if (executable === "gh") {
+    const subcommand = args.filter((arg) => SUBCOMMAND.test(arg)).slice(0, 2).join(" ");
+
+    if (subcommand === "api graphql") return ["gh", "graphql"];
+
+    if (subcommand === "workflow run") return ["gh", "workflow_dispatch"];
+  }
 
   if (executable === "systemctl" && args.includes("--user"))
     return ["systemd", word === undefined ? "unit_list" : (SYSTEMCTL.get(word) ?? "")];
