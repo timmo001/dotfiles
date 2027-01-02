@@ -6,7 +6,8 @@
 
 import { Extension } from "@timmo001/effect-gh/cli";
 import { Clock, Effect, FileSystem, Match, Option, Schema } from "effect";
-import { basename } from "path";
+import { tmpdir } from "os";
+import { basename, join } from "path";
 import { lines, query, type QueryResult } from "./boundedQuery.js";
 import { HOME_DIR } from "./paths.js";
 import type { CommandError } from "../services/CommandExecutor.js";
@@ -77,6 +78,8 @@ export const PackagesStatus = Schema.Struct({
   aurChecked: Schema.Boolean,
   /** Whether the repository check ran. */
   repoChecked: Schema.Boolean,
+  /** Why the repository or AUR check couldn't run, or null when both ran. */
+  error: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 /** Pending pacman and AUR updates, and listed packages not installed. */
@@ -91,6 +94,8 @@ export const PendingStatus = Schema.Struct({
   tools: Schema.NullOr(ToolsStatus),
   packages: PackagesStatus,
   omarchy: Schema.NullOr(Schema.Array(Schema.String)),
+  /** Why the Omarchy check couldn't run, or null when it ran. */
+  omarchyError: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Dotfiles Omarchy patches that no longer apply to the pending Omarchy. */
   omarchyPatches: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Pi, Plannotator and OpenCode plugins with an update. */
@@ -281,6 +286,46 @@ export interface AurBackoff {
   readonly respect: boolean;
 }
 
+/** Why a check command failed, as one line naming the program. */
+const queryFailure = (program: string, result: QueryResult) => {
+  const detail = lines(result.stderr)[0]?.replace(
+    /^(?:==>|->)\s*(?:ERROR:\s*)?/,
+    "",
+  );
+
+  return `${program}: ${detail ?? `exited ${result.code}`}`;
+};
+
+const checkupdatesLock = () =>
+  `${process.env.CHECKUPDATES_DB?.replace(/\/+$/, "") || join(tmpdir(), `checkup-db-${process.getuid?.()}`)}.lock`;
+
+/**
+ * Run a command that runs checkupdates, one at a time across every dot
+ * process: they share a database, so a second sync fails and its cleanup
+ * removes the first one's lock. A failure gets one more try, for a
+ * checkupdates run by something else.
+ */
+const checkupdatesQuery = Effect.fn("PendingUpdates.checkupdates")(function* (
+  command: string,
+  args: readonly string[],
+  timeout: number,
+  succeeded: readonly number[],
+) {
+  const run = query(
+    "flock",
+    ["--close", checkupdatesLock(), command, ...args],
+    timeout,
+  );
+
+  const first = yield* run;
+
+  if (first.code === -1 || succeeded.includes(first.code)) return first;
+
+  yield* Effect.sleep("3 seconds");
+
+  return yield* run;
+});
+
 /**
  * Check every pending pacman and AUR update, and the public and private
  * package lists for packages that aren't installed. Omarchy's own package is
@@ -307,12 +352,13 @@ export const packages = Effect.fn("PendingUpdates.packages")(function* (
   const [repo, aur, publicMissing, privateMissing, firstParty] =
     yield* Effect.all(
       [
-        query("checkupdates", ["--nocolor"], timeout),
+        // checkupdates exits 2 when nothing is pending.
+        checkupdatesQuery("checkupdates", ["--nocolor"], timeout, [0, 2]),
         aurSkipped
           ? Effect.succeed<QueryResult>({
               code: 75,
               stdout: "",
-              stderr: "backed off",
+              stderr: "backed off after AUR request failures",
             })
           : query("yay", ["-Qua"], timeout),
         missingArchPackages("public"),
@@ -326,7 +372,7 @@ export const packages = Effect.fn("PendingUpdates.packages")(function* (
     firstParty.code === 0 ? lines(firstParty.stdout) : [],
   );
 
-  // checkupdates exits 2 when nothing is pending; yay -Qua exits 1.
+  // yay -Qua exits 1 when nothing is pending.
   const repoChecked = repo.code === 0 || repo.code === 2;
 
   const aurChecked =
@@ -368,19 +414,37 @@ export const packages = Effect.fn("PendingUpdates.packages")(function* (
     ].sort(),
     aurChecked,
     repoChecked,
+    error:
+      [
+        ...(repoChecked ? [] : [queryFailure("checkupdates", repo)]),
+        ...(aurChecked ? [] : [queryFailure("yay", aur)]),
+      ].join("; ") || null,
   } satisfies PackagesStatus;
 });
 
-/** Pending Omarchy updates (package or dev checkout), from `omarchy-update-available`. */
+/**
+ * Pending Omarchy updates (package or dev checkout), from
+ * `omarchy-update-available`, or null with the reason when the check fails.
+ */
 export const omarchy = Effect.fn("PendingUpdates.omarchy")(function* (
   timeout: number,
 ) {
-  const result = yield* query("omarchy-update-available", [], timeout);
+  const result = yield* checkupdatesQuery(
+    "omarchy-update-available",
+    [],
+    timeout,
+    [0, 1],
+  );
 
   // Exits 1 with "Omarchy is up to date" when nothing is pending.
-  if (result.code === 1) return [];
+  if (result.code === 1) return { omarchy: [], omarchyError: null };
 
-  return result.code === 0 ? lines(result.stdout) : null;
+  return result.code === 0
+    ? { omarchy: lines(result.stdout), omarchyError: null }
+    : {
+        omarchy: null,
+        omarchyError: queryFailure("omarchy-update-available", result),
+      };
 });
 
 /**
@@ -527,6 +591,7 @@ export const pendingGroups = (
     missing: status.packages.missing,
     blocked: [],
     unknown: !status.packages.repoChecked || !status.packages.aurChecked,
+    reason: status.packages.error ?? undefined,
   },
   {
     id: "omarchy",
@@ -538,6 +603,7 @@ export const pendingGroups = (
       (name) => `${name} no longer applies`,
     ),
     unknown: status.omarchy === null,
+    reason: status.omarchyError ?? undefined,
   },
   {
     id: "gh",
@@ -581,13 +647,13 @@ export const checkAll = Effect.fn("PendingUpdates.checkAll")(function* (
   timeout: number,
   backoff?: AurBackoff,
 ) {
-  const { pluginsCheck, ...checked } = yield* Effect.all(
+  const { omarchyCheck, pluginsCheck, ...checked } = yield* Effect.all(
     {
       dot: dotfiles(timeout),
       skills: skills(timeout),
       tools: tools(timeout),
       packages: packages(timeout, backoff),
-      omarchy: omarchy(timeout),
+      omarchyCheck: omarchy(timeout),
       pluginsCheck: agentPlugins(timeout),
       gh: ghExtensions(),
       ghUpgrades: ghUpgrades(timeout),
@@ -597,8 +663,9 @@ export const checkAll = Effect.fn("PendingUpdates.checkAll")(function* (
 
   const status: PendingStatus = {
     ...checked,
+    ...omarchyCheck,
     ...pluginsCheck,
-    omarchyPatches: yield* omarchyPatchDrift(checked.omarchy, timeout),
+    omarchyPatches: yield* omarchyPatchDrift(omarchyCheck.omarchy, timeout),
   };
 
   return status;

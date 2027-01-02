@@ -43,6 +43,13 @@ export const query = Effect.fn("BoundedQuery.query")(function* (
   }).pipe(
     Effect.scoped,
     Effect.timeout(`${timeout} seconds`),
+    Effect.catchTag("TimeoutError", () =>
+      Effect.succeed<QueryResult>({
+        code: -1,
+        stdout: "",
+        stderr: `timed out after ${timeout}s`,
+      }),
+    ),
     Effect.catch((error) =>
       Effect.succeed<QueryResult>({
         code: -1,

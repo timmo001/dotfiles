@@ -345,8 +345,6 @@ interface PendingRow {
   readonly group: string;
   /** A pending work line, split into item and change. */
   readonly line?: string;
-  /** The item shown when there's no work line, such as why a check failed. */
-  readonly item?: Cell;
   /** The change shown when there's no work line. */
   readonly change?: Cell;
 }
@@ -366,7 +364,7 @@ const pendingTable = (
       group: row.group,
       cells:
         row.line === undefined
-          ? [row.item ?? "", row.change ?? ""]
+          ? ["", row.change ?? ""]
           : workCells(style, row.line),
     })),
     style,
@@ -652,16 +650,16 @@ const checkOverview = Effect.gen(function* () {
     if (sources.some((id) => failed.has(id))) {
       unavailable = true;
 
-      return [
-        {
-          group: title,
-          item: {
-            text: sources.flatMap((id) => failed.get(id) ?? []).join("; "),
-            paint: style.dim,
-          },
-          change: { text: "unavailable", paint: style.warn },
+      const reasons = sources.flatMap((id) => failed.get(id) ?? []);
+
+      // A row each, so two reasons don't squeeze the Item column.
+      return (reasons.length > 0 ? reasons : [null]).map((reason) => ({
+        group: title,
+        change: {
+          text: reason ? `unavailable (${reason})` : "unavailable",
+          paint: style.warn,
         },
-      ];
+      }));
     }
 
     return [{ group: title, change: { text: "up to date", paint: style.dim } }];
