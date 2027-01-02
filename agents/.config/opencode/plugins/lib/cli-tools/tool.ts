@@ -212,6 +212,8 @@ export interface JobCommand {
   readonly command: string;
   readonly args: readonly string[];
   readonly cwd: string;
+  /** Variables for the command alone, kept apart so their values are never recorded or put in a command line. */
+  readonly env?: Environment;
 }
 
 /** Variables a call sets for what it runs. */
@@ -227,9 +229,9 @@ export const environment = Schema.optionalKey(
 export const Operand = Schema.String.check(Schema.isPattern(/^[^-]/));
 
 // Variables that load code, swap the program that runs, give it a command of their own to run, or turn off a
-// confirmation: what runs is then not what the rules read.
+// confirmation: what runs is then not what the rules read. npm reads its settings in either case.
 const SWAPS =
-  /^(?:PATH|ENV|BASH_ENV|NODE_OPTIONS|BUN_OPTIONS|(?:LD|DYLD)_\w+|GIT_(?:SSH(?:_COMMAND)?|EXTERNAL_DIFF|ASKPASS|EXEC_PATH|CONFIG\w*)|MISE_(?:YES|\w*(?:CONFIG|TRUST)\w*))$/;
+  /^(?:PATH|ENV|BASH_ENV|SHELLOPTS|IFS|HOME|XDG_CONFIG_HOME|NODE_OPTIONS|NODE_PATH|BUN_OPTIONS|PYTHONPATH|PYTHONSTARTUP|RUBYOPT|PERL5OPT|[Nn][Pp][Mm]_[Cc][Oo][Nn][Ff][Ii][Gg]_[Ss][Cc][Rr][Ii][Pp][Tt]_[Ss][Hh][Ee][Ll][Ll]|(?:LD|DYLD)_\w+|GIT_(?:SSH(?:_COMMAND)?|EXTERNAL_DIFF|ASKPASS|EXEC_PATH|CONFIG\w*)|MISE_(?:YES|ENV|DATA_DIR|SHIMS_DIR|\w*(?:CONFIG|TRUST)\w*))$/;
 
 const PLAIN_WORD = /^[\w./=:@%+,~-]+$/;
 
@@ -252,20 +254,14 @@ export const shellLine = (argv: readonly string[], env: Environment | undefined,
   };
 };
 
-/** `command` with `env` set for it alone, through `env` so that a scope's own `systemd-run` doesn't get them. */
-export const withEnvironment = (command: string, args: readonly string[], env: Environment | undefined) => {
-  const variables = Object.entries(env ?? {}).map(([name, value]) => `${name}=${value}`);
-
-  return variables.length === 0 ? { command, args } : { command: "env", args: [...variables, command, ...args] };
-};
-
 /**
  * Run a command and return its exit code with all of its output, so failing lints, tests and tasks
  * come back in full rather than as an error's last lines.
  */
 export const runToEnd = (job: JobCommand, caller: Caller) =>
   Effect.map(
-    runCli(job.command, job.args, { cwd: job.cwd, timeout: "30 minutes", mergeStderr: true, scoped: caller }),
+    // A scope's `systemd-run` inherits these and passes them on, so no value is in a command line.
+    runCli(job.command, job.args, { cwd: job.cwd, env: job.env, timeout: "30 minutes", mergeStderr: true, scoped: caller }),
     (run) => ({ exitCode: run.exitCode, output: run.stdout.trimEnd() }),
   );
 
@@ -285,6 +281,8 @@ export interface ClientCall {
   readonly shell?: ShellLine;
   /** The command a job runs for this call. */
   readonly job?: JobCommand;
+  /** The directory the call works in, when it isn't named by the call's own `directory` input. */
+  readonly directory?: string;
   readonly run: Effect.Effect<unknown, Tool.Error>;
 }
 

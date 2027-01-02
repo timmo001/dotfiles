@@ -12,6 +12,7 @@ import { blockedCommandLine, loadProtectedFiles } from "./env-protection";
 import { ghJobs } from "./lib/cli-tools/gh";
 import { registeredCatalogue } from "./lib/cli-tools/catalogue";
 import { gitNamespace } from "./lib/cli-tools/git";
+import { externalDirectory } from "./lib/cli-tools/external-directory";
 import { hyprctlNamespace } from "./lib/cli-tools/hyprctl";
 import { loadAgentTools, loadDotTools } from "./lib/cli-tools/dot";
 import { jobsNamespace } from "./lib/cli-tools/jobs";
@@ -220,11 +221,39 @@ export default Plugin.define({
             );
         });
 
+      // A call working outside the session's directory asks core's `external_directory` request, as a shell call does.
+      const assertDirectory = (directory: string, base: string, call: Tool.Context) =>
+        Effect.gen(function* () {
+          const resource = yield* Effect.promise(() => externalDirectory(directory, base));
+
+          if (resource === undefined) return;
+
+          yield* context.permission
+            .assert({
+              sessionID: call.sessionID,
+              agent: call.agent,
+              action: "external_directory",
+              resources: [resource],
+              save: [resource],
+              metadata: {},
+              source: { type: "tool", messageID: call.messageID, id: call.id },
+            })
+            .pipe(Effect.tapError((error) => recordRuleDenial(context, call, error)));
+        });
+
       const executeClient = (namespace: ClientNamespace, tool: ClientTool) => {
         return (input: CliInput, call: Tool.Context) =>
           Effect.gen(function* () {
             const directory = yield* sessionDirectory(call);
+
+            // Before preparing, which can already read the directory.
+            if (tool.directory === true && Schema.is(Schema.String)(input.directory))
+              yield* assertDirectory(input.directory, directory, call);
+
             const prepared = yield* tool.prepare(input, { directory, sessionID: call.sessionID });
+
+            if (prepared.directory !== undefined) yield* assertDirectory(prepared.directory, directory, call);
+
             const permission = prepared.redirect ?? prepared.permission;
             const owner = permission?.namespace ?? namespace.command;
             const name = permission?.tool ?? tool.name;
@@ -269,6 +298,9 @@ export default Plugin.define({
           Effect.gen(function* () {
             const invocation = yield* tool.invocation(input);
             const commandLine = [namespace.command, ...invocation.args].join(" ");
+
+            if (invocation.cwd !== undefined)
+              yield* assertDirectory(invocation.cwd, yield* sessionDirectory(call), call);
 
             yield* assertWrite(
               namespace.command,

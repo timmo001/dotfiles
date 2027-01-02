@@ -1,6 +1,6 @@
 // oxlint-disable timmo-effect/prefer-platform-services -- these drive real files directly
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Tool } from "@opencode/schema/tool";
@@ -8,11 +8,18 @@ import type { PermissionEvaluation } from "@opencode/plugin/effect/permission";
 import { Effect, Schema } from "effect";
 import plugin from "../cli-tools";
 import { blockedCommandLine } from "../env-protection";
+import { externalDirectory } from "../lib/cli-tools/external-directory";
 import { ghJobs } from "../lib/cli-tools/gh";
 import { gitNamespace } from "../lib/cli-tools/git";
 import { jobsNamespace } from "../lib/cli-tools/jobs";
 import { miseNamespace } from "../lib/cli-tools/mise";
-import { bunNamespace, pnpmNamespace } from "../lib/cli-tools/package-managers";
+import {
+  aubeNamespace,
+  bunNamespace,
+  npmNamespace,
+  pnpmNamespace,
+  yarnNamespace,
+} from "../lib/cli-tools/package-managers";
 import { evaluateRules, type PermissionRule, strictest } from "../lib/cli-tools/permission-policy";
 import type { CliInput, ClientNamespace, ClientTool } from "../lib/cli-tools/tool";
 
@@ -25,6 +32,7 @@ const rules: PermissionRule[] = [
   { action: "shell", resource: "slice-denied *", effect: "deny" },
   { action: "shell", resource: "slice-asks *", effect: "ask" },
   { action: "shell.listed", resource: "*ha core restart*", effect: "ask" },
+  { action: "external_directory", resource: "*", effect: "ask" },
 ];
 
 interface Request {
@@ -101,11 +109,15 @@ beforeAll(async () => {
   );
   await writeFile(join(directory, "hello.ts"), "console.log(process.argv[2], process.env.GREETING);\n");
 
+  // The tools trust no config on their own.
+  await Bun.$`mise trust`.cwd(directory).quiet();
+
   // @ts-expect-error -- the fake has only what this plugin uses of the host
   await Effect.runPromise(Effect.scoped(plugin.effect(context)));
 }, 60_000);
 
 afterAll(async () => {
+  await Bun.$`mise trust --untrust`.cwd(directory).quiet().nothrow();
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -134,7 +146,9 @@ const find = (namespaces: readonly ClientNamespace[], name: string): ClientTool 
   return found;
 };
 
-const own = [miseNamespace, bunNamespace, pnpmNamespace, gitNamespace];
+const managers = [bunNamespace, pnpmNamespace, npmNamespace, yarnNamespace, aubeNamespace];
+
+const own = [miseNamespace, gitNamespace, ...managers];
 
 const prepare = (name: string, input: CliInput) =>
   Effect.runPromise(find(own, name).prepare(input, { directory, sessionID: "ses_test" }));
@@ -181,6 +195,23 @@ describe("mise.run", () => {
     expect(finished(output).output).toContain("line 1 hi there");
     expect(finished(output).output).toContain("line 40 hi there");
     expect(requests.map((request) => request.action)).toEqual(["shell", "mise.write run fails"]);
+  });
+
+  test.each<[string, CliInput]>([
+    ["mise.tasks", {}],
+    ["mise.env", {}],
+    ["mise.run", { task: "says" }],
+    ["mise.exec", { command: "echo" }],
+  ])("%s never trusts a config by itself", async (name, input) => {
+    const untrusted = join(directory, "untrusted");
+
+    await mkdir(untrusted, { recursive: true });
+    await writeFile(join(untrusted, "mise.toml"), `[env]\nA = "{{ 'x' }}"\n[tasks.says]\nrun = 'echo said'\n`);
+
+    const { output, refused } = await run(name, { ...input, directory: untrusted });
+
+    expect(`${refused}${JSON.stringify(output)}`).toContain("not trusted");
+    expect(await Bun.$`mise trust --show`.cwd(untrusted).text()).toContain("untrusted");
   });
 
   test("shows agents both ways to name a task, and still takes a directory", () => {
@@ -245,7 +276,24 @@ describe("mise.exec", () => {
     expect(await verdict("mise.exec", input)).toBe(effect);
   });
 
-  test.each(["LD_PRELOAD", "PATH", "NODE_OPTIONS", "BUN_OPTIONS", "BASH_ENV", "GIT_SSH_COMMAND", "MISE_YES"])(
+  test.each([
+    "LD_PRELOAD",
+    "PATH",
+    "NODE_OPTIONS",
+    "BUN_OPTIONS",
+    "BASH_ENV",
+    "GIT_SSH_COMMAND",
+    "MISE_YES",
+    "MISE_ENV",
+    "MISE_DATA_DIR",
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "NPM_CONFIG_SCRIPT_SHELL",
+    "npm_config_script_shell",
+    "PYTHONSTARTUP",
+    "SHELLOPTS",
+    "IFS",
+  ])(
     "asks every time when %s is set",
     async (name) => {
       const input = { command: "ls", env: { [name]: "/tmp/x" } };
@@ -273,6 +321,163 @@ describe("mise.exec", () => {
     expect(refused).not.toBe("");
     expect(requests).toEqual([]);
     expect(blockedCommandLine("cat .env", directory, [])).toBeDefined();
+  });
+
+  test("asks a call naming extra tools as a shape of its own", async () => {
+    expect((await prepare("mise.exec", { command: "ls" })).resource).toBe("ls");
+    expect((await prepare("mise.exec", { command: "ls", tools: [] })).resource).toBe("ls");
+    expect((await prepare("mise.exec", { command: "ls", tools: ["node@24"] })).resource).toBe("tools:node@24 ls");
+  });
+});
+
+describe.each(["bun", "pnpm", "npm", "yarn", "aube"])("%s.exec without variables", (manager) => {
+  test.each([
+    [{ command: "rm", args: ["-rf", "/"] }, "deny"],
+    [{ command: "bash", args: ["-c", "slice-denied x"] }, "deny"],
+    [{ command: "sudo", args: ["ls"] }, "ask"],
+    [{ command: "tsc", args: ["--noEmit"] }, "allow"],
+  ] as const)("judges %j as %s, as mise.exec does", async (input, effect) => {
+    expect(await verdict(`${manager}.exec`, input)).toBe(effect);
+    expect(await verdict("mise.exec", input)).toBe(effect);
+  });
+
+  test("judges the command itself, and is stopped from reading .env files", async () => {
+    const { shell } = await prepare(`${manager}.exec`, { command: "cat", args: [".env"] });
+
+    expect(shell?.command).toBe("cat .env");
+    expect(blockedCommandLine(shell?.line ?? "", directory, [])).toBeDefined();
+  });
+});
+
+describe("a directory outside the session's", () => {
+  let outside = "";
+  let allowed = "";
+  let sibling = "";
+
+  beforeAll(async () => {
+    outside = await realpath(await mkdtemp(join(tmpdir(), "typed-outside-")));
+    allowed = await realpath(await mkdtemp(join(tmpdir(), "typed-allowed-")));
+    sibling = `${await realpath(directory)}2`;
+    await mkdir(sibling);
+    await mkdir(join(directory, "inner"));
+    await symlink(outside, join(directory, "out"));
+    await symlink(directory, join(outside, "back"));
+    rules.push({ action: "external_directory", resource: join(allowed, "*"), effect: "allow" });
+  });
+
+  afterAll(async () => {
+    await Promise.all([outside, allowed, sibling].map((path) => rm(path, { recursive: true, force: true })));
+  });
+
+  const asked = () =>
+    requests.filter((request) => request.action === "external_directory").flatMap((request) => request.resources);
+
+  test("is told from the session's by where it really is", async () => {
+    expect(await externalDirectory(directory, directory)).toBeUndefined();
+    expect(await externalDirectory(`${directory}/`, directory)).toBeUndefined();
+    expect(await externalDirectory(join(directory, "inner"), `${directory}/`)).toBeUndefined();
+    expect(await externalDirectory(join(outside, "back"), directory)).toBeUndefined();
+    expect(await externalDirectory(sibling, directory)).toBe(`${sibling}/*`);
+    expect(await externalDirectory(join(directory, "out"), directory)).toBe(`${outside}/*`);
+    // `..` after a link leaves the link's target, not the project.
+    expect(await externalDirectory(`${directory}/out/..`, directory)).toBe(join(outside, "..", "*"));
+    expect(await externalDirectory(`${directory}/inner/../..`, directory)).toBeDefined();
+  });
+
+  test("isn't asked about inside the project", async () => {
+    await run("mise.exec", { directory: join(directory, "inner"), command: "echo" });
+
+    expect(asked()).toEqual([]);
+  });
+
+  test("runs where a rule allows it", async () => {
+    const { refused } = await run("mise.exec", { directory: allowed, command: "echo" });
+
+    expect(refused).toBe("");
+    expect(asked()).toEqual([`${allowed}/*`]);
+  });
+
+  test.each<[string, CliInput]>([
+    ["mise.exec", { command: "echo" }],
+    ["mise.env", {}],
+    ["mise.tasks", {}],
+    ["bun.eval", { code: "1" }],
+    ["git.status", {}],
+  ])("asks before %s does anything there", async (name, input) => {
+    const { refused } = await run(name, { ...input, directory: outside });
+
+    expect(refused).toStartWith("ask");
+    expect(requests.map((request) => request.action)).toEqual(["external_directory"]);
+  });
+
+  test("asks before a job works there", async () => {
+    const { refused } = await run("jobs.start", { tool: "mise.exec", input: { directory: outside, command: "echo" } });
+
+    expect(refused).toStartWith("ask");
+    expect(asked()).toEqual([`${outside}/*`]);
+  });
+});
+
+describe("a job with variables", () => {
+  const value = 'kept-back "quoted" $HOME `x` \\ value';
+  let state = "";
+  const original = { path: process.env.PATH, state: process.env.XDG_STATE_HOME };
+
+  // A stand-in for systemd-run that records its arguments, so nothing is started.
+  beforeAll(async () => {
+    state = await mkdtemp(join(tmpdir(), "typed-jobs-"));
+    await writeFile(join(state, "systemd-run"), `#!/bin/sh\nprintf '%s\\n' "$@" >'${join(state, "argv")}'\n`);
+    await chmod(join(state, "systemd-run"), 0o755);
+    process.env.XDG_STATE_HOME = state;
+    process.env.PATH = `${state}:${original.path}`;
+  });
+
+  afterAll(async () => {
+    process.env.PATH = original.path;
+
+    if (original.state === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = original.state;
+
+    await rm(state, { recursive: true, force: true });
+  });
+
+  test("keeps their values to a private file systemd reads", async () => {
+    const jobs = join(state, "opencode", "codemode-jobs");
+
+    const { output, refused } = await run("jobs.start", {
+      tool: "mise.exec",
+      input: { command: "ls", env: { TOKEN: value } },
+    });
+
+    expect(refused).toBe("");
+
+    const [id = ""] = await readdir(jobs);
+    const file = (name: string) => join(jobs, id, name);
+    const record = await readFile(file("job.json"), "utf8");
+    const argv = await readFile(join(state, "argv"), "utf8");
+
+    expect(await readFile(file("env"), "utf8")).toContain('TOKEN="kept-back \\"quoted\\" \\$HOME \\`x\\` \\\\ value"\n');
+    expect((await stat(file("env"))).mode & 0o777).toBe(0o600);
+    expect((await stat(file("job.json"))).mode & 0o777).toBe(0o600);
+    expect((await stat(jobs)).mode & 0o777).toBe(0o700);
+    expect((await stat(join(jobs, id))).mode & 0o777).toBe(0o700);
+    expect(argv).toContain(`--property=EnvironmentFile=${file("env")}`);
+    expect(argv).toContain("--expand-environment=no");
+    expect(record).toContain('"envKeys"');
+    expect(output).toMatchObject({ command: "mise exec -- ls", envKeys: ["TOKEN", "__MISE_REQUIRE_EXPLICIT_TRUST"] });
+
+    const returned = [
+      output,
+      (await run("jobs.list", {})).output,
+      (await run("jobs.wait", { id, timeoutSeconds: 0 })).output,
+      (await run("jobs.log", { id })).output,
+    ];
+
+    for (const text of [record, argv, ...returned.map((part) => JSON.stringify(part))])
+      expect(text).not.toContain("kept-back");
+
+    // The stand-in's unit is never active, so looking the job up removed its variables.
+    expect(await readdir(join(jobs, id))).not.toContain("env");
   });
 });
 
@@ -315,7 +520,6 @@ describe("bun and pnpm", () => {
 
   test("without variables, a script keeps only its own permission", async () => {
     expect((await prepare("bun.run", { script: "test" })).shell).toBeUndefined();
-    expect((await prepare("pnpm.exec", { command: "tsc" })).shell).toBeUndefined();
   });
 
   test.each([

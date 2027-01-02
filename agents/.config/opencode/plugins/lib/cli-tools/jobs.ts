@@ -11,6 +11,7 @@ import {
   type ClientTool,
   clientTools,
   commandExists,
+  type Environment,
   type Namespace,
   runCli,
   tailLines,
@@ -20,9 +21,10 @@ import {
 
 const tool = clientTools(NodeServices.layer);
 
-const jobsDirectory = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "opencode", "codemode-jobs");
+const jobsDirectory = () =>
+  join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "opencode", "codemode-jobs");
 
-const jobDirectory = (id: string) => join(jobsDirectory, id);
+const jobDirectory = (id: string) => join(jobsDirectory(), id);
 
 /** How long finished jobs are kept before `start` prunes them. */
 const keepFinished = Duration.days(7);
@@ -36,11 +38,22 @@ const Job = Schema.Struct({
   startedAt: Schema.String,
   json: Schema.Boolean,
   exitCodes: Schema.Array(Schema.Number),
+  /** The names of the variables the call set; their values are never recorded. */
+  envKeys: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 type Job = typeof Job.Type;
 
 const decodeJob = Schema.decodeUnknownEffect(Schema.fromJsonString(Job));
+
+/** A job's variables, for systemd to read once: the runner removes it as soon as it starts. */
+const environmentFile = (id: string) => join(jobDirectory(id), "env");
+
+/** One `EnvironmentFile=` line per variable, double-quoted so systemd reads each value as written. */
+export const environmentLines = (env: Environment) =>
+  Object.entries(env)
+    .map(([name, value]) => `${name}="${value.replace(/["\\`$]/g, "\\$&")}"\n`)
+    .join("");
 
 const jobId = Schema.String.annotate({ description: "A job id from start or list" });
 
@@ -48,6 +61,8 @@ const jobId = Schema.String.annotate({ description: "A job id from start or list
 const runner = `
 dir=$1 label=$2 ok=$3
 shift 3
+# systemd has read the variables by now. \`command -p\` finds rm even when they change PATH.
+command -p rm -f "$dir/env"
 input=/dev/null
 [ -f "$dir/stdin" ] && input=$dir/stdin
 "$@" <"$input" >"$dir/stdout" 2>"$dir/stderr"
@@ -116,6 +131,13 @@ const jobStatus = Effect.fn("jobs.status")(function* (job: Job) {
     Effect.orElseSucceed(() => false),
   );
 
+  // A job stopped before its runner started would leave its variables behind.
+  if (!active) {
+    const fs = yield* FileSystem.FileSystem;
+
+    yield* fs.remove(environmentFile(job.id), { force: true }).pipe(Effect.ignore);
+  }
+
   return { state: active ? "running" : "stopped", exitCode: null } as const;
 });
 
@@ -125,14 +147,18 @@ const tail = (text: Option.Option<string>, lines: number) =>
     onSome: (value) => value.trimEnd().split("\n").slice(-lines).join("\n"),
   });
 
-const summary = (job: Job, status: { readonly state: string; readonly exitCode: number | null }) => ({
-  id: job.id,
-  tool: job.tool,
-  command: job.command.join(" "),
-  cwd: job.cwd,
-  startedAt: job.startedAt,
-  ...status,
-});
+const summary = (job: Job, status: { readonly state: string; readonly exitCode: number | null }) => {
+  const shown = {
+    id: job.id,
+    tool: job.tool,
+    command: job.command.join(" "),
+    cwd: job.cwd,
+    startedAt: job.startedAt,
+    ...status,
+  };
+
+  return job.envKeys === undefined ? shown : { ...shown, envKeys: job.envKeys };
+};
 
 /** The job's result once it has ended: stdout, decoded when the tool prints JSON, and the end of stderr. */
 const jobResult = Effect.fn("jobs.result")(function* (job: Job) {
@@ -150,7 +176,7 @@ const jobResult = Effect.fn("jobs.result")(function* (job: Job) {
 const prune = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const now = yield* Clock.currentTimeMillis;
-  const ids = yield* fs.readDirectory(jobsDirectory).pipe(Effect.orElseSucceed(() => []));
+  const ids = yield* fs.readDirectory(jobsDirectory()).pipe(Effect.orElseSucceed(() => []));
 
   yield* Effect.forEach(
     ids,
@@ -208,6 +234,7 @@ const detached = Effect.fn("jobs.detached")(function* (
       name: cli.tool.name,
       command: [cli.namespace, ...invocation.args],
       cwd: invocation.cwd ?? context.directory,
+      env: undefined,
       stdin: invocation.stdin,
       json: cli.tool.json,
       exitCodes: cli.tool.exitCodes ?? [0],
@@ -238,6 +265,7 @@ const detached = Effect.fn("jobs.detached")(function* (
     name: client.tool.name,
     command: [prepared.job.command, ...prepared.job.args],
     cwd: prepared.job.cwd,
+    env: prepared.job.env,
     stdin: undefined,
     json: false,
     exitCodes: [0],
@@ -275,6 +303,8 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
           ? Duration.fromInputUnsafe(target.timeout)
           : Duration.minutes(input.timeoutMinutes);
 
+      const envKeys = Object.keys(target.env ?? {});
+
       const run = Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const now = yield* Clock.currentTimeMillis;
@@ -283,7 +313,7 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
         const id = `${target.namespace}-${target.name}-${stamp}-${suffix}`;
         const directory = jobDirectory(id);
 
-        const job: Job = {
+        const record: Job = {
           id,
           tool: `${target.namespace}.${target.name}`,
           command,
@@ -294,12 +324,20 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
           exitCodes: [...target.exitCodes],
         };
 
+        const job: Job = envKeys.length === 0 ? record : { ...record, envKeys };
+
         yield* prune;
-        yield* fs.makeDirectory(directory, { recursive: true });
-        yield* fs.writeFileString(join(directory, "job.json"), `${JSON.stringify(job, null, 2)}\n`);
+        // Private to the user, as a job's output and variables can hold secrets.
+        yield* fs.makeDirectory(jobsDirectory(), { recursive: true, mode: 0o700 });
+        yield* fs.chmod(jobsDirectory(), 0o700);
+        yield* fs.makeDirectory(directory, { mode: 0o700 });
+        yield* fs.writeFileString(join(directory, "job.json"), `${JSON.stringify(job, null, 2)}\n`, { mode: 0o600 });
         yield* fs.writeFileString(join(directory, "follow"), followScript(job));
 
         if (target.stdin !== undefined) yield* fs.writeFileString(join(directory, "stdin"), target.stdin);
+
+        if (envKeys.length > 0)
+          yield* fs.writeFileString(environmentFile(id), environmentLines(target.env ?? {}), { mode: 0o600 });
 
         const started = yield* runCli(
           "systemd-run",
@@ -307,6 +345,9 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
             "--user",
             "--quiet",
             "--collect",
+            // The arguments run as the rules read them, with no `${VAR}` filled in.
+            "--expand-environment=no",
+            ...(envKeys.length > 0 ? [`--property=EnvironmentFile=${environmentFile(id)}`] : []),
             `--unit=${job.unit}`,
             "--slice=app-agents.slice",
             `--description=${unitDescription(`Code Mode job ${job.tool}`, context.sessionID)}`,
@@ -338,7 +379,7 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
           );
         }
 
-        return {
+        const result = {
           id,
           tool: job.tool,
           command: command.join(" "),
@@ -346,6 +387,8 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
           stdout: join(directory, "stdout"),
           stderr: join(directory, "stderr"),
         };
+
+        return job.envKeys === undefined ? result : { ...result, envKeys: job.envKeys };
       }).pipe(
         Effect.provide(NodeServices.layer),
         Effect.mapError((error) =>
@@ -359,6 +402,7 @@ const startTool = (namespaces: readonly Namespace[]): ClientTool => ({
         resource: target.resource,
         permission: { namespace: target.namespace, tool: target.name, alwaysAsk: target.alwaysAsk },
         shell: target.shell,
+        directory: cwd,
         run,
       };
     }),
@@ -389,7 +433,7 @@ export const jobsNamespace = (namespaces: readonly Namespace[]): ClientNamespace
       run: () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
-          const ids = yield* fs.readDirectory(jobsDirectory).pipe(Effect.orElseSucceed(() => []));
+          const ids = yield* fs.readDirectory(jobsDirectory()).pipe(Effect.orElseSucceed(() => []));
 
           const jobs = yield* Effect.forEach(
             ids,
