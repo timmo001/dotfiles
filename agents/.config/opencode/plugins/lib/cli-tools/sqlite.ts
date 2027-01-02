@@ -13,11 +13,11 @@ const MAX_OUTPUT = 2 * 1024 * 1024;
 
 // `-safe` refuses ATTACH, extensions and the functions and commands that reach other files or programs.
 // `bun:sqlite` is no substitute: its read-only databases still ATTACH others.
-const FLAGS = ["-readonly", "-safe", "-noinit", "-bail", "-json", "-cmd", ".timeout 5000", "--"];
+const FLAGS = ["-readonly", "-safe", "-init", "/dev/null", "-bail", "-json", "-cmd", ".timeout 5000", "--"];
 
 const supportsSafeMode = Effect.runSync(
   Effect.cached(
-    runCli("sqlite3", ["-safe", "-noinit", ":memory:", "select 1"], { timeout: "10 seconds" }).pipe(
+    runCli("sqlite3", ["-safe", "-init", "/dev/null", ":memory:", "select 1"], { timeout: "10 seconds" }).pipe(
       Effect.map((run) => run.exitCode === 0),
       Effect.orElseSucceed(() => false),
     ),
