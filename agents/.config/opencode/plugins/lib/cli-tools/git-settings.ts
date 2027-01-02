@@ -9,9 +9,12 @@ interface Word {
   readonly plain: boolean;
 }
 
-/** Settings that only change what git prints, or the name on a commit, whatever their value. */
+/**
+ * Settings that only change what git prints, the name on a commit or which commits a fetch offers, whatever their
+ * value.
+ */
 const HARMLESS_SETTING =
-  /^(?:core\.(?:quotepath|abbrev|precomposeunicode)|diff\.(?:mnemonicprefix|noprefix|srcprefix|dstprefix|renames|renamelimit|context|interhunkcontext|algorithm|colormoved|colormovedws|indentheuristic|relative|suppressblankempty|wordregex|statgraphwidth)|color\.(?:ui|diff|status|branch|grep|log)|log\.(?:date|decorate|abbrevcommit|follow|mailmap)|grep\.(?:linenumber|column|fullname|patterntype)|column\.ui|(?:user|author|committer)\.(?:name|email)|advice\.\w+|init\.defaultbranch)(?:=|$)/i;
+  /^(?:core\.(?:quotepath|abbrev|precomposeunicode)|fetch\.negotiationalgorithm|diff\.(?:mnemonicprefix|noprefix|srcprefix|dstprefix|renames|renamelimit|context|interhunkcontext|algorithm|colormoved|colormovedws|indentheuristic|relative|suppressblankempty|wordregex|statgraphwidth)|color\.(?:ui|diff|status|branch|grep|log)|log\.(?:date|decorate|abbrevcommit|follow|mailmap)|grep\.(?:linenumber|column|fullname|patterntype)|column\.ui|(?:user|author|committer)\.(?:name|email)|advice\.\w+|init\.defaultbranch)(?:=|$)/i;
 
 /** Settings that are harmless only with this value. */
 const HARMLESS_VALUE =
