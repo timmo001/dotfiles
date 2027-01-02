@@ -18,10 +18,24 @@ const tool = clientTools(Layer.empty);
 
 const unit = Schema.String.annotate({ description: "A user unit, such as dot-doctor.service or dot-doctor.timer" });
 
-const systemctl = (args: readonly string[]) => runCliText("systemctl", ["--user", "--no-pager", ...args]);
+/** Only read tools take it: everything that changes a unit stays on the user manager. */
+const scope = Schema.optionalKey(Schema.Literals(["user", "system"])).annotate({
+  description: "The user manager by default, or the system one",
+});
 
-const systemctlJson = (args: readonly string[]) =>
-  runCliOutput("systemctl", ["--user", "--no-pager", ...args], { json: true });
+type Scope = "user" | "system";
+
+const systemctlArgs = (args: readonly string[], managed: Scope) => [`--${managed}`, "--no-pager", ...args];
+
+const systemctl = (args: readonly string[], managed: Scope = "user") =>
+  runCliText("systemctl", systemctlArgs(args, managed));
+
+const systemctlJson = (args: readonly string[], managed: Scope = "user") =>
+  runCliOutput("systemctl", systemctlArgs(args, managed), { json: true });
+
+/** Names and patterns after `--`, so none can pass as an option such as --host. */
+const operands = (values: readonly string[] | undefined) =>
+  values === undefined || values.length === 0 ? [] : ["--", ...values];
 
 const statusProperties = [
   "Id",
@@ -123,21 +137,24 @@ export const systemdNamespace: ClientNamespace = {
   kind: "client",
   command: "systemd",
   description:
-    "User systemd units through systemctl --user and journalctl --user: unit status, properties, files, failed units, timers and logs, verifying unit files, and starting, stopping, restarting, enabling or disabling units.",
+    "systemd units through systemctl and journalctl: unit status, properties, files, failed units, timers and logs, and verifying unit files, for the user manager or, with scope: system, read-only for the system one. Starting, stopping, restarting, enabling or disabling works on user units only.",
   available: Effect.zipWith(commandExists("systemctl"), userManagerReachable, (exists, reachable) => exists && reachable),
   tools: [
     tool({
       name: "unit_status",
-      description: "Read a user unit's state, result, enablement, main PID, restart count and timestamps.",
+      description: "Read a unit's state, result, enablement, main PID, restart count and timestamps.",
       access: "read",
       pinned: true,
-      input: Schema.Struct({ unit }),
+      input: Schema.Struct({ unit, scope }),
       run: (input) =>
-        Effect.map(systemctl(["show", input.unit, `--property=${statusProperties.join(",")}`]), properties),
+        Effect.map(
+          systemctl(["show", `--property=${statusProperties.join(",")}`, "--", input.unit], input.scope),
+          properties,
+        ),
     }),
     tool({
       name: "unit_list",
-      description: "List loaded user units, or only failed ones, optionally matching glob patterns.",
+      description: "List loaded units, or only failed ones, optionally matching glob patterns.",
       access: "read",
       pinned: true,
       input: Schema.Struct({
@@ -146,23 +163,27 @@ export const systemdNamespace: ClientNamespace = {
         patterns: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
           description: "Glob patterns such as dot-*",
         }),
+        scope,
       }),
       run: (input) =>
-        systemctlJson([
-          "list-units",
-          "--output=json",
-          ...(input.failed ? ["--failed"] : []),
-          ...(input.all ? ["--all"] : []),
-          ...(input.patterns ?? []),
-        ]),
+        systemctlJson(
+          [
+            "list-units",
+            "--output=json",
+            ...(input.failed ? ["--failed"] : []),
+            ...(input.all ? ["--all"] : []),
+            ...operands(input.patterns),
+          ],
+          input.scope,
+        ),
     }),
     tool({
       name: "timer_list",
-      description: "List user timers with their last and next run times and the units they start.",
+      description: "List timers with their last and next run times and the units they start.",
       access: "read",
-      input: Schema.Struct({}),
-      run: () =>
-        systemctlJson(["list-timers", "--all", "--output=json"]).pipe(
+      input: Schema.Struct({ scope }),
+      run: (input) =>
+        systemctlJson(["list-timers", "--all", "--output=json"], input.scope).pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(Timers)),
           Effect.mapError(toToolError),
           Effect.map((timers) =>
@@ -178,11 +199,12 @@ export const systemdNamespace: ClientNamespace = {
     tool({
       name: "logs",
       description:
-        "Read the user journal, for one unit or all of them, with ISO timestamps. Returns an empty string when nothing matches.",
+        "Read the journal, the user one by default, for one unit or all of them, with ISO timestamps. Returns an empty string when nothing matches.",
       access: "read",
       pinned: true,
       input: Schema.Struct({
         unit: Schema.optionalKey(unit),
+        scope,
         since: Schema.optionalKey(Schema.String).annotate({
           description: "A journalctl time, such as -1h, today or 2026-10-28 09:00",
         }),
@@ -196,7 +218,7 @@ export const systemdNamespace: ClientNamespace = {
       }),
       run: (input) => {
         const args = [
-          "--user",
+          `--${input.scope ?? "user"}`,
           "--no-pager",
           "--quiet",
           "--output=short-iso",
@@ -231,61 +253,72 @@ export const systemdNamespace: ClientNamespace = {
       name: "daemon_reload",
       description: "Reload the user manager's unit files after they change.",
       access: "write",
-      input: Schema.Struct({}),
+      // An empty struct alone takes any key, and `scope` must be refused rather than ignored.
+      input: Schema.Struct({}).check(Schema.makeFilter((input) => Object.keys(input).length === 0 || "takes no input")),
       summary: () => "systemctl --user daemon-reload",
       run: () => systemctl(["daemon-reload"]),
     }),
     tool({
       name: "unit_cat",
-      description: "Read a user unit's files as systemd loads them, with drop-ins.",
+      description: "Read a unit's files as systemd loads them, with drop-ins.",
       access: "read",
-      input: Schema.Struct({ unit }),
-      run: (input) => systemctl(["cat", input.unit]),
+      input: Schema.Struct({ unit, scope }),
+      run: (input) => systemctl(["cat", "--", input.unit], input.scope),
     }),
     tool({
       name: "unit_show",
-      description: "Read a user unit's properties, all of them or the ones named.",
+      description: "Read a unit's properties, all of them or the ones named.",
       access: "read",
       input: Schema.Struct({
         unit,
         properties: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
           description: "Property names such as ExecStart or Environment",
         }),
+        scope,
       }),
       run: (input) =>
         Effect.map(
-          systemctl([
-            "show",
-            input.unit,
-            ...(input.properties === undefined ? [] : [`--property=${input.properties.join(",")}`]),
-          ]),
+          systemctl(
+            [
+              "show",
+              ...(input.properties === undefined ? [] : [`--property=${input.properties.join(",")}`]),
+              "--",
+              input.unit,
+            ],
+            input.scope,
+          ),
           properties,
         ),
     }),
     tool({
       name: "unit_files",
-      description: "List installed user unit files with their enablement, optionally matching glob patterns.",
+      description: "List installed unit files with their enablement, optionally matching glob patterns.",
       access: "read",
       input: Schema.Struct({
         patterns: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
           description: "Glob patterns such as dot-*",
         }),
+        scope,
       }),
-      run: (input) => systemctlJson(["list-unit-files", "--output=json", ...(input.patterns ?? [])]),
+      run: (input) =>
+        systemctlJson(["list-unit-files", "--output=json", ...operands(input.patterns)], input.scope),
     }),
     tool({
       name: "verify",
       description:
-        "Check user unit files for errors with systemd-analyze verify. Returns its findings, empty when clean.",
+        "Check unit files for errors with systemd-analyze verify. Returns its findings, empty when clean.",
       access: "read",
       input: Schema.Struct({
         units: Schema.Array(Schema.String).annotate({ description: "Unit names or unit file paths" }),
+        scope,
       }),
       run: (input) =>
-        Effect.map(runCli("systemd-analyze", ["--user", "verify", ...input.units], { timeout: "1 minute" }), (run) => ({
-          ok: run.exitCode === 0,
-          output: (run.stderr + run.stdout).trim(),
-        })),
+        Effect.map(
+          runCli("systemd-analyze", [`--${input.scope ?? "user"}`, "verify", "--", ...input.units], {
+            timeout: "1 minute",
+          }),
+          (run) => ({ ok: run.exitCode === 0, output: (run.stderr + run.stdout).trim() }),
+        ),
     }),
     enablement("enable"),
     enablement("disable"),

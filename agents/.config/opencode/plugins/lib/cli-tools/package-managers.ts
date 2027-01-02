@@ -46,6 +46,8 @@ interface PackageManager {
     readonly exitCodes: readonly number[];
   };
   readonly why: (name: string) => readonly string[];
+  /** Tools listed up front for this manager, without a search. */
+  readonly pinned?: ReadonlySet<string>;
 }
 
 /** The command a call runs, with its variables. */
@@ -87,6 +89,7 @@ const outdatedTools = (command: string, outdated: PackageManager["outdated"]): r
 const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
   tool({
     name: "run",
+    pinned: pm.pinned?.has("run"),
     description:
       "Run a package.json script and wait for it, returning its exit code and full output. Long-running servers belong in pitchfork instead.",
     access: "write",
@@ -100,6 +103,7 @@ const packageManagerTools = (pm: PackageManager): readonly ClientTool[] => [
   }),
   tool({
     name: "exec",
+    pinned: pm.pinned?.has("exec"),
     description:
       "Run a binary from the project's dependencies, such as eslint or tsc, returning its exit code and full output. Never downloads a missing one. The command is judged by the shell's permission rules.",
     access: "write",
@@ -256,6 +260,7 @@ export const npmNamespace = namespace({
 export const bunNamespace = namespace(
   {
     command: "bun",
+    pinned: new Set(["run", "exec"]),
     description:
       "bun in the session's directory, or another with directory: run package.json scripts, dependency binaries, bun test, script files and one-off code with their full output, install, add or remove dependencies, and list outdated ones or why one is installed.",
     run: (script, rest) => ["run", script, ...rest],
@@ -269,6 +274,7 @@ export const bunNamespace = namespace(
   [
     tool({
       name: "test",
+      pinned: true,
       description: "Run bun's test runner, returning its exit code and full output.",
       access: "write",
       timeout: "30 minutes",
@@ -286,6 +292,7 @@ export const bunNamespace = namespace(
     }),
     tool({
       name: "script",
+      pinned: true,
       description:
         "Run a script file with bun, returning its exit code and full output. The line is judged by the shell's permission rules.",
       access: "write",
@@ -304,6 +311,7 @@ export const bunNamespace = namespace(
     }),
     tool({
       name: "eval",
+      pinned: true,
       description:
         "Run a piece of JavaScript or TypeScript with bun -e, returning its exit code and full output. The line is judged by the shell's permission rules.",
       access: "write",

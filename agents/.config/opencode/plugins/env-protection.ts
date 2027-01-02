@@ -48,7 +48,7 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\
 
 // A `*` in a listed file name matches any run of characters except `/`, and in a command it
 // also stops where the shell word does. Folders are always literal.
-const toProtectedFile = (value: string): ProtectedFile => {
+export const toProtectedFile = (value: string): ProtectedFile => {
   const path = resolve(expandShellPath(value));
   const name = basename(path);
   const folder = escapeRegExp(path.slice(0, path.length - name.length));
@@ -127,6 +127,15 @@ export const blockedCommandLine = (command: string, cwd: string, files: Readonly
   if (targetsProtectedEnv(command) && ENV_COMMAND_PATTERN.test(command)) return SECRETS_MESSAGE;
 
   const file = files.find((entry) => commandTargetsFile(entry, command, cwd));
+
+  return file === undefined ? undefined : `Do not read ${file.path}`;
+};
+
+/** Why this guard stops a typed tool reading the file at `path`. */
+export const blockedFilePath = (path: string, cwd: string, files: ReadonlyArray<ProtectedFile>) => {
+  if (targetsProtectedEnv(path)) return "Do not read .env files";
+
+  const file = files.find((entry) => valueTargetsFile(entry, path, cwd, false));
 
   return file === undefined ? undefined : `Do not read ${file.path}`;
 };

@@ -49,23 +49,85 @@ const parse = (command: string): readonly (readonly Stage[])[] => {
 const toolPath = (namespace: string, tool: string) =>
   /^\w+$/.test(namespace) ? `tools.${namespace}.${tool}` : `tools["${namespace}"].${tool}`;
 
-const SYSTEMCTL = new Map([
+// The systemd tools read the user and system managers, but change only user units.
+const SYSTEMCTL_READS = new Map([
   ["status", "unit_status"],
   ["is-active", "unit_status"],
   ["is-enabled", "unit_status"],
   ["is-failed", "unit_status"],
   ["show", "unit_show"],
   ["cat", "unit_cat"],
+  ["list-units", "unit_list"],
+  ["list-unit-files", "unit_files"],
+  ["list-timers", "timer_list"],
+]);
+
+const SYSTEMCTL_WRITES = new Map([
   ["start", "unit_start"],
   ["stop", "unit_stop"],
   ["restart", "unit_restart"],
   ["enable", "unit_enable"],
   ["disable", "unit_disable"],
-  ["list-units", "unit_list"],
-  ["list-unit-files", "unit_files"],
-  ["list-timers", "timer_list"],
   ["daemon-reload", "daemon_reload"],
 ]);
+
+/** Other machines and the users' global units, which no systemd tool reaches. */
+const SYSTEMD_ELSEWHERE = /^(?:-H|--host|-M|--machine|--global|--root)(?:=.*)?$/;
+
+const JOURNAL_LACKS = /^(?:--follow|-[a-zA-Z]*f[a-zA-Z]*|--vacuum-.*|--rotate|--flush|--sync|--relinquish-var|--update-catalog)$/;
+
+/** A git command's subcommand and what follows it, past global options such as `-C dir`. */
+const gitCommand = (args: readonly string[]) => {
+  let index = 0;
+
+  while (args[index]?.startsWith("-")) index += args[index] === "-C" || args[index] === "-c" ? 2 : 1;
+
+  return { subcommand: args[index], rest: args.slice(index + 1) };
+};
+
+const CONFIG_CHANGES = /^(?:--(?:add|unset|unset-all|replace-all|edit|rename-section|remove-section|file|blob)(?:=.*)?|-e|-f)$/;
+
+/** Whether `git config` with these arguments only reads: a read flag, or nothing but one key. */
+const readsConfig = (args: readonly string[]) => {
+  if (args.some((arg) => CONFIG_CHANGES.test(arg))) return false;
+
+  const positional = args.filter((arg) => !arg.startsWith("-"));
+
+  return (
+    args.some((arg) => /^(?:--get|--get-all|--list|-l)$/.test(arg)) ||
+    positional[0] === "get" ||
+    positional[0] === "list" ||
+    (positional.length === 1 && positional[0]?.includes(".") === true)
+  );
+};
+
+/** A push that forces, deletes or sends more than its refspecs, which `git.push` never does. */
+const PUSH_LACKS = /^(?:-[a-zA-Z]*[fd][a-zA-Z]*|--force(?:-.*)?|--delete|--prune|--mirror|--all|\+.*|:.*)$/;
+
+/** `checkout` restores paths or switches branches, which are two tools. */
+const checkoutTool = (args: readonly string[]) => {
+  if (args.some((arg) => arg === "-p" || arg === "--patch")) return "";
+
+  const positional = args.filter((arg) => !arg.startsWith("-"));
+  const creates = args.some((arg) => /^(?:-b|-B|--orphan)$/.test(arg));
+
+  return args.includes("--") || positional.includes(".") || (!creates && positional.length > 1) ? "restore" : "switch";
+};
+
+const gitAlias = (args: readonly string[]): readonly [string, string] | undefined => {
+  const { subcommand, rest } = gitCommand(args);
+
+  if (subcommand === "checkout") return ["git", checkoutTool(rest)];
+
+  // Named as no tool, so a write isn't redirected to the read-only one.
+  if (subcommand === "config") return ["git", readsConfig(rest) ? "config" : ""];
+
+  return undefined;
+};
+
+// SQL or a dot-command `sqlite.query` refuses. Read from the whole line, since quoted text is blanked in its stages.
+const SQLITE_LACKS =
+  /\b(?:insert|replace)\s+(?:or\s+\w+\s+)?into\b|\bupdate\b[^;]*\bset\b|\bdelete\s+from\b|\b(?:drop|create|alter|attach|detach|vacuum|reindex)\s|\bpragma\s+[\w.]+\s*=|(?:^|[\s"'])\.[a-z]+(?=\s|$|["'])/im;
 
 // `pacman -Q` flags in the order they decide the tool; plain queries list packages.
 const PACMAN_QUERY = [
@@ -122,10 +184,23 @@ const aliasTool = ({ executable, args }: Stage): readonly [string, string] | und
     if (subcommand === "workflow run") return ["gh", "workflow_dispatch"];
   }
 
-  if (executable === "systemctl" && args.includes("--user"))
-    return ["systemd", word === undefined ? "unit_list" : (SYSTEMCTL.get(word) ?? "")];
+  if (executable === "git") return gitAlias(args);
 
-  if (executable === "journalctl" && args.some((arg) => arg.startsWith("--user"))) return ["systemd", "logs"];
+  if (executable === "sqlite3") return ["sqlite", "query"];
+
+  if (executable === "systemctl" && !args.some((arg) => SYSTEMD_ELSEWHERE.test(arg))) {
+    const write = args.includes("--user") && word !== undefined ? SYSTEMCTL_WRITES.get(word) : undefined;
+
+    return ["systemd", word === undefined ? "unit_list" : (SYSTEMCTL_READS.get(word) ?? write ?? "")];
+  }
+
+  if (executable === "journalctl") {
+    const covered =
+      args.some((arg) => arg.startsWith("--user")) ||
+      !args.some((arg) => JOURNAL_LACKS.test(arg) || SYSTEMD_ELSEWHERE.test(arg));
+
+    return covered ? ["systemd", "logs"] : undefined;
+  }
 
   if (executable === "pacman") {
     const operation = args.find((arg) => /^-[QS][a-zA-Z]*$/.test(arg));
@@ -237,6 +312,10 @@ const takesOptionsTheToolLacks = ({ executable, args }: Stage): boolean => {
     if (GIT_GLOBAL_OPTION.test(arg)) return true;
   }
 
+  const { subcommand, rest } = gitCommand(args);
+
+  if (subcommand === "push" && rest.some((arg) => PUSH_LACKS.test(arg))) return true;
+
   return args.includes("grep") && args.some((arg) => GIT_GREP_PAGER.test(arg));
 };
 
@@ -245,14 +324,15 @@ const isFastForwardPull = ({ executable, args }: Stage): boolean =>
   executable === "git" &&
   /^(?:-C \S+ )?-c pull\.rebase=false (?:-C \S+ )?pull(?= ).* --ff-only(?![\w-])/.test(args.join(" "));
 
+/** The stages a tool could run as written: not those with options or SQL the tool refuses. */
+const runnable = (command: string, stages: readonly Stage[]) =>
+  stages
+    .filter((stage) => !takesOptionsTheToolLacks(stage))
+    .filter((stage) => stage.executable !== "sqlite3" || !SQLITE_LACKS.test(command));
+
 /** The Code Mode tools that cover one shell command, for the permission redirect that names them. */
 export const coveringTools = (command: string, catalogue: CodeModeCatalogue): readonly Covering[] =>
-  codeModeTools(
-    parse(command)
-      .flat()
-      .filter((stage) => !takesOptionsTheToolLacks(stage)),
-    catalogue,
-  );
+  codeModeTools(runnable(command, parse(command).flat()), catalogue);
 
 // A redirect to a file, not to another descriptor or /dev/null.
 const FILE_REDIRECT = /(?:^|[^>])>{1,2}(?!&)\s*(?!\/dev\/null)\S/;
@@ -308,7 +388,8 @@ export const shellNudge = (
   const stages = statements.flat();
 
   const tools = codeModeTools(
-    stages.filter((stage) => !isFastForwardPull(stage)),
+    // A fast-forward pull keeps its `-c` option: a fetch and a merge stand in for it.
+    stages.filter((stage) => !isFastForwardPull(stage) && runnable(command, [stage]).length > 0),
     catalogue,
   ).filter((tool) => directory === undefined || tool.directory);
 

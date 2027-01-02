@@ -192,6 +192,157 @@ const pushWithLeaseArgs = (input: {
   ...input.refs.map((ref) => `${ref.rev}:refs/heads/${ref.branch}`),
 ];
 
+/** A refspec that can only add to the remote: no force, no deletion, no option and no wildcard. */
+const SafeRefspec = Schema.String.check(Schema.isPattern(/^(?![-+:^])[^\s:*]+(?::[^\s:*+]+)?$/)).annotate({
+  description: "A branch, tag or source:destination, never forced with + and never deleting with :branch",
+});
+
+interface PushInput {
+  readonly directory?: string;
+  readonly remote?: string;
+  readonly refspecs?: readonly string[];
+  readonly setUpstream?: boolean;
+  readonly tags?: boolean;
+  readonly dryRun?: boolean;
+}
+
+const pushArgs = (input: PushInput, remote: string, refspecs: readonly string[]) => [
+  "push",
+  ...flag("--set-upstream", input.setUpstream),
+  ...flag("--tags", input.tags),
+  ...flag("--dry-run", input.dryRun),
+  "--",
+  remote,
+  ...refspecs,
+];
+
+/**
+ * What an ordinary push sends and where. Every refspec is spelled source:destination, so a remote's
+ * configured push refspecs can't remap one into a forced update.
+ */
+const planPush = (input: PushInput, context: { readonly directory: string }) =>
+  Effect.gen(function* () {
+    const dir = cwd(input, context);
+    const read = (args: readonly string[]) => git(args, dir).pipe(Effect.orElseSucceed(() => ""));
+    const current = yield* read(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    const configured = (key: string) => read(["config", "--get", key]);
+
+    const remote =
+      input.remote ??
+      ((current === "" ? "" : yield* configured(`branch.${current}.pushRemote`)) ||
+        (yield* configured("remote.pushDefault")) ||
+        (current === "" ? "" : yield* configured(`branch.${current}.remote`)) ||
+        "origin");
+
+    const named = input.refspecs ?? (input.tags ? [] : current === "" ? undefined : [current]);
+
+    if (named === undefined)
+      return yield* Effect.fail(new Tool.Error({ message: "HEAD is detached, so name what to push in refspecs" }));
+
+    const refs = yield* Effect.forEach(named, (refspec) => {
+      const [source = refspec, destination] = refspec.split(":");
+      const target = destination ?? (source === "HEAD" || source === "@" ? current : source);
+
+      return target === ""
+        ? Effect.fail(new Tool.Error({ message: "HEAD is detached, so give HEAD a destination branch" }))
+        : Effect.succeed({ source, target });
+    });
+
+    const urls = lines(yield* read(["remote", "get-url", "--push", "--all", remote]));
+    const repositories = new Set((urls.length === 0 ? [remote] : urls).map((url) => githubRepository(url)?.toLowerCase()));
+    const [repository] = repositories;
+    // A remote that isn't one GitHub repository is named, marked so its name can't read as owner/repo.
+
+    const destination =
+      repositories.size === 1 && repository !== undefined ? repository : remote.includes("/") ? `remote:${remote}` : remote;
+
+    const args = pushArgs(
+      input,
+      remote,
+      refs.map((ref) => `${ref.source}:${ref.target}`),
+    );
+
+    return {
+      resource: [destination, ...refs.map((ref) => ref.target.replace(/^refs\/heads\//, "")), ...flag("--tags", input.tags)].join(" "),
+      job: gitJob(args, dir),
+      run: gitChange(args, dir, "5 minutes"),
+    };
+  });
+
+const URL_PASSWORD = /\b(https?:\/\/)[^/\s?#]*@|\b([a-z][a-z0-9+.-]*:\/\/[^/\s:@?#]*):[^/\s?#]*@/gi;
+
+const withoutCredentials = (text: string) =>
+  text.replace(URL_PASSWORD, (_, web: string | undefined, other: string | undefined) =>
+    web === undefined ? `${other}:***@` : `${web}***@`,
+  );
+
+const SECRET_KEY = /(?:extraheader|token|password|smtppass|secret)$/i;
+
+interface ConfigInput {
+  readonly directory?: string;
+  readonly key?: string;
+  readonly all?: boolean;
+  readonly list?: boolean;
+  readonly scope?: "local" | "global" | "system" | "worktree";
+  readonly showOrigin?: boolean;
+}
+
+/** Read configuration with the flags that can't change it, hiding credentials. */
+const readConfig = (input: ConfigInput, context: { readonly directory: string }) =>
+  Effect.gen(function* () {
+    const key = input.key;
+
+    if (!input.list && key === undefined)
+      return yield* Effect.fail(new Tool.Error({ message: "config needs a key, or list: true" }));
+
+    const args = [
+      "--no-pager",
+      "config",
+      "-z",
+      ...(input.scope === undefined ? [] : [`--${input.scope}`]),
+      ...(input.showOrigin ? ["--show-scope", "--show-origin"] : []),
+      ...(input.list || key === undefined ? ["--list"] : [input.all ? "--get-all" : "--get", key]),
+    ];
+
+    const run = yield* runCli("git", args, { cwd: cwd(input, context), timeout: "1 minute" });
+
+    // Exit 1 without a word is a key that isn't set.
+    const unset = !input.list && run.exitCode === 1 && run.stderr.trim() === "";
+
+    if (run.exitCode !== 0 && !unset)
+      return yield* Effect.fail(
+        new Tool.Error({
+          message: `git config exited ${run.exitCode}\n${withoutCredentials(tailLines(run.stderr || run.stdout))}`,
+        }),
+      );
+
+    const fields = unset ? [] : run.stdout.split("\0").slice(0, -1);
+    const width = input.showOrigin ? 3 : 1;
+
+    const entries = Array.from({ length: fields.length / width }, (_, index) => {
+      const record = fields.slice(index * width, (index + 1) * width);
+      const payload = record.at(-1) ?? "";
+      const split = payload.indexOf("\n");
+      // A listing pairs each key with its value; a lookup prints only the value.
+      const name = input.list ? (split === -1 ? payload : payload.slice(0, split)) : (key ?? "");
+      const raw = input.list ? (split === -1 ? null : payload.slice(split + 1)) : payload;
+      const value = raw === null ? null : SECRET_KEY.test(name) ? "***" : withoutCredentials(raw);
+      // Undefined fields are left out of the result's JSON.
+      const origin = input.showOrigin ? withoutCredentials(record[1] ?? "") : undefined;
+
+      return {
+        scope: input.showOrigin ? record[0] : undefined,
+        origin,
+        key: input.list ? withoutCredentials(name) : undefined,
+        value,
+      };
+    });
+
+    const values = input.list || input.showOrigin ? entries : entries.map((entry) => entry.value);
+
+    return input.list || input.all ? values : (values[0] ?? null);
+  });
+
 /** Git's own refusal reads better than a question about work that couldn't be looked at. */
 const succeeds = (args: readonly string[], dir: string) =>
   git(args, dir).pipe(
@@ -379,7 +530,7 @@ export const gitNamespace: ClientNamespace = {
   kind: "client",
   command: "git",
   description:
-    "Git in the session's directory, or another with directory: status, log, show, diff, grep, files, blame, branches, tags, remotes, refs, reflog, stashes, worktrees and in-memory merges, plus fetch, pull, clone, staging, restoring, switching and deleting branches, adding and removing worktrees, stashing, merges, rebases, cherry-picks, submodules and pushing existing commits with a lease. Commit and push new work with dot.git_commit; pull requests, forks and other GitHub work go through gh.",
+    "Git in the session's directory, or another with directory: status, log, show, diff, grep, files and trees, blame, branches, tags, remotes, config, refs, reflog, stashes, worktrees and in-memory merges, plus fetch, pull, clone, staging, restoring and removing files, switching and deleting branches, adding, removing and pruning worktrees, stashing, merges, rebases, cherry-picks, submodules, fast-forward pushes and pushing existing commits with a lease. Commit and push new work with dot.git_commit; pull requests, forks and other GitHub work go through gh.",
   available: commandExists("git"),
   tools: [
     tool({
@@ -481,6 +632,7 @@ export const gitNamespace: ClientNamespace = {
     }),
     tool({
       name: "show",
+      pinned: true,
       description:
         "Show a commit's message and patch, or with path, a file's contents at that revision (rev:path).",
       access: "read",
@@ -595,6 +747,47 @@ export const gitNamespace: ClientNamespace = {
         ),
     }),
     tool({
+      name: "ls_tree",
+      description:
+        "List what a revision's tree holds without checking it out: each entry's mode, type, SHA and path, or only paths with nameOnly.",
+      access: "read",
+      input: Schema.Struct({
+        directory,
+        rev: Rev,
+        paths,
+        recursive: Schema.optionalKey(Schema.Boolean).annotate({ description: "List what's inside directories too" }),
+        nameOnly: Schema.optionalKey(Schema.Boolean),
+        trees: Schema.optionalKey(Schema.Boolean).annotate({ description: "Also show directories when recursive" }),
+      }),
+      run: (input, context) =>
+        Effect.map(
+          git(
+            [
+              "ls-tree",
+              "-z",
+              ...flag("-r", input.recursive),
+              ...flag("--name-only", input.nameOnly),
+              ...flag("-t", input.trees),
+              input.rev,
+              ...pathArgs(input),
+            ],
+            cwd(input, context),
+          ),
+          (text) => {
+            const entries = text.split("\0").filter((entry) => entry !== "");
+
+            if (input.nameOnly) return entries;
+
+            return entries.map((entry) => {
+              const tab = entry.indexOf("\t");
+              const [mode, type, sha] = entry.slice(0, tab).split(" ");
+
+              return { mode, type, sha, path: entry.slice(tab + 1) };
+            });
+          },
+        ),
+    }),
+    tool({
       name: "blame",
       description: "Show who last changed each line of a file, optionally for a line range or at a revision.",
       access: "read",
@@ -653,6 +846,21 @@ export const gitNamespace: ClientNamespace = {
       run: (input, context) => git(["remote", "-v"], cwd(input, context)),
     }),
     tool({
+      name: "config",
+      description:
+        "Read git configuration, never change it: a key's value (null when unset), every value with all, or the whole list with list. Passwords in URLs and secret values such as http extra headers read as ***.",
+      access: "read",
+      input: Schema.Struct({
+        directory,
+        key: Schema.optionalKey(Rev).annotate({ description: "Such as user.email or remote.origin.url" }),
+        all: Schema.optionalKey(Schema.Boolean).annotate({ description: "Every value of a multi-valued key" }),
+        list: Schema.optionalKey(Schema.Boolean),
+        scope: Schema.optionalKey(Schema.Literals(["local", "global", "system", "worktree"])),
+        showOrigin: Schema.optionalKey(Schema.Boolean).annotate({ description: "Say each value's scope and file" }),
+      }),
+      run: readConfig,
+    }),
+    tool({
       name: "ls_remote",
       description: "List a remote's branches and tags with their SHAs, without fetching.",
       access: "read",
@@ -676,13 +884,22 @@ export const gitNamespace: ClientNamespace = {
     }),
     tool({
       name: "rev_parse",
-      description: "Resolve revisions to full SHAs, such as HEAD, a branch or origin/main.",
+      description: "Resolve rev, or several revs, to full SHAs, such as HEAD, a branch or origin/main.",
       access: "read",
-      input: Schema.Struct({ directory, revs: Schema.Array(Rev) }),
-      run: (input, context) =>
-        Effect.map(git(["rev-parse", ...input.revs], cwd(input, context)), (text) =>
-          Object.fromEntries(lines(text).map((sha, index) => [input.revs[index], sha])),
-        ),
+      input: Schema.Struct({
+        directory,
+        rev: Schema.optionalKey(Rev),
+        revs: Schema.optionalKey(Schema.NonEmptyArray(Rev)),
+      }),
+      run: (input, context) => {
+        const revs = [...(input.rev === undefined ? [] : [input.rev]), ...(input.revs ?? [])];
+
+        if (revs.length === 0) return Effect.fail(new Tool.Error({ message: "rev_parse needs rev or revs" }));
+
+        return Effect.map(git(["rev-parse", ...revs], cwd(input, context)), (text) =>
+          Object.fromEntries(lines(text).map((sha, index) => [revs[index], sha])),
+        );
+      },
     }),
     tool({
       name: "merge_base",
@@ -808,6 +1025,7 @@ export const gitNamespace: ClientNamespace = {
     }),
     tool({
       name: "fetch",
+      pinned: true,
       description: "Fetch from a remote, or all remotes, updating remote-tracking branches. Doesn't touch local branches.",
       access: "write",
       timeout: "5 minutes",
@@ -827,7 +1045,7 @@ export const gitNamespace: ClientNamespace = {
           Effect.flatMap((run) =>
             run.exitCode === 0
               ? Effect.succeed((run.stdout + run.stderr).trim())
-              : Effect.fail(new Tool.Error({ message: `git fetch exited ${run.exitCode}\n${tailLines(run.stderr)}` })),
+              : Effect.fail(new Tool.Error({ message: `git fetch exited ${run.exitCode}\n${tailLines(run.stderr || run.stdout)}` })),
           ),
         ),
     }),
@@ -905,6 +1123,34 @@ export const gitNamespace: ClientNamespace = {
       access: "write",
       input: Schema.Struct({ directory, paths: Schema.NonEmptyArray(Schema.String) }),
       run: (input, context) => gitChange(["add", "--", ...input.paths], cwd(input, context)),
+    }),
+    tool({
+      name: "rm",
+      description:
+        "Remove files from the index and the working tree, or with cached only from the index. Git refuses one with changes unless forced.",
+      access: "write",
+      input: Schema.Struct({
+        directory,
+        paths: Schema.NonEmptyArray(Schema.String),
+        cached: Schema.optionalKey(Schema.Boolean).annotate({ description: "Untrack, leaving the file on disk" }),
+        recursive: Schema.optionalKey(Schema.Boolean).annotate({ description: "Needed to remove a directory" }),
+        force: Schema.optionalKey(Schema.Boolean).annotate({ description: "Remove even with uncommitted changes" }),
+        ignoreUnmatch: Schema.optionalKey(Schema.Boolean),
+      }),
+      resource: (input) => (input.cached ? "--cached" : input.force ? "--force" : "--worktree"),
+      run: (input, context) =>
+        gitChange(
+          [
+            "rm",
+            ...flag("--cached", input.cached),
+            ...flag("-r", input.recursive),
+            ...flag("--force", input.force),
+            ...flag("--ignore-unmatch", input.ignoreUnmatch),
+            "--",
+            ...input.paths,
+          ],
+          cwd(input, context),
+        ),
     }),
     tool({
       name: "restore",
@@ -1030,6 +1276,30 @@ export const gitNamespace: ClientNamespace = {
       plan: removeWorktree,
       run: (input, context) =>
         gitChange(["worktree", "remove", ...flag("--force", input.force), "--", input.path], cwd(input, context)),
+    }),
+    tool({
+      name: "worktree_prune",
+      description: "Forget worktrees whose directories are gone, or with dryRun only say which.",
+      access: "write",
+      input: Schema.Struct({
+        directory,
+        dryRun: Schema.optionalKey(Schema.Boolean),
+        verbose: Schema.optionalKey(Schema.Boolean),
+        expire: Schema.optionalKey(Schema.String).annotate({
+          description: "Only those gone this long, such as 3.months.ago or now",
+        }),
+      }),
+      run: (input, context) =>
+        gitChange(
+          [
+            "worktree",
+            "prune",
+            ...flag("--dry-run", input.dryRun),
+            ...flag("--verbose", input.verbose),
+            ...option("--expire", input.expire),
+          ],
+          cwd(input, context),
+        ),
     }),
     tool({
       name: "stash_push",
@@ -1170,6 +1440,28 @@ export const gitNamespace: ClientNamespace = {
                 ...input.revs,
               ],
         ),
+    }),
+    tool({
+      name: "push",
+      description:
+        "Push commits that only fast-forward, as git push does: the current branch, or refspecs, and tags with tags. It can't force or delete. Commit and push new work with dot.git_commit, and move branches that don't fast-forward with push_with_lease.",
+      access: "write",
+      timeout: "5 minutes",
+      detachable: true,
+      input: Schema.Struct({
+        directory,
+        remote: Schema.optionalKey(Rev).annotate({
+          description: "The branch's push remote by default, else origin",
+        }),
+        refspecs: Schema.optionalKey(Schema.NonEmptyArray(SafeRefspec)),
+        setUpstream: Schema.optionalKey(Schema.Boolean),
+        tags: Schema.optionalKey(Schema.Boolean),
+        dryRun: Schema.optionalKey(Schema.Boolean),
+      }),
+      summary: (input) =>
+        ["git", ...pushArgs(input, input.remote ?? "(push remote)", input.refspecs ?? [])].join(" "),
+      plan: planPush,
+      run: () => Effect.fail(new Tool.Error({ message: "push was not planned" })),
     }),
     tool({
       name: "push_with_lease",

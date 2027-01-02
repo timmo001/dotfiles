@@ -107,7 +107,12 @@ const AGENT_TOOLS = {
     description:
       "Print the brief for investigating a registered job: its recent runs, logs, file locations and the commands to investigate them.",
   },
-  "git commit": { access: "write", timeout: "10 minutes", directory: true },
+  "git commit": {
+    access: "write",
+    pinned: true,
+    timeout: "10 minutes",
+    directory: true,
+  },
   "git shepherd": { access: "write", timeout: "2 minutes", directory: true },
   "agent oxlint": {
     access: "read",

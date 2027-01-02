@@ -283,6 +283,8 @@ export interface ClientCall {
   readonly job?: JobCommand;
   /** The directory the call works in, when it isn't named by the call's own `directory` input. */
   readonly directory?: string;
+  /** Files the call reads, which the `read` rules must not deny. */
+  readonly reads?: readonly string[];
   readonly run: Effect.Effect<unknown, Tool.Error>;
 }
 
@@ -382,6 +384,8 @@ export const clientTools =
     readonly shell?: (input: S["Type"], context: ClientContext) => ShellLine | undefined;
     /** The command a detached job runs for the call. */
     readonly job?: (input: S["Type"], context: ClientContext) => JobCommand;
+    /** Whether `jobs.start` can run it when only `plan` knows the job's command. */
+    readonly detachable?: boolean;
     readonly run: (input: S["Type"], context: ClientContext) => Effect.Effect<A, E, R>;
     /**
      * Work done before the permission check that decides what the call asks and how it runs, in
@@ -394,6 +398,12 @@ export const clientTools =
       | {
           readonly resource?: string;
           readonly permission?: ClientCall["permission"];
+          /** The command a detached job runs, in place of `job`. */
+          readonly job?: JobCommand;
+          /** A directory the call works in that `external_directory` must allow. */
+          readonly directory?: string;
+          /** Files the call reads, which the `read` rules must not deny. */
+          readonly reads?: readonly string[];
           readonly run: Effect.Effect<A, E, R>;
         }
       | undefined,
@@ -412,7 +422,7 @@ export const clientTools =
       tool.input.ast.propertySignatures.some((property) => property.name === "directory"),
     available: tool.available,
     alwaysAsk: tool.alwaysAsk,
-    detachable: tool.job !== undefined,
+    detachable: tool.detachable ?? tool.job !== undefined,
     prepare: (input, context) =>
       Schema.decodeUnknownEffect(tool.input)(input, strictInput).pipe(
         Effect.mapError(
@@ -438,7 +448,9 @@ export const clientTools =
             permission: planned?.permission,
             redirect: tool.redirect?.(decoded),
             shell: tool.shell?.(decoded, context),
-            job: tool.job?.(decoded, context),
+            job: planned?.job ?? tool.job?.(decoded, context),
+            directory: planned?.directory,
+            reads: planned?.reads,
             run: bounded(
               Effect.map(planned?.run ?? tool.run(decoded, context), (output) =>
                 output === undefined ? { ok: true } : plain(output),
@@ -539,7 +551,9 @@ export const runCliOutput = (
       return Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(stdout).pipe(
         Effect.mapError(
           (error) =>
-            new Tool.Error({ message: `${[command, ...args].join(" ")} did not print JSON: ${error.message}` }),
+            new Tool.Error({
+              message: `${[command, ...args].join(" ")} did not print JSON: ${error.message}\n${tailLines(stdout)}`,
+            }),
         ),
       );
     }),
@@ -633,6 +647,8 @@ export const runCli = (
      * memory, such as builds and test suites.
      */
     readonly scoped?: Caller;
+    /** Stop the command, failing with `message`, once its stdout passes `bytes`. */
+    readonly maxOutput?: { readonly bytes: number; readonly message: string };
   },
 ) =>
   Effect.gen(function* () {
@@ -663,9 +679,25 @@ export const runCli = (
       return { stdout: all, stderr: "", exitCode: Number(exitCode) } satisfies CliRun;
     }
 
+    const { maxOutput } = options;
+    let size = 0;
+
+    const output =
+      maxOutput === undefined
+        ? proc.stdout
+        : proc.stdout.pipe(
+            Stream.mapEffect((chunk) => {
+              size += chunk.byteLength;
+
+              return size > maxOutput.bytes
+                ? Effect.fail(new Tool.Error({ message: maxOutput.message }))
+                : Effect.succeed(chunk);
+            }),
+          );
+
     const [stdout, stderr, exitCode] = yield* Effect.all(
       [
-        proc.stdout.pipe(Stream.decodeText(), Stream.mkString),
+        output.pipe(Stream.decodeText(), Stream.mkString),
         proc.stderr.pipe(Stream.decodeText(), Stream.mkString),
         proc.exitCode,
       ],
